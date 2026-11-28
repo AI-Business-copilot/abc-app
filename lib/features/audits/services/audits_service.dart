@@ -6,6 +6,9 @@ import 'package:abc_app/features/audits/models/audit_models.dart';
 
 /// Thin Dio wrapper around the F07 stock audit endpoints.
 class AuditsService {
+  /// How many rows one batch assignment may carry. The server has the same limit.
+  static const int maxBatchAssignItems = 500;
+
   final _dio = ApiClient().dio;
 
   /// `GET /inventory/audits` — list items do not carry `auditType`.
@@ -76,14 +79,25 @@ class AuditsService {
   }
 
   /// `POST /inventory/audits` — the server generates the audit code.
+  ///
+  /// The scope decides which rows the audit gets. The rows come without counters, so the owner
+  /// assigns them afterwards on the audit detail page.
   Future<StockAudit> createAudit({
     String? note,
+    AuditScopeType scopeType = AuditScopeType.fullStore,
+    String? categoryId,
+    String? shelfCellId,
     List<AuditItemAssignment> items = const [],
   }) async {
     final response = await _dio.post(
       '/inventory/audits',
       data: {
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        'scopeType': scopeType.code,
+        if (scopeType == AuditScopeType.category && categoryId != null)
+          'categoryId': categoryId,
+        if (scopeType == AuditScopeType.shelf && shelfCellId != null)
+          'shelfCellId': shelfCellId,
         if (items.isNotEmpty)
           'items': items.map((item) => item.toJson()).toList(),
       },
@@ -116,6 +130,60 @@ class AuditsService {
       },
     );
     return StockAuditItem.fromJson((response.data as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// `PATCH /inventory/audits/:id/items/assign` — owner puts the same two people on many rows
+  /// at once.
+  ///
+  /// A full store audit generates a row for every lot of the shop, so assigning the counters one
+  /// row per request would mean hundreds of requests. The server accepts up to 500 rows per
+  /// request, so a bigger audit is sent in chunks.
+  Future<int> reassignItems(
+    String auditId,
+    List<String> itemIds,
+    String assignedToUserId, {
+    required String secondCounterUserId,
+  }) async {
+    var assigned = 0;
+    for (final chunk in _chunks(itemIds, maxBatchAssignItems)) {
+      final response = await _dio.patch(
+        '/inventory/audits/$auditId/items/assign',
+        data: {
+          'itemIds': chunk,
+          'assignedToUserId': assignedToUserId,
+          'secondCounterUserId': secondCounterUserId,
+        },
+      );
+      final data = (response.data as Map<String, dynamic>?) ?? const {};
+      assigned += (data['assigned'] as num?)?.toInt() ?? chunk.length;
+    }
+    return assigned;
+  }
+
+  /// Splits the rows into chunks the server accepts.
+  static List<List<String>> _chunks(List<String> items, int size) {
+    final chunks = <List<String>>[];
+    for (var i = 0; i < items.length; i += size) {
+      final end = i + size > items.length ? items.length : i + size;
+      chunks.add(items.sublist(i, end));
+    }
+    return chunks;
+  }
+
+  /// `GET /inventory/audits/:id/items/:itemId/history` — what was counted each time the owner
+  /// decided something about the row.
+  ///
+  /// Only the owner may read it, so a staff member gets a 403 from the server.
+  Future<List<AuditItemHistory>> getAuditItemHistory(
+    String auditId,
+    String itemId,
+  ) async {
+    final response = await _dio.get('/inventory/audits/$auditId/items/$itemId/history');
+    final data = response.data as List? ?? const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(AuditItemHistory.fromJson)
+        .toList();
   }
 
   /// `PATCH /inventory/audits/:id/items/:itemId` — saves the count.

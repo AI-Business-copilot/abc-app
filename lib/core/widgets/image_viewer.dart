@@ -26,7 +26,7 @@ class ImageViewer extends StatefulWidget {
   });
 
   /// The photos to show, in order.
-  final List<ViewerImage>;
+  final List<ViewerImage> images;
 
   /// The photo shown first.
   final int index;

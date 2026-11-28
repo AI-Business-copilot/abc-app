@@ -8,6 +8,7 @@ import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/services/scrap_upload_service.dart';
+import 'package:abc_app/features/scrap/widgets/disposal_fields.dart';
 
 /// F08 — the staff raises a scrap order for a quarantined lot.
 ///
@@ -28,7 +29,9 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
 
   late final TextEditingController _qtyController =
       TextEditingController(text: '${widget.lotItem.quarantineQty ?? widget.lotItem.totalStock}');
-  final _reasonController = TextEditingController();
+  ScrapCauseCode? _causeCode;
+  DisposalMethod? _disposalMethod;
+  String _disposalLocation = '';
   final List<XFile> _photos = [];
   bool _isSaving = false;
   String? _error;
@@ -38,7 +41,6 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   @override
   void dispose() {
     _qtyController.dispose();
-    _reasonController.dispose();
     super.dispose();
   }
 
@@ -106,9 +108,14 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       setState(() => _error = 'Số lượng phải là số nguyên từ 1 đến $_maxQuantity.');
       return;
     }
-    final reason = _reasonController.text.trim();
-    if (reason.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do hủy hàng.');
+    final disposal = DisposalValidation(
+      causeCode: _causeCode,
+      disposalMethod: _disposalMethod,
+      disposalLocation: _disposalLocation,
+    );
+    final disposalError = disposal.error;
+    if (disposalError != null) {
+      setState(() => _error = disposalError);
       return;
     }
     if (_photos.isEmpty) {
@@ -123,7 +130,9 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
     try {
       await _uploadService.createScrapOrder(
         lotItemId: widget.lotItem.id,
-        scrapReason: reason,
+        causeCode: _causeCode!,
+        disposalMethod: _disposalMethod!,
+        disposalLocation: _disposalLocation.trim(),
         scrapQty: quantity,
         images: _photos.map((photo) => File(photo.path)).toList(),
       );
@@ -182,15 +191,13 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
               decoration: InputDecoration(labelText: 'Số lượng hủy (tối đa $_maxQuantity)'),
             ),
             const SizedBox(height: 14),
-            TextField(
-              controller: _reasonController,
-              maxLines: 1,
-              maxLength: 255,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(
-                labelText: 'Lý do hủy',
-                hintText: 'Ví dụ: hết hạn sử dụng, bao bì hư hỏng',
-              ),
+            DisposalFields(
+              causeCode: _causeCode,
+              disposalMethod: _disposalMethod,
+              disposalLocation: _disposalLocation,
+              onCauseCodeChanged: (value) => setState(() => _causeCode = value),
+              onDisposalMethodChanged: (value) => setState(() => _disposalMethod = value),
+              onDisposalLocationChanged: (value) => setState(() => _disposalLocation = value),
             ),
             const SizedBox(height: 18),
             Row(

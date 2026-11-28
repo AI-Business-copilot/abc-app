@@ -77,6 +77,38 @@ class LotVariant {
   }
 }
 
+/// Where a lot item physically sits, as the staff read it: "Kệ A2 - Tầng 3 - Ô 04".
+class ShelfCellLocation {
+  final String id;
+  /// The level of the position. Level 1 is the bottom of the shelf.
+  final int level;
+  /// The position on that level.
+  final int slot;
+  final String shelfCode;
+  final String? shelfName;
+
+  const ShelfCellLocation({
+    required this.id,
+    required this.level,
+    required this.slot,
+    required this.shelfCode,
+    this.shelfName,
+  });
+
+  factory ShelfCellLocation.fromJson(Map<String, dynamic> json) {
+    final shelf = (json['shelf'] as Map<String, dynamic>?) ?? const {};
+    return ShelfCellLocation(
+      id: json['id']?.toString() ?? '',
+      level: _toInt(json['level']),
+      slot: _toInt(json['slot']),
+      shelfCode: shelf['code']?.toString() ?? '',
+      shelfName: shelf['name']?.toString(),
+    );
+  }
+
+  String get label => 'Kệ $shelfCode - Tầng $level - Ô $slot';
+}
+
 /// One variant item inside a lot batch. Quarantine and scrap orders act on this row.
 class LotItem {
   final String id;
@@ -94,6 +126,8 @@ class LotItem {
   final LotVariant variant;
   final int onHand;
   final int damaged;
+  /// Where the lot sits, or null when it has no location yet.
+  final ShelfCellLocation? shelfCell;
   final ScrapOrderLink? scrapOrder;
 
   const LotItem({
@@ -112,12 +146,14 @@ class LotItem {
     required this.variant,
     required this.onHand,
     required this.damaged,
+    this.shelfCell,
     this.scrapOrder,
   });
 
   factory LotItem.fromJson(Map<String, dynamic> json) {
     final variant = (json['variant'] as Map<String, dynamic>?) ?? const {};
     final order = json['scrapOrder'];
+    final shelfCell = json['shelfCell'];
     return LotItem(
       id: json['id']?.toString() ?? '',
       lotId: json['lotId']?.toString() ?? '',
@@ -134,6 +170,8 @@ class LotItem {
       variant: LotVariant.fromJson(variant),
       onHand: _toInt(json['onHand']),
       damaged: _toInt(json['damaged']),
+      shelfCell:
+          shelfCell is Map<String, dynamic> ? ShelfCellLocation.fromJson(shelfCell) : null,
       scrapOrder: order is Map<String, dynamic> ? ScrapOrderLink.fromJson(order) : null,
     );
   }

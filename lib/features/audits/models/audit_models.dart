@@ -6,6 +6,8 @@ enum AuditStatus {
   /// The owner is still preparing it: nothing is locked and it can be deleted.
   draft,
   inProgress,
+  /// Every row has been counted and is waiting for the owner.
+  pendingApproval,
   done,
   cancelled;
 
@@ -13,6 +15,8 @@ enum AuditStatus {
     switch ((code ?? '').toUpperCase()) {
       case 'DRAFT':
         return AuditStatus.draft;
+      case 'PENDING_APPROVAL':
+        return AuditStatus.pendingApproval;
       case 'DONE':
         return AuditStatus.done;
       case 'CANCELLED':
@@ -28,6 +32,8 @@ enum AuditStatus {
         return 'DRAFT';
       case AuditStatus.inProgress:
         return 'IN_PROGRESS';
+      case AuditStatus.pendingApproval:
+        return 'PENDING_APPROVAL';
       case AuditStatus.done:
         return 'DONE';
       case AuditStatus.cancelled:
@@ -41,10 +47,67 @@ enum AuditStatus {
         return 'Nháp';
       case AuditStatus.inProgress:
         return 'Đang thực hiện';
+      case AuditStatus.pendingApproval:
+        return 'Chờ duyệt';
       case AuditStatus.done:
         return 'Hoàn thành';
       case AuditStatus.cancelled:
         return 'Đã hủy';
+    }
+  }
+}
+
+/// What the audit covers. The scope decides which rows the audit gets.
+enum AuditScopeType {
+  /// Every lot of the shop that still has stock on hand.
+  fullStore,
+  /// The lots of one category, together with its children.
+  category,
+  /// The lots that sit on one shelf position.
+  shelf;
+
+  static AuditScopeType fromCode(String? code) {
+    switch ((code ?? '').toUpperCase()) {
+      case 'CATEGORY':
+        return AuditScopeType.category;
+      case 'SHELF':
+        return AuditScopeType.shelf;
+      default:
+        return AuditScopeType.fullStore;
+    }
+  }
+
+  String get code {
+    switch (this) {
+      case AuditScopeType.fullStore:
+        return 'FULL_STORE';
+      case AuditScopeType.category:
+        return 'CATEGORY';
+      case AuditScopeType.shelf:
+        return 'SHELF';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case AuditScopeType.fullStore:
+        return 'Toàn cửa hàng';
+      case AuditScopeType.category:
+        return 'Theo danh mục';
+      case AuditScopeType.shelf:
+        return 'Theo kệ';
+    }
+  }
+
+  /// What the scope does, shown under the picker.
+  String get hint {
+    switch (this) {
+      case AuditScopeType.fullStore:
+        return 'Tự sinh dòng cho mọi lô hàng còn tồn kho (bỏ qua lô đã hủy hàng và lô đang cách ly).';
+      case AuditScopeType.category:
+        return 'Tự sinh dòng cho mọi lô hàng của danh mục (kèm danh mục con), bỏ qua lô đã hủy hàng và lô đang cách ly.';
+      case AuditScopeType.shelf:
+        return 'Tự sinh dòng cho mọi lô hàng đang nằm trong ô kệ đã chọn, bỏ qua lô đã hủy hàng và lô đang cách ly.';
     }
   }
 }
@@ -209,6 +272,8 @@ class AuditItemCount {
   final int countedQty;
   final int countedDamagedQty;
   final String? discrepancyReason;
+  final DateTime? newLotExpirationDate;
+  final DateTime? newLotManufacturingDate;
   final DateTime? submittedAt;
   /// The photos this counter took of the broken goods.
   final List<AuditItemCountImage> images;
@@ -220,6 +285,8 @@ class AuditItemCount {
     required this.countedQty,
     required this.countedDamagedQty,
     this.discrepancyReason,
+    this.newLotExpirationDate,
+    this.newLotManufacturingDate,
     this.submittedAt,
     this.images = const [],
   });
@@ -234,6 +301,8 @@ class AuditItemCount {
       countedQty: _toInt(json['countedQty']),
       countedDamagedQty: _toInt(json['countedDamagedQty']),
       discrepancyReason: json['discrepancyReason']?.toString(),
+      newLotExpirationDate: _toDate(json['newLotExpirationDate']),
+      newLotManufacturingDate: _toDate(json['newLotManufacturingDate']),
       submittedAt: _toDate(json['submittedAt']),
       images: rawImages is List
           ? rawImages
@@ -547,6 +616,9 @@ class VariantLot {
   final int onHand;
   final bool hasOpenScrapOrder;
   final bool isScrapped;
+  /// The status the lot item carries in the database: HEALTHY, WARNING, UNUSABLE,
+  /// QUARANTINED or SCRAPPED.
+  final String dbStatus;
   final ScrapOrderRef? scrapOrder;
 
   const VariantLot({
@@ -558,6 +630,7 @@ class VariantLot {
     required this.onHand,
     required this.hasOpenScrapOrder,
     required this.isScrapped,
+    this.dbStatus = '',
     this.scrapOrder,
   });
 
@@ -572,12 +645,16 @@ class VariantLot {
       onHand: _toInt(json['onHand'] ?? json['quantityOnHand']),
       hasOpenScrapOrder: json['hasOpenScrapOrder'] == true,
       isScrapped: json['isScrapped'] == true,
+      dbStatus: json['status']?.toString() ?? '',
       scrapOrder: order is Map<String, dynamic> ? ScrapOrderRef.fromJson(order) : null,
     );
   }
 
-  /// A lot that cannot be put into an audit.
-  bool get isBlocked => hasOpenScrapOrder || isScrapped;
+  /// A quarantined lot has been pulled off the shelf, so it is not there to be counted.
+  bool get isQuarantined => dbStatus.toUpperCase() == 'QUARANTINED';
+
+  /// A lot that cannot be put into an audit: scrapped, quarantined, or waiting for a scrap decision.
+  bool get isBlocked => hasOpenScrapOrder || isScrapped || isQuarantined;
 }
 
 /// A link to the scrap order already raised for a lot.
@@ -605,6 +682,8 @@ class ScrapOrderRef {
 class StockAudit {
   final String id;
   final String auditCode;
+  /// What the audit covers. The scope decided which rows the audit got.
+  final AuditScopeType scopeType;
   final AuditStatus status;
   final bool isLockedForAudit;
   final DateTime? countStartAt;
@@ -612,11 +691,20 @@ class StockAudit {
   final String? approvedBy;
   final UserRef? createdBy;
   final int itemCount;
+  /// The owner's note on the audit.
+  final String? note;
+  final String? businessId;
+  final String? industryType;
+  /// The name of the category the audit covers. Only set when the scope is CATEGORY.
+  final String? categoryName;
+  /// The shelf position the audit covers, as the staff read it. Only set when the scope is SHELF.
+  final String? shelfLabel;
   final List<StockAuditItem> items;
 
   const StockAudit({
     required this.id,
     required this.auditCode,
+    required this.scopeType,
     required this.status,
     required this.isLockedForAudit,
     this.countStartAt,
@@ -624,6 +712,11 @@ class StockAudit {
     this.approvedBy,
     this.createdBy,
     required this.itemCount,
+    this.note,
+    this.businessId,
+    this.industryType,
+    this.categoryName,
+    this.shelfLabel,
     this.items = const [],
   });
 
@@ -633,6 +726,7 @@ class StockAudit {
     return StockAudit(
       id: json['id']?.toString() ?? '',
       auditCode: json['auditCode']?.toString() ?? '',
+      scopeType: AuditScopeType.fromCode(json['scopeType']?.toString()),
       status: AuditStatus.fromCode(json['status']?.toString()),
       isLockedForAudit: json['isLockedForAudit'] == true,
       countStartAt: _toDate(json['countStartAt']),
@@ -640,6 +734,11 @@ class StockAudit {
       approvedBy: json['approvedBy']?.toString(),
       createdBy: createdBy is Map<String, dynamic> ? UserRef.fromJson(createdBy) : null,
       itemCount: _toInt(json['itemCount']),
+      note: json['note']?.toString(),
+      businessId: json['businessId']?.toString(),
+      industryType: json['industryType']?.toString(),
+      categoryName: json['categoryName']?.toString(),
+      shelfLabel: json['shelfLabel']?.toString(),
       items: rawItems is List
           ? rawItems
               .whereType<Map<String, dynamic>>()
@@ -694,6 +793,8 @@ class StockAuditItem {
   final String? rejectionReason;
   final UserRef? rejectedBy;
   final DateTime? rejectedAt;
+  /// The industry of the shop. It decides whether a lot needs an expiry date.
+  final String? industryType;
 
   const StockAuditItem({
     required this.id,
@@ -732,6 +833,7 @@ class StockAuditItem {
     this.rejectionReason,
     this.rejectedBy,
     this.rejectedAt,
+    this.industryType,
   });
 
   factory StockAuditItem.fromJson(Map<String, dynamic> json) {
@@ -790,6 +892,7 @@ class StockAuditItem {
       rejectionReason: json['rejectionReason']?.toString(),
       rejectedBy: person('rejectedBy'),
       rejectedAt: _toDate(json['rejectedAt']),
+      industryType: json['industryType']?.toString(),
     );
   }
 

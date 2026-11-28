@@ -694,6 +694,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
                         child: Text(
                           '${lot.lotNumber} • HSD ${formatDay(lot.expirationDate)} • tồn ${lot.onHand}'
                           '${lot.isScrapped ? ' — đã hủy hàng' : ''}'
+                          '${lot.isQuarantined ? ' — đang cách ly' : ''}'
                           '${lot.hasOpenScrapOrder ? ' — đang có phiếu hủy' : ''}',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

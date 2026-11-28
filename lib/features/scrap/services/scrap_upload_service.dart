@@ -16,7 +16,9 @@ class ScrapUploadService {
   Future<ScrapOrder> createScrapOrder({
     String? lotItemId,
     String? variantId,
-    required String scrapReason,
+    required ScrapCauseCode causeCode,
+    required DisposalMethod disposalMethod,
+    required String disposalLocation,
     required int scrapQty,
     ScrapSource? scrapSource,
     required List<File> images,
@@ -30,7 +32,10 @@ class ScrapUploadService {
     if (variantId != null) {
       form.fields.add(MapEntry('variantId', variantId));
     }
-    form.fields.add(MapEntry('scrapReason', scrapReason.trim()));
+    // The server writes the plain-text reason from the cause code, so staff never state it.
+    form.fields.add(MapEntry('causeCode', causeCode.code));
+    form.fields.add(MapEntry('disposalMethod', disposalMethod.code));
+    form.fields.add(MapEntry('disposalLocation', disposalLocation.trim()));
     form.fields.add(MapEntry('scrapQty', scrapQty.toString()));
     if (scrapSource != null) {
       form.fields.add(MapEntry('scrapSource', scrapSource.code));

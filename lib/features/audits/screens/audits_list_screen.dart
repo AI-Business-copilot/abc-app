@@ -59,7 +59,14 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
         child: Column(
           children: [
             FilterChipBar<String?>(
-              options: const [null, 'DRAFT', 'IN_PROGRESS', 'DONE', 'CANCELLED'],
+              options: const [
+                null,
+                'DRAFT',
+                'IN_PROGRESS',
+                'PENDING_APPROVAL',
+                'DONE',
+                'CANCELLED',
+              ],
               selected: _status,
               labelOf: (value) {
                 switch (value) {
@@ -67,6 +74,8 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
                     return 'Nháp';
                   case 'IN_PROGRESS':
                     return 'Đang thực hiện';
+                  case 'PENDING_APPROVAL':
+                    return 'Chờ duyệt';
                   case 'DONE':
                     return 'Hoàn thành';
                   case 'CANCELLED':
@@ -204,6 +213,7 @@ class _AuditCard extends StatelessWidget {
     final color = switch (status) {
       AuditStatus.draft => AppTheme.muted,
       AuditStatus.inProgress => AppTheme.warning,
+      AuditStatus.pendingApproval => AppTheme.accent,
       AuditStatus.done => AppTheme.success,
       AuditStatus.cancelled => AppTheme.muted,
     };
@@ -233,6 +243,13 @@ class _AuditCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
+                  Text(
+                    'Phạm vi: ${audit.scopeType.label}'
+                    '${audit.categoryName != null && audit.categoryName!.isNotEmpty ? ' • Danh mục: ${audit.categoryName}' : ''}'
+                    '${audit.shelfLabel != null && audit.shelfLabel!.isNotEmpty ? ' • ${audit.shelfLabel}' : ''}',
+                    style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                  ),
+                  const SizedBox(height: 2),
                   Text(
                     '${audit.itemCount} dòng • Bắt đầu ${formatDay(audit.countStartAt)}',
                     style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),

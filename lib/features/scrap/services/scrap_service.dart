@@ -53,19 +53,67 @@ class ScrapService {
   }
 
   /// `PATCH /inventory/scrap-orders/:id` — only the creator can change a pending order.
+  ///
+  /// The server writes the plain-text reason from the cause code, so the reason is never sent.
   Future<ScrapOrder> updateScrapOrder(
     String id, {
     int? scrapQty,
-    String? scrapReason,
+    ScrapCauseCode? causeCode,
   }) async {
     final response = await _dio.patch(
       '/inventory/scrap-orders/$id',
       data: {
         'scrapQty': ?scrapQty,
-        'scrapReason': ?scrapReason?.trim(),
+        'causeCode': ?causeCode?.code,
       },
     );
     return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// `PATCH /inventory/scrap-orders/:id/dossier` — records the disposal dossier.
+  ///
+  /// Every field is optional, so the dossier can be filled in over several steps.
+  Future<ScrapOrder> recordScrapDossier(
+    String id, {
+    ScrapCauseCode? causeCode,
+    DisposalMethod? disposalMethod,
+    String? disposalLocation,
+    DateTime? disposalDate,
+    double? compensatedAmount,
+    String? witnessNames,
+  }) async {
+    final response = await _dio.patch(
+      '/inventory/scrap-orders/$id/dossier',
+      data: {
+        if (causeCode != null) 'causeCode': causeCode.code,
+        if (disposalMethod != null) 'disposalMethod': disposalMethod.code,
+        if (disposalLocation != null) 'disposalLocation': disposalLocation.trim(),
+        if (disposalDate != null) 'disposalDate': disposalDate.toIso8601String(),
+        'compensatedAmount': ?compensatedAmount,
+        if (witnessNames != null && witnessNames.trim().isNotEmpty)
+          'witnessNames': witnessNames.trim(),
+      },
+    );
+    return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// `PATCH /inventory/scrap-orders/:id/confirm-disposal` — owner only, on an approved order.
+  ///
+  /// It records the day the goods were physically destroyed. The day defaults to today.
+  Future<ScrapOrder> confirmScrapDisposal(String id, {DateTime? disposalDate}) async {
+    final response = await _dio.patch(
+      '/inventory/scrap-orders/$id/confirm-disposal',
+      data: {
+        if (disposalDate != null) 'disposalDate': disposalDate.toIso8601String(),
+      },
+    );
+    return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// `GET /inventory/scrap-orders/:id/dossier-report` — the tax dossier as the server builds it.
+  Future<Map<String, dynamic>> getScrapDossierReport(String id) async {
+    final response = await _dio.get('/inventory/scrap-orders/$id/dossier-report');
+    return (response.data as Map<String, dynamic>?) ?? const {};
   }
 
   /// `DELETE /inventory/scrap-orders/:id` — only the creator can delete a pending order.

@@ -127,6 +127,104 @@ enum RejectionReasonCode {
   }
 }
 
+/// The cause of the loss, as stated in the disposal dossier (Thông tư 78/2014).
+enum ScrapCauseCode {
+  expired,
+  damagedTransit,
+  qualityFail,
+  oldStock;
+
+  static ScrapCauseCode? fromCode(String? code) {
+    switch ((code ?? '').toUpperCase()) {
+      case 'EXPIRED':
+        return ScrapCauseCode.expired;
+      case 'DAMAGED_TRANSIT':
+        return ScrapCauseCode.damagedTransit;
+      case 'QUALITY_FAIL':
+        return ScrapCauseCode.qualityFail;
+      case 'OLD_STOCK':
+        return ScrapCauseCode.oldStock;
+      default:
+        return null;
+    }
+  }
+
+  String get code {
+    switch (this) {
+      case ScrapCauseCode.expired:
+        return 'EXPIRED';
+      case ScrapCauseCode.damagedTransit:
+        return 'DAMAGED_TRANSIT';
+      case ScrapCauseCode.qualityFail:
+        return 'QUALITY_FAIL';
+      case ScrapCauseCode.oldStock:
+        return 'OLD_STOCK';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case ScrapCauseCode.expired:
+        return 'Hết hạn sử dụng';
+      case ScrapCauseCode.damagedTransit:
+        return 'Hư hỏng trong vận chuyển';
+      case ScrapCauseCode.qualityFail:
+        return 'Không đạt chất lượng';
+      case ScrapCauseCode.oldStock:
+        return 'Tồn kho lâu ngày';
+    }
+  }
+}
+
+/// How the goods are destroyed.
+enum DisposalMethod {
+  incineration,
+  burial,
+  chemical,
+  contractor;
+
+  static DisposalMethod? fromCode(String? code) {
+    switch ((code ?? '').toUpperCase()) {
+      case 'INCINERATION':
+        return DisposalMethod.incineration;
+      case 'BURIAL':
+        return DisposalMethod.burial;
+      case 'CHEMICAL':
+        return DisposalMethod.chemical;
+      case 'CONTRACTOR':
+        return DisposalMethod.contractor;
+      default:
+        return null;
+    }
+  }
+
+  String get code {
+    switch (this) {
+      case DisposalMethod.incineration:
+        return 'INCINERATION';
+      case DisposalMethod.burial:
+        return 'BURIAL';
+      case DisposalMethod.chemical:
+        return 'CHEMICAL';
+      case DisposalMethod.contractor:
+        return 'CONTRACTOR';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case DisposalMethod.incineration:
+        return 'Đốt cháy';
+      case DisposalMethod.burial:
+        return 'Chôn lập';
+      case DisposalMethod.chemical:
+        return 'Hóa chất';
+      case DisposalMethod.contractor:
+        return 'Thuê đơn vị tiêu hủy';
+    }
+  }
+}
+
 /// Limits enforced by the backend (`scrap-image.service.ts`).
 const int maxScrapImages = 10;
 const int maxScrapImageBytes = 5 * 1024 * 1024;
@@ -215,7 +313,21 @@ class ScrapOrder {
   final int scrapQty;
   final double unitCost;
   final ScrapSource scrapSource;
+  /// The plain-text reason of the loss. The server writes it from the cause code, so staff never
+  /// state it themselves.
   final String scrapReason;
+  /// The cause of the loss, as recorded in the disposal dossier.
+  final ScrapCauseCode? causeCode;
+  /// How the goods are destroyed, as recorded in the disposal dossier.
+  final DisposalMethod? disposalMethod;
+  /// Where the goods are destroyed. Required when the method is CONTRACTOR.
+  final String? disposalLocation;
+  /// The members of the disposal council, separated by commas.
+  final String? witnessNames;
+  /// The day the goods were physically destroyed.
+  final DateTime? disposalDate;
+  /// The amount recovered from an insurer or a third party.
+  final double compensatedAmount;
   final ScrapStatus status;
   final double? totalLossValue;
   final String createdBy;
@@ -243,6 +355,12 @@ class ScrapOrder {
     required this.unitCost,
     required this.scrapSource,
     required this.scrapReason,
+    this.causeCode,
+    this.disposalMethod,
+    this.disposalLocation,
+    this.witnessNames,
+    this.disposalDate,
+    this.compensatedAmount = 0,
     required this.status,
     this.totalLossValue,
     required this.createdBy,
@@ -280,6 +398,13 @@ class ScrapOrder {
       unitCost: _toDouble(json['unitCost']),
       scrapSource: ScrapSource.fromCode(json['scrapSource']?.toString()),
       scrapReason: json['scrapReason']?.toString() ?? '',
+      causeCode: ScrapCauseCode.fromCode(json['causeCode']?.toString()),
+      disposalMethod: DisposalMethod.fromCode(json['disposalMethod']?.toString()),
+      disposalLocation: json['disposalLocation']?.toString(),
+      witnessNames: json['witnessNames']?.toString(),
+      disposalDate: _toDate(json['disposalDate']),
+      compensatedAmount:
+          json['compensatedAmount'] == null ? 0 : _toDouble(json['compensatedAmount']),
       status: ScrapStatus.fromCode(json['status']?.toString()),
       totalLossValue:
           json['totalLossValue'] == null ? null : _toDouble(json['totalLossValue']),
@@ -362,6 +487,12 @@ class ScrapOrderDetail extends ScrapOrder {
     required super.unitCost,
     required super.scrapSource,
     required super.scrapReason,
+    super.causeCode,
+    super.disposalMethod,
+    super.disposalLocation,
+    super.witnessNames,
+    super.disposalDate,
+    super.compensatedAmount,
     required super.status,
     super.totalLossValue,
     required super.createdBy,
@@ -394,6 +525,12 @@ class ScrapOrderDetail extends ScrapOrder {
       unitCost: base.unitCost,
       scrapSource: base.scrapSource,
       scrapReason: base.scrapReason,
+      causeCode: base.causeCode,
+      disposalMethod: base.disposalMethod,
+      disposalLocation: base.disposalLocation,
+      witnessNames: base.witnessNames,
+      disposalDate: base.disposalDate,
+      compensatedAmount: base.compensatedAmount,
       status: base.status,
       totalLossValue: base.totalLossValue,
       createdBy: base.createdBy,

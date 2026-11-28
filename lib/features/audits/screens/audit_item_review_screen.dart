@@ -29,6 +29,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
 
   StockAudit? _audit;
   StockAuditItem? _item;
+  /// The row's history. Only the owner may read it, so a staff member gets an empty list.
+  List<AuditItemHistory> _histories = [];
   List<StaffMember> _members = [];
   bool _isLoading = true;
   bool _isActing = false;
@@ -64,11 +66,17 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       final audit = await _service.getAudit(widget.auditId);
       final item = await _service.getAuditItem(widget.auditId, widget.itemId);
       List<StaffMember> members = const [];
+      List<AuditItemHistory> histories = const [];
       if (AuthService.hasPermission(AppPermissions.auditCreate)) {
         try {
           members = (await _service.getMembers()).where((m) => m.isAssignable).toList();
         } catch (_) {
           members = const [];
+        }
+        try {
+          histories = await _service.getAuditItemHistory(widget.auditId, widget.itemId);
+        } catch (_) {
+          histories = const [];
         }
       }
       if (!mounted) return;
@@ -76,6 +84,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
         _audit = audit;
         _item = item;
         _members = members;
+        _histories = histories;
       });
     } catch (e) {
       if (!mounted) return;
@@ -317,9 +326,13 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
           const SizedBox(height: 14),
           Row(
             children: [
-              _Field(label: 'Lô', value: item.lotNumber ?? '—'),
-              _Field(label: 'Hạn sử dụng', value: formatDay(item.expirationDate)),
-              _Field(label: 'Ngày sản xuất', value: formatDay(item.manufacturingDate)),
+              Expanded(child: _Field(label: 'Lô', value: item.lotNumber ?? '—')),
+              Expanded(
+                child: _Field(label: 'Hạn sử dụng', value: formatDay(item.expirationDate)),
+              ),
+              Expanded(
+                child: _Field(label: 'Ngày sản xuất', value: formatDay(item.manufacturingDate)),
+              ),
             ],
           ),
           if (item.datesCorrected) ...[
@@ -435,7 +448,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               ),
             ),
           ],
-          if (item.histories.isNotEmpty) ...[
+          if (_histories.isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
@@ -462,7 +475,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                     style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
                   ),
                   const SizedBox(height: 8),
-                  ...item.histories.map(
+                  ..._histories.map(
                     (history) => Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Container(
@@ -556,11 +569,15 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          Row(
+          // The names are emails, so they are long and have no space to break on. Each field gets
+          // its own line, and the name is cut with an ellipsis instead of being split mid-word.
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _Field(label: 'Giao cho', value: item.assignedTo?.name ?? '—'),
+              const SizedBox(height: 10),
               _Field(label: 'Người kiểm kê thứ hai', value: item.secondCounter?.name ?? '—'),
-              _Field(label: 'Người gửi', value: item.submittedBy?.name ?? '—'),
+              const SizedBox(height: 10),
               _Field(label: 'Người duyệt', value: item.approvedBy?.name ?? '—'),
             ],
           ),
@@ -1045,26 +1062,28 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.subtle,
-              letterSpacing: 0.4,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: const TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.subtle,
+            letterSpacing: 0.4,
           ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          // The name is often an email, which has no space to break on, so the text is cut
+          // with an ellipsis instead of being split in the middle of a word.
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+        ),
+      ],
     );
   }
 }

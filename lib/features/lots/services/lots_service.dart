@@ -10,11 +10,13 @@ class LotsService {
     LotStatus? status,
     int skip = 0,
     int take = 50,
+    String? shelfCellId,
   }) async {
     final response = await _dio.get(
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
+        'shelfCellId': ?shelfCellId,
         'skip': skip,
         'take': take,
       },
@@ -29,11 +31,13 @@ class LotsService {
     LotStatus? status,
     int skip = 0,
     int take = 50,
+    String? shelfCellId,
   }) async {
     final response = await _dio.get(
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
+        'shelfCellId': ?shelfCellId,
         'groupBy': 'lot',
         'skip': skip,
         'take': take,
@@ -64,6 +68,30 @@ class LotsService {
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       },
     );
+  }
+
+  /// `PATCH /inventory/lots/:lotId/items/:itemId/shelf` — puts a lot item on a shelf.
+  ///
+  /// The position is created when it does not exist yet, so the caller only names the shelf, the
+  /// level and the slot.
+  Future<ShelfCellLocation?> assignLotItemShelf(
+    String lotId,
+    String lotItemId, {
+    required String shelfId,
+    required int level,
+    required int slot,
+  }) async {
+    final response = await _dio.patch(
+      '/inventory/lots/$lotId/items/$lotItemId/shelf',
+      data: {
+        'shelfId': shelfId,
+        'level': level,
+        'slot': slot,
+      },
+    );
+    final data = (response.data as Map<String, dynamic>?) ?? const {};
+    final cell = data['shelfCell'];
+    return cell is Map<String, dynamic> ? ShelfCellLocation.fromJson(cell) : null;
   }
 
   /// `GET /inventory/variants/:variantId/quarantine` — the variant-level quarantine of a SKU,

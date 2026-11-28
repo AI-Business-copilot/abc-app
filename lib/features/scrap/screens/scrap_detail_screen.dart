@@ -28,7 +28,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   String? _notice;
 
   final _editQtyController = TextEditingController();
-  final _editReasonController = TextEditingController();
+  ScrapCauseCode? _editCauseCode;
   RejectionReasonCode? _reasonCode;
   final _rejectNoteController = TextEditingController();
   final _cancelNoteController = TextEditingController();
@@ -42,7 +42,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   @override
   void dispose() {
     _editQtyController.dispose();
-    _editReasonController.dispose();
     _rejectNoteController.dispose();
     _cancelNoteController.dispose();
     super.dispose();
@@ -173,8 +172,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
       setState(() => _error = 'Số lượng phải là số nguyên lớn hơn 0.');
       return;
     }
-    if (_editReasonController.text.trim().isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do hủy hàng.');
+    if (_editCauseCode == null) {
+      setState(() => _error = 'Vui lòng chọn nguyên nhân hủy hàng.');
       return;
     }
     setState(() {
@@ -185,7 +184,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
       await _service.updateScrapOrder(
         widget.scrapOrderId,
         scrapQty: quantity,
-        scrapReason: _editReasonController.text,
+        causeCode: _editCauseCode,
       );
       await _load();
       if (!mounted) return;
@@ -357,12 +356,19 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
               decoration: const InputDecoration(labelText: 'Số lượng hủy'),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _editReasonController,
-              maxLines: 2,
-              maxLength: 255,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(labelText: 'Lý do hủy'),
+            DropdownButtonFormField<ScrapCauseCode>(
+              initialValue: _editCauseCode,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Nguyên nhân hủy'),
+              items: ScrapCauseCode.values
+                  .map(
+                    (value) => DropdownMenuItem(
+                      value: value,
+                      child: Text(value.label, style: const TextStyle(fontSize: 14)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => _editCauseCode = value),
             ),
             const SizedBox(height: 8),
             Row(
@@ -391,7 +397,11 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
             _Row(label: 'Số lượng hủy', value: '${order.scrapQty}'),
             _Row(label: 'Nguồn tồn kho', value: order.scrapSource.label),
             _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
-            _Row(label: 'Lý do hủy', value: order.scrapReason),
+            _Row(label: 'Lý do hủy', value: order.causeCode?.label ?? order.scrapReason),
+            if (order.disposalMethod != null)
+              _Row(label: 'Phương thức tiêu hủy', value: order.disposalMethod!.label),
+            if (order.disposalLocation != null && order.disposalLocation!.isNotEmpty)
+              _Row(label: 'Địa điểm tiêu hủy', value: order.disposalLocation!),
             _Row(
               label: 'Tạo bởi',
               value:
@@ -498,7 +508,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
                 ? null
                 : () => setState(() {
                       _editQtyController.text = '${_order!.scrapQty}';
-                      _editReasonController.text = _order!.scrapReason;
+                      _editCauseCode = _order!.causeCode;
                       _isEditing = true;
                     }),
             child: const Text('Sửa phiếu'),

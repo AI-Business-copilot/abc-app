@@ -346,6 +346,7 @@ class _HeaderCard extends StatelessWidget {
     final statusColor = switch (audit.status) {
       AuditStatus.draft => AppTheme.muted,
       AuditStatus.inProgress => AppTheme.warning,
+      AuditStatus.pendingApproval => AppTheme.accent,
       AuditStatus.done => AppTheme.success,
       AuditStatus.cancelled => AppTheme.muted,
     };
