@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:abc_app/core/network/api_client.dart';
+import '../models/invoice_filters.dart';
 import '../models/invoice_models.dart';
 
 /// Tra cứu hóa đơn bán lẻ qua API /sales/orders.
@@ -14,6 +15,7 @@ class InvoiceService {
     String? status,
     DateTime? from,
     DateTime? to,
+    InvoiceSort sort = InvoiceSort.newest,
     int page = 1,
     int pageSize = 20,
   }) async {
@@ -25,6 +27,7 @@ class InvoiceService {
         if (status != null && status.isNotEmpty) 'status': status,
         if (from != null) 'from': day.format(from),
         if (to != null) 'to': day.format(to),
+        'sort': sort.apiValue,
         'page': page,
         'pageSize': pageSize,
       },
@@ -35,7 +38,7 @@ class InvoiceService {
     return InvoicePage(items: const [], page: page, pageSize: pageSize, total: 0, totalPages: 1);
   }
 
-  /// Chi tiết 1 hóa đơn: items + payments + khách hàng.
+  /// Chi tiết 1 hóa đơn: items + payments + khách hàng + người tạo.
   Future<InvoiceOrder> getInvoice(String id) async {
     final response = await _dio.get('/sales/orders/$id');
     final data = response.data;

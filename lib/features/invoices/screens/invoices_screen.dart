@@ -4,12 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:abc_app/core/auth/permission_gate.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
+import '../models/invoice_filters.dart';
 import '../models/invoice_models.dart';
 import '../services/invoice_service.dart';
-
-enum _TimeRange { all, today, week, month }
+import '../widgets/invoice_status_badge.dart';
+import 'invoice_detail_screen.dart';
 
 /// Tab "Hóa đơn" — tra cứu đơn bán hàng trên mobile.
+///
+/// Lọc theo thời gian (hôm nay, tuần, tháng, quý, năm, mùa, tùy chọn),
+/// trạng thái, tìm theo mã/tên khách/số điện thoại và sắp xếp.
+/// Số hóa đơn + tổng doanh thu lấy từ `summary` của API để đúng trên toàn bộ
+/// tập kết quả, không chỉ trang đang tải.
 class InvoicesScreen extends StatefulWidget {
   const InvoicesScreen({super.key});
 
@@ -29,12 +35,20 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     totalPages: 1,
   );
   Timer? _debounce;
+
+  /// Đổi bộ lọc liên tục có thể làm phản hồi cũ về sau phản hồi mới.
+  /// Mỗi lần gọi API tăng số này và bỏ qua phản hồi không còn là mới nhất.
+  int _requestId = 0;
+
   bool _loading = false;
   bool _loadingMore = false;
   String? _error;
   String? _keyword;
   String? _status;
-  _TimeRange _range = _TimeRange.all;
+  InvoiceTimeRange _range = InvoiceTimeRange.all;
+  InvoiceSeason _season = currentSeason(DateTime.now());
+  DateTimeRange? _customRange;
+  InvoiceSort _sort = InvoiceSort.newest;
 
   @override
   void initState() {
@@ -51,28 +65,16 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   bool _canRead() => AuthService.hasPermission('orders.read');
 
-  DateTime? get _from {
-    final now = DateTime.now();
-    switch (_range) {
-      case _TimeRange.today:
-        return DateTime(now.year, now.month, now.day);
-      case _TimeRange.week:
-        return DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
-      case _TimeRange.month:
-        return DateTime(now.year, now.month, now.day).subtract(const Duration(days: 29));
-      case _TimeRange.all:
-        return null;
-    }
-  }
-
-  DateTime? get _to {
-    if (_range == _TimeRange.all) return null;
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
-  }
+  InvoiceDateRange get _dateRange => resolveInvoiceDateRange(
+        range: _range,
+        customFrom: _customRange?.start,
+        customTo: _customRange?.end,
+        season: _season,
+      );
 
   Future<void> _load({bool append = false}) async {
     if (!_canRead()) return;
+    final requestId = ++_requestId;
     setState(() {
       if (append) {
         _loadingMore = true;
@@ -82,17 +84,19 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       }
     });
 
+    final range = _dateRange;
     final nextPage = append ? _page.page + 1 : 1;
     try {
       final result = await _service.getInvoices(
         search: _keyword,
         status: _status,
-        from: _from,
-        to: _to,
+        from: range.from,
+        to: range.to,
+        sort: _sort,
         page: nextPage,
         pageSize: 20,
       );
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         _page = append
             ? InvoicePage(
@@ -101,19 +105,34 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                 pageSize: result.pageSize,
                 total: result.total,
                 totalPages: result.totalPages,
+                summary: result.summary,
               )
             : result;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
+      if (!mounted || requestId != _requestId) return;
+      if (append) {
+        // Đã có danh sách trên màn hình: báo lỗi bằng snackbar thay vì xóa danh sách.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_message(e))),
+        );
+      } else {
+        setState(() => _error = _message(e));
+      }
     } finally {
-      if (mounted) {
+      if (mounted && requestId == _requestId) {
         setState(() {
           _loading = false;
           _loadingMore = false;
         });
       }
     }
+  }
+
+  /// Đổi bộ lọc rồi tải lại từ trang đầu.
+  void _applyFilters(VoidCallback change) {
+    setState(change);
+    _load();
   }
 
   void _onSearchChanged(String value) {
@@ -136,6 +155,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final text = error.toString();
     if (text.contains('403')) return 'Bạn không có quyền truy xuất hóa đơn.';
     if (text.contains('404')) return 'Không tìm thấy hóa đơn.';
+    if (text.contains('400')) return 'Bộ lọc không hợp lệ. Thử lại với khoảng ngày khác.';
     return 'Không tải được hóa đơn. Kiểm tra kết nối máy chủ.';
   }
 
@@ -164,6 +184,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         title: const Text('Hóa đơn'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.swap_vert_rounded),
+            tooltip: 'Sắp xếp',
+            onPressed: _loading ? null : _pickSort,
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Làm mới',
             onPressed: _loading ? null : () => _load(),
@@ -174,6 +199,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         children: [
           _buildSearch(),
           _buildFilters(),
+          _buildSummaryBar(),
+          _buildListHeader(),
           Expanded(child: _buildList()),
         ],
       ),
@@ -194,7 +221,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           _load();
         },
         decoration: InputDecoration(
-          hintText: 'Tìm theo mã hóa đơn (ví dụ: DH-2026-001)',
+          hintText: 'Tìm mã hóa đơn, tên khách hoặc số điện thoại',
           prefixIcon: const Icon(Icons.search_rounded, size: 19),
           suffixIcon: _searchController.text.isEmpty
               ? null
@@ -220,24 +247,14 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             height: 30,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _TimeRange.values.length,
+              itemCount: InvoiceTimeRange.values.length,
               separatorBuilder: (_, _) => const SizedBox(width: 7),
               itemBuilder: (context, index) {
-                final range = _TimeRange.values[index];
-                final label = switch (range) {
-                  _TimeRange.all => 'Tất cả',
-                  _TimeRange.today => 'Hôm nay',
-                  _TimeRange.week => '7 ngày',
-                  _TimeRange.month => '30 ngày',
-                };
+                final range = InvoiceTimeRange.values[index];
                 return _filterChip(
-                  label: label,
+                  label: _rangeLabel(range),
                   active: _range == range,
-                  onTap: () {
-                    if (_range == range) return;
-                    setState(() => _range = range);
-                    _load();
-                  },
+                  onTap: () => _selectRange(range),
                 );
               },
             ),
@@ -267,8 +284,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                   active: _status == status,
                   onTap: () {
                     if (_status == status) return;
-                    setState(() => _status = status);
-                    _load();
+                    _applyFilters(() => _status = status);
                   },
                 );
               },
@@ -277,6 +293,171 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         ],
       ),
     );
+  }
+
+  String _rangeLabel(InvoiceTimeRange range) {
+    switch (range) {
+      case InvoiceTimeRange.all:
+        return 'Tất cả';
+      case InvoiceTimeRange.today:
+        return 'Hôm nay';
+      case InvoiceTimeRange.week:
+        return 'Tuần này';
+      case InvoiceTimeRange.month:
+        return 'Tháng này';
+      case InvoiceTimeRange.quarter:
+        return 'Quý này';
+      case InvoiceTimeRange.year:
+        return 'Năm nay';
+      case InvoiceTimeRange.season:
+        return _range == InvoiceTimeRange.season ? _season.label : 'Mùa';
+      case InvoiceTimeRange.custom:
+        if (_range != InvoiceTimeRange.custom || _customRange == null) return 'Tùy chọn';
+        final start = _customRange!.start;
+        final end = _customRange!.end;
+        return '${_shortDay(start)} – ${_shortDay(end)}';
+    }
+  }
+
+  static String _shortDay(DateTime value) =>
+      '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}';
+
+  void _selectRange(InvoiceTimeRange range) {
+    if (range == InvoiceTimeRange.season) {
+      _pickSeason();
+      return;
+    }
+    if (range == InvoiceTimeRange.custom) {
+      _pickCustomRange();
+      return;
+    }
+    if (_range == range) return;
+    _applyFilters(() => _range = range);
+  }
+
+  Future<void> _pickSeason() async {
+    final now = DateTime.now();
+    final anchor = seasonAnchorYear(now);
+    final picked = await showModalBottomSheet<InvoiceSeason>(
+      context: context,
+      backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Chọn mùa',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            for (final season in InvoiceSeason.values)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.eco_outlined, size: 20, color: AppTheme.accent),
+                title: Text(
+                  season.label,
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  _seasonSubtitle(season, anchor),
+                  style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                ),
+                trailing: _range == InvoiceTimeRange.season && _season == season
+                    ? const Icon(Icons.check_circle_rounded, size: 18, color: AppTheme.accent)
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(season),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _applyFilters(() {
+      _season = picked;
+      _range = InvoiceTimeRange.season;
+    });
+  }
+
+  String _seasonSubtitle(InvoiceSeason season, int anchor) {
+    final bounds = seasonRange(season, anchor);
+    final years = bounds.from.year == bounds.to.year
+        ? '${bounds.from.year}'
+        : '${bounds.from.year} – ${bounds.to.year}';
+    return '${season.monthsLabel} · $years';
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020, 1, 1),
+      lastDate: today,
+      initialDateRange: _customRange,
+      helpText: 'Chọn khoảng ngày',
+      saveText: 'Áp dụng',
+    );
+    if (picked == null || !mounted) return;
+    _applyFilters(() {
+      _customRange = picked;
+      _range = InvoiceTimeRange.custom;
+    });
+  }
+
+  Future<void> _pickSort() async {
+    final picked = await showModalBottomSheet<InvoiceSort>(
+      context: context,
+      backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Sắp xếp hóa đơn',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            for (final option in InvoiceSort.values)
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  option == _sort ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                  size: 18,
+                  color: option == _sort ? AppTheme.accent : AppTheme.subtle,
+                ),
+                title: Text(
+                  option.label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: option == _sort ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+                onTap: () => Navigator.of(ctx).pop(option),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _sort || !mounted) return;
+    _applyFilters(() => _sort = picked);
   }
 
   Widget _filterChip({
@@ -303,6 +484,115 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             color: active ? Colors.white : AppTheme.muted,
           ),
         ),
+      ),
+    );
+  }
+
+  /// Số hóa đơn + tổng doanh thu của toàn bộ tập khớp bộ lọc.
+  Widget _buildSummaryBar() {
+    final summary = _page.summary;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _statBlock(
+              label: 'SỐ HÓA ĐƠN',
+              value: '${summary.orderCount}',
+              note: summary.hasCancelled
+                  ? '${summary.revenueOrderCount} đơn tính doanh thu'
+                  : 'Trong khoảng đã lọc',
+            ),
+          ),
+          Container(width: 1, height: 36, color: AppTheme.border),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: _statBlock(
+                label: 'TỔNG DOANH THU',
+                value: formatInvoiceMoney(summary.totalNetAmount),
+                color: AppTheme.accent,
+                note: summary.hasCancelled
+                    ? 'Không gồm ${summary.orderCount - summary.revenueOrderCount} đơn hủy'
+                    : 'Đã trừ giảm giá',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statBlock({
+    required String label,
+    required String value,
+    String? note,
+    Color color = AppTheme.primary,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.muted,
+            letterSpacing: 0.4,
+          ),
+        ),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color),
+          ),
+        ),
+        if (note != null)
+          Text(
+            note,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 9.5, color: AppTheme.subtle),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildListHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 10, 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _dateRange.rangeText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _loading ? null : _pickSort,
+            icon: const Icon(Icons.swap_vert_rounded, size: 15),
+            label: Text(_sort.label),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.accent,
+              textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -352,7 +642,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
               ),
               SizedBox(height: 4),
               Text(
-                'Thử đổi bộ lọc ngày, trạng thái hoặc mã hóa đơn.',
+                'Thử đổi khoảng thời gian, trạng thái hoặc từ khóa tìm kiếm.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12.5, color: AppTheme.muted),
               ),
@@ -366,7 +656,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       color: AppTheme.accent,
       onRefresh: () => _load(),
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         itemCount: _page.items.length + (_page.hasMore ? 1 : 0),
         separatorBuilder: (context, index) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
@@ -392,355 +682,121 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   }
 
   Widget _buildCard(InvoiceOrder invoice) {
-    final statusColor = switch (invoice.status.toUpperCase()) {
-      'COMPLETED' => AppTheme.success,
-      'CANCELLED' => AppTheme.danger,
-      'DRAFT' => AppTheme.warning,
-      _ => AppTheme.muted,
-    };
+    const maxItemLines = 3;
+    final items = invoice.items;
+    final hidden = items.length - maxItemLines;
+    final customer = invoice.customerPhone.isEmpty
+        ? invoice.customerDisplayName
+        : '${invoice.customerDisplayName} · ${invoice.customerPhone}';
 
     return Card(
       margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: AppTheme.border),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: InkWell(
         onTap: () => _openDetail(invoice),
-        leading: const CircleAvatar(
-          backgroundColor: AppTheme.accentBg,
-          foregroundColor: AppTheme.accent,
-          child: Icon(Icons.receipt_outlined, size: 18),
-        ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'HĐ ${invoice.code.isNotEmpty ? invoice.code : invoice.id.substring(0, invoice.id.length.clamp(0, 8))}',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                invoiceStatusLabel(invoice.status),
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: statusColor),
-              ),
-            ),
-          ],
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${formatInvoiceDate(invoice.createdAt)}  •  ${invoice.itemCount} món',
-                style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'HĐ ${invoice.code.isNotEmpty ? invoice.code : invoice.id.substring(0, invoice.id.length.clamp(0, 8))}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InvoiceStatusBadge(status: invoice.status),
+                ],
               ),
-              if (invoice.customerName.isNotEmpty)
-                Text(
-                  'Khách: ${invoice.customerName}',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.muted),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 5),
+              _metaRow(
+                Icons.schedule_rounded,
+                '${formatInvoiceDate(invoice.createdAt)}  •  ${invoice.itemCount} món · ${invoice.totalQuantity} SP',
+              ),
+              const SizedBox(height: 3),
+              _metaRow(Icons.person_outline_rounded, customer),
+              const Divider(height: 15, color: AppTheme.border),
+              ...items.take(maxItemLines).map(_itemLine),
+              if (hidden > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(
+                    '+ $hidden món khác',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.accent,
+                    ),
+                  ),
                 ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Text(
+                    'Khách cần trả',
+                    style: TextStyle(fontSize: 11, color: AppTheme.muted),
+                  ),
+                  const Spacer(),
+                  Text(
+                    formatInvoiceMoney(invoice.totalNetAmount),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.accent,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
-        trailing: SizedBox(
-          width: 108,
+      ),
+    );
+  }
+
+  Widget _metaRow(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(icon, size: 12, color: AppTheme.subtle),
+        const SizedBox(width: 4),
+        Expanded(
           child: Text(
-            formatInvoiceMoney(invoice.totalNetAmount),
-            textAlign: TextAlign.right,
-            maxLines: 2,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.accent,
-            ),
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: AppTheme.muted),
           ),
         ),
-        isThreeLine: true,
-      ),
-    );
-  }
-}
-
-/// Màn hình chi tiết một hóa đơn: hàng hóa, giảm giá, thanh toán.
-class InvoiceDetailScreen extends StatefulWidget {
-  final String id;
-  final String code;
-
-  const InvoiceDetailScreen({super.key, required this.id, required this.code});
-
-  @override
-  State<InvoiceDetailScreen> createState() => _InvoiceDetailScreenState();
-}
-
-class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
-  final _service = InvoiceService();
-  InvoiceOrder? _invoice;
-  String? _error;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final invoice = await _service.getInvoice(widget.id);
-      if (mounted) setState(() => _invoice = invoice);
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text('Hóa đơn ${widget.code.isNotEmpty ? widget.code : ""}'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Làm mới',
-            onPressed: _loading ? null : _load,
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent),
-            )
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 38, color: AppTheme.danger),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Không tải được chi tiết hóa đơn.\n$_error',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: AppTheme.muted),
-                        ),
-                        const SizedBox(height: 12),
-                        OutlinedButton(onPressed: _load, child: const Text('Thử lại')),
-                      ],
-                    ),
-                  ),
-                )
-              : RefreshIndicator(
-                  color: AppTheme.accent,
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                    children: [
-                      _buildSummary(_invoice!),
-                      const SizedBox(height: 12),
-                      _buildItems(_invoice!.items),
-                      const SizedBox(height: 12),
-                      _buildPayments(_invoice!.payments),
-                    ],
-                  ),
-                ),
+      ],
     );
   }
 
-  Widget _buildSummary(InvoiceOrder invoice) {
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppTheme.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              invoice.code,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-                color: AppTheme.primary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            _row('Trạng thái', invoiceStatusLabel(invoice.status)),
-            _row('Ngày lập', formatInvoiceDate(invoice.createdAt)),
-            if (invoice.customerName.isNotEmpty)
-              _row('Khách hàng', invoice.customerName),
-            if (invoice.customerPhone.isNotEmpty)
-              _row('Điện thoại', invoice.customerPhone),
-            const Divider(height: 18, color: AppTheme.border),
-            _row('Tiền hàng', formatInvoiceMoney(invoice.totalGrossAmount)),
-            _row('Giảm giá', formatInvoiceMoney(invoice.discountAmount)),
-            _row(
-              'Thanh toán',
-              formatInvoiceMoney(invoice.totalNetAmount),
-              bold: true,
-              color: AppTheme.accent,
-            ),
-            _row('Lợi nhuận', formatInvoiceMoney(invoice.grossProfit)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildItems(List<InvoiceItem> items) {
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppTheme.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Hàng hóa',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-            ),
-            const SizedBox(height: 10),
-            if (items.isEmpty)
-              const Text('Không có dòng hàng.', style: TextStyle(color: AppTheme.muted)),
-            ...items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.productName,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${item.sku}  •  SL: ${item.quantity}'
-                            '${item.lotNumber.isNotEmpty ? "  •  Lô: ${item.lotNumber}" : ""}',
-                            style: const TextStyle(fontSize: 11, color: AppTheme.muted),
-                          ),
-                          Text(
-                            'Đơn giá: ${formatInvoiceMoney(item.unitPrice)}',
-                            style: const TextStyle(fontSize: 11, color: AppTheme.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      formatInvoiceMoney(item.subtotal),
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPayments(List<InvoicePayment> payments) {
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppTheme.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Thanh toán',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-            ),
-            const SizedBox(height: 10),
-            if (payments.isEmpty)
-              const Text('Chưa có phiếu thu.', style: TextStyle(color: AppTheme.muted)),
-            ...payments.map(
-              (payment) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            invoicePaymentLabel(payment.method),
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                          ),
-                          if (payment.reference.isNotEmpty)
-                            Text(
-                              payment.reference,
-                              style: const TextStyle(fontSize: 11, color: AppTheme.muted),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      formatInvoiceMoney(payment.amount),
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _row(String label, String value, {bool bold = false, Color? color}) {
+  Widget _itemLine(InvoiceItem item) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.only(bottom: 3),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
-          Flexible(
+          Expanded(
             child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
-                color: color ?? AppTheme.primary,
-              ),
+              '${formatInvoiceQuantity(item.quantity)} × ${item.productName}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: AppTheme.primary),
             ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            formatInvoiceMoney(item.subtotal),
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.muted),
           ),
         ],
       ),
