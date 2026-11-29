@@ -32,12 +32,15 @@ class CreatePurchaseOrderScreen extends StatefulWidget {
   final String? initialVariantId;
   final String? initialSku;
   final String? initialProductName;
+  /// Khi tạo nhanh NCC/sản phẩm từ màn phiếu nhập, mở PO với NCC này được chọn sẵn.
+  final String? initialSupplierId;
 
   const CreatePurchaseOrderScreen({
     super.key,
     this.initialVariantId,
     this.initialSku,
     this.initialProductName,
+    this.initialSupplierId,
   });
 
   @override
@@ -121,6 +124,17 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
           });
         } else {
           _addLine(_findProduct(sku), closePicker: false);
+        }
+      } else if (widget.initialSupplierId != null) {
+        final preset = suppliers.where(
+          (s) => s.id == widget.initialSupplierId,
+        );
+        await _selectSupplier(
+          preset.isEmpty ? (_suppliers.isEmpty ? null : _suppliers.first) : preset.first,
+        );
+        if (!mounted) return;
+        if (widget.initialVariantId != null) {
+          _addLine(_findProduct(''), closePicker: false);
         }
       } else if (suppliers.isNotEmpty) {
         await _selectSupplier(suppliers.first);

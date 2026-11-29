@@ -9,7 +9,7 @@ import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/kpi/screens/kpi_dashboard_screen.dart';
 import 'package:abc_app/features/invoices/screens/invoices_screen.dart';
-import 'package:abc_app/features/purchases/screens/purchase_orders_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -25,7 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<Widget> _screens = [
     const ProductCatalogTab(),    // Sản phẩm: Danh sách hàng hóa (theo sku.png)
-    const PurchaseOrdersScreen(), // Đặt hàng NCC: danh sách/chi tiết PO
+    const PurchaseReceiptsScreen(), // Đặt hàng: phiếu nhập hàng (receipt)
     const AuditsListScreen(),     // MOB-04 / F07: Kiểm kho
     const LotsAndScrapScreen(),   // F08: Lô & Hủy hàng
     const AlertsScreen(),         // Thông báo: hạn dùng & tồn thấp
