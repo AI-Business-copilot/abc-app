@@ -1,3 +1,5 @@
+import 'cash_voucher_note.dart';
+
 class CashShiftItem {
   final String id;
   final String status;
@@ -112,6 +114,37 @@ class CashTransactionItem {
   });
 
   bool get isIn => transactionType == 'IN';
+
+  CashVoucherNote? get structuredNote => CashVoucherNote.tryParse(notes);
+
+  /// Tên loại chi do mobile lưu trong ghi chú; rơi về mã cố định của backend
+  /// nếu đây là phiếu cũ hoặc phiếu do web tạo.
+  String get categoryLabel {
+    final custom = structuredNote?.categoryName;
+    if (custom != null && custom.isNotEmpty) return custom;
+    return switch (category) {
+      'CASH_EXPENSE' => 'Chi tiền mặt',
+      'CUSTOMER_REFUND' => 'Hoàn tiền khách',
+      'OTHER_IN' => 'Thu khác',
+      'OTHER_OUT' => 'Chi khác',
+      _ => category.isEmpty ? 'Khác' : category,
+    };
+  }
+
+  String get displayCounterparty {
+    if (recipientOrPayer.isNotEmpty) return recipientOrPayer;
+    return structuredNote?.counterparty ?? '';
+  }
+
+  String get displayNote => structuredNote?.displayText() ?? notes;
+
+  /// Backend không lưu mã phiếu thủ công; dùng một đoạn ngắn của id để hiển thị.
+  String get voucherCode {
+    final suffix = id.replaceAll('-', '').length > 8
+        ? id.replaceAll('-', '').substring(0, 8).toUpperCase()
+        : id.toUpperCase();
+    return '${isIn ? 'PT' : 'PC'}-$suffix';
+  }
 
   factory CashTransactionItem.fromJson(Map<String, dynamic> json) {
     final user = json['createdByUser'] is Map<String, dynamic>
