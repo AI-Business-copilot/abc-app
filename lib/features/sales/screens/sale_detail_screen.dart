@@ -1,8 +1,15 @@
+import 'package:abc_app/features/commerce/models/commerce_models.dart';
+import 'package:abc_app/features/commerce/support/commerce_actions.dart';
+import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
+import 'package:abc_app/features/commerce/support/commerce_navigation.dart';
+import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
+import 'package:abc_app/features/commerce/widgets/remote_detail.dart';
+import 'package:abc_app/features/sales/services/sales_service.dart';
 import 'package:flutter/material.dart';
+
 import '../../auth/services/auth_service.dart';
-import '../../commerce/models/commerce_models.dart';
-import '../../commerce/services/commerce_service.dart';
-import '../../commerce/widgets/commerce_widgets.dart';
 import 'sale_receipt.dart';
 
 class SaleDetailScreen extends StatefulWidget {
@@ -180,7 +187,7 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
           ),
         ],
         CommerceCard(
-          title: 'Sản phẩm & phân bổ lô',
+          title: 'Sản phẩm',
           children: [
             ...records(o['orderItems']).map(
               (l) => ListTile(
@@ -189,9 +196,6 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
                   '${l['quantity']} × ${moneyLabel(l['unitPrice'])} = ${moneyLabel(l['subtotal'])}\nGiảm ${moneyLabel(l['discountAmount'])}${l['lotItem'] == null ? '' : '\nLô ${object(object(l['lotItem'])['lot'])['lotNumber']} · HSD ${dayOf(object(l['lotItem'])['expirationDate'])}'}',
                 ),
               ),
-            ),
-            const Text(
-              'Lô còn hạn gần nhất được chọn khi thanh toán; hàng hỏng và lô hết hạn không được bán.',
             ),
           ],
         ),
@@ -382,8 +386,8 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
           const Text(
             'Chỉ người tạo đơn có quyền tạo đơn bán mới được thanh toán hoặc hủy.',
           ),
-        CommerceCard(
-          title: 'Lịch sử thanh toán',
+        ExpansionTile(
+          title: const Text('Lịch sử thanh toán'),
           children: [
             if (records(o['orderPayments']).isEmpty)
               const Text('Chưa có khoản thanh toán.'),
@@ -403,7 +407,6 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
             ),
           ],
         ),
-        ledgerView(o),
       ],
     );
   }

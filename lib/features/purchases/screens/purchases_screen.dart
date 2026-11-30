@@ -1,11 +1,15 @@
+import 'package:abc_app/features/commerce/models/commerce_models.dart';
+import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
+import 'package:abc_app/features/commerce/support/commerce_navigation.dart';
+import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_list.dart';
+import 'package:abc_app/features/purchases/screens/purchase_order_detail_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_order_editor_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_receipt_detail_screen.dart';
+import 'package:abc_app/features/purchases/services/purchases_service.dart';
 import 'package:flutter/material.dart';
+
 import '../../../core/auth/permission_gate.dart';
-import '../../commerce/models/commerce_models.dart';
-import '../../commerce/services/commerce_service.dart';
-import '../../commerce/widgets/commerce_widgets.dart';
-import 'purchase_order_screens.dart';
-import 'purchase_receipt_screens.dart';
-import 'suppliers_screen.dart';
 
 class PurchasesScreen extends StatefulWidget {
   const PurchasesScreen({super.key});
@@ -24,16 +28,13 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       );
     }
     return DefaultTabController(
-      length: 4,
+      length: 2,
       child: Column(
         children: [
           const TabBar(
-            isScrollable: true,
             tabs: [
-              Tab(text: 'Đơn đặt mua'),
+              Tab(text: 'Đơn mua'),
               Tab(text: 'Phiếu nhận'),
-              Tab(text: 'Nhà cung cấp'),
-              Tab(text: 'Ca thanh toán'),
             ],
           ),
           Expanded(
@@ -50,9 +51,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     'CLOSED_SHORT',
                     'CANCELLED',
                   ],
-                  supplierFilter: true,
+                  dates: false,
                   header: canPurchaseWrite
-                      ? TextButton.icon(
+                      ? FilledButton.icon(
                           onPressed: () async {
                             final id = await openCommerce<String>(
                               context,
@@ -69,7 +70,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                             if (mounted) setState(() => revision++);
                           },
                           icon: const Icon(Icons.add),
-                          label: const Text('Tạo đơn đặt mua'),
+                          label: const Text('Tạo đơn mua'),
                         )
                       : null,
                   tile: (o, reload) => Card(
@@ -94,7 +95,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 CommerceList(
                   load: api.receipts,
                   statuses: const ['RECEIVED', 'CANCELLED'],
-                  supplierFilter: true,
+                  dates: false,
                   tile: (r, reload) => Card(
                     child: ListTile(
                       title: Text(
@@ -113,10 +114,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                       },
                     ),
                   ),
-                ),
-                const SuppliersScreen(),
-                ListView(
-                  children: [ShiftPanel(service: api, domain: 'purchases')],
                 ),
               ],
             ),

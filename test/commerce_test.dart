@@ -1,19 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:abc_app/core/network/api_error.dart';
+import 'package:abc_app/features/auth/services/auth_service.dart';
+import 'package:abc_app/features/commerce/models/commerce_models.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_list.dart';
+import 'package:abc_app/features/commerce/widgets/shift_panel.dart';
+import 'package:abc_app/features/purchases/screens/receive_order_screen.dart';
+import 'package:abc_app/features/purchases/services/purchases_service.dart';
+import 'package:abc_app/features/sales/screens/sale_detail_screen.dart';
+import 'package:abc_app/features/sales/screens/sale_editor_screen.dart';
+import 'package:abc_app/features/sales/screens/sale_receipt.dart';
+import 'package:abc_app/features/sales/services/sales_service.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:abc_app/core/network/api_error.dart';
-import 'package:abc_app/features/auth/services/auth_service.dart';
-import 'package:abc_app/features/commerce/models/commerce_models.dart';
-import 'package:abc_app/features/commerce/services/commerce_service.dart';
-import 'package:abc_app/features/commerce/widgets/commerce_widgets.dart';
-import 'package:abc_app/features/purchases/screens/purchase_order_screens.dart';
-import 'package:abc_app/features/sales/screens/sale_detail_screen.dart';
-import 'package:abc_app/features/sales/screens/sale_editor_screen.dart';
-import 'package:abc_app/features/sales/screens/sale_receipt.dart';
 
 const permissions = [
   'inventory.read',
@@ -103,7 +106,10 @@ class FakeSales extends SalesService {
     : current = initial ?? saleOrder(),
       super(dio: Dio());
   Json current;
-  int payCalls = 0, createCalls = 0;
+  int payCalls = 0, createCalls = 0, previewCalls = 0;
+  List<Json>? previewItems;
+  bool failPreview = false;
+  Completer<void>? pendingPreview;
   bool disconnect = false;
   Completer<void>? pendingPayment;
   String? method, reference;
@@ -125,12 +131,19 @@ class FakeSales extends SalesService {
     ],
   };
   @override
-  Future<Json> preview(List<Json> items) async => {
-    'totalGrossAmount': '50000.00',
-    'discountAmount': '0.00',
-    'totalNetAmount': '50000.00',
-    'promotion': null,
-  };
+  Future<Json> preview(List<Json> items) async {
+    previewCalls++;
+    previewItems = items;
+    if (pendingPreview != null) await pendingPreview!.future;
+    if (failPreview) throw const FormatException('Chưa kiểm tra được giá.');
+    return {
+      'totalGrossAmount': '50000.00',
+      'discountAmount': '0.00',
+      'totalNetAmount': '50000.00',
+      'promotion': null,
+    };
+  }
+
   @override
   Future<Json> create(Json payload) async {
     createCalls++;
@@ -171,16 +184,23 @@ class FakeSales extends SalesService {
 
 class FakePurchases extends PurchasesService {
   FakePurchases() : super(dio: Dio());
+  Json? previewPayload;
   @override
   Future<Json?> shift(String domain) async => null;
   @override
-  Future<Json> previewReceipt(String id, Json payload) async => {
-    'draftToken': 'signed-token',
-    'expiresAt': DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
-    'totalAmount': '0.30',
-    'debtAmount': '0.30',
-    'receipt': payload,
-  };
+  Future<Json> previewReceipt(String id, Json payload) async {
+    previewPayload = payload;
+    return {
+      'draftToken': 'signed-token',
+      'expiresAt': DateTime.now()
+          .add(const Duration(hours: 1))
+          .toIso8601String(),
+      'totalAmount': '0.30',
+      'debtAmount': '0.30',
+      'receipt': payload,
+    };
+  }
+
   int confirmCalls = 0;
   @override
   Future<Json> confirmReceipt(String id, String token) async {
@@ -579,11 +599,11 @@ void main() {
         await showScreen(tester, SaleEditorScreen(api: api));
         await tapVisible(tester, find.text('Chọn sản phẩm'));
         await tapVisible(tester, find.text('SKU-1 · Tea'));
-        await tapVisible(tester, find.text('Kiểm tra giá & khuyến mãi'));
         await tapVisible(
           tester,
-          find.widgetWithText(FilledButton, 'Tạo đơn & tiếp tục thanh toán'),
+          find.widgetWithText(FilledButton, 'Tiếp tục thanh toán'),
         );
+        expect(api.previewCalls, 1);
         expect(api.createCalls, 1);
         expect(api.createdPayload!['items'], [
           {'variantId': 'v1', 'quantity': 1},
@@ -600,39 +620,59 @@ void main() {
       },
     );
     testWidgets(
-      'editing cart quantities invalidates the previous promotion preview',
+      'checkout prices the latest quantity and prevents duplicate drafts while pricing',
       (tester) async {
-        final api = FakeSales();
+        final api = FakeSales()..pendingPreview = Completer<void>();
         await showScreen(tester, SaleEditorScreen(api: api));
         await tapVisible(tester, find.text('Chọn sản phẩm'));
         await tapVisible(tester, find.text('SKU-1 · Tea'));
-        await tapVisible(tester, find.text('Kiểm tra giá & khuyến mãi'));
-        final create = find.widgetWithText(
-          FilledButton,
-          'Tạo đơn & tiếp tục thanh toán',
-        );
-        await tester.scrollUntilVisible(
-          create,
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
         final qty = find.widgetWithText(TextFormField, 'Số lượng *');
-        await tester.scrollUntilVisible(
-          qty,
-          -200,
-          scrollable: find.byType(Scrollable).first,
-        );
         await tester.enterText(qty, '2');
-        await tester.pump();
+        final checkout = find.widgetWithText(
+          FilledButton,
+          'Tiếp tục thanh toán',
+        );
         await tester.scrollUntilVisible(
-          create,
+          checkout,
           200,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(tester.widget<FilledButton>(create).onPressed, isNull);
+        await tester.tap(checkout);
+        await tester.pump();
+        expect(api.previewItems, [
+          {'variantId': 'v1', 'quantity': 2},
+        ]);
+        expect(api.createCalls, 0);
+        final pending = find.widgetWithText(FilledButton, 'Đang xử lý…');
+        expect(tester.widget<FilledButton>(pending).onPressed, isNull);
+        await tester.tap(pending);
+        await tester.pump();
+        expect(api.previewCalls, 1);
+        api.pendingPreview!.complete();
+        await tester.pumpAndSettle();
+        expect(api.createCalls, 1);
+        expect(api.createdPayload!['items'], api.previewItems);
+        expect(api.payCalls, 0);
       },
     );
+    testWidgets('pricing failure keeps the cart without creating a draft', (
+      tester,
+    ) async {
+      final api = FakeSales()..failPreview = true;
+      await showScreen(tester, SaleEditorScreen(api: api));
+      await tapVisible(tester, find.text('Chọn sản phẩm'));
+      await tapVisible(tester, find.text('SKU-1 · Tea'));
+      await tapVisible(tester, find.text('Tiếp tục thanh toán'));
+      expect(api.createCalls, 0);
+      expect(api.payCalls, 0);
+      expect(find.text('Chưa kiểm tra được giá.'), findsOneWidget);
+      api.failPreview = false;
+      await tapVisible(tester, find.text('Tiếp tục thanh toán'));
+      expect(api.createdPayload!['items'], [
+        {'variantId': 'v1', 'quantity': 1},
+      ]);
+      expect(api.createCalls, 1);
+    });
     testWidgets(
       'payment button is disabled while the first request is in flight',
       (tester) async {
@@ -765,6 +805,43 @@ void main() {
       );
       expect(find.text('Hủy đơn nháp'), findsNothing);
     });
+    testWidgets(
+      'receive fills remaining quantities and only shows shift for immediate payment',
+      (tester) async {
+        final api = FakePurchases();
+        await showScreen(
+          tester,
+          ReceiveOrderScreen(api: api, order: purchaseOrder()),
+        );
+        expect(find.byType(ShiftPanel), findsNothing);
+        expect(
+          find.widgetWithText(TextFormField, 'Mã phiếu nhận *'),
+          findsNothing,
+        );
+        await tapVisible(tester, find.text('Điền đủ số lượng còn lại'));
+        final qty = find.widgetWithText(
+          TextFormField,
+          'Số thực nhận (0 nếu chưa giao)',
+        );
+        expect(tester.widget<TextFormField>(qty).controller!.text, '5');
+        final paid = find.widgetWithText(
+          TextFormField,
+          'Trả NCC ngay (để 0 nếu trả sau)',
+        );
+        await tester.ensureVisible(paid);
+        await tester.enterText(paid, '0.10');
+        await tester.pumpAndSettle();
+        expect(find.byType(ShiftPanel), findsOneWidget);
+        await tester.enterText(paid, '0');
+        await tester.pumpAndSettle();
+        expect(find.byType(ShiftPanel), findsNothing);
+        await tapVisible(tester, find.text('Xem trước phiếu nhận'));
+        expect(records(api.previewPayload!['items']).single['receivedQty'], 5);
+        expect(api.previewPayload!['paidAmount'], '0.00');
+        expect(api.confirmCalls, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
     testWidgets('uncertain receipt confirmation cannot be submitted twice', (
       tester,
     ) async {

@@ -1,12 +1,20 @@
+import 'package:abc_app/features/commerce/models/commerce_models.dart';
+import 'package:abc_app/features/commerce/support/commerce_actions.dart';
+import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
+import 'package:abc_app/features/commerce/support/commerce_navigation.dart';
+import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
+import 'package:abc_app/features/commerce/widgets/shift_panel.dart';
+import 'package:abc_app/features/commerce/widgets/variant_picker.dart';
+import 'package:abc_app/features/sales/screens/customers_screen.dart';
+import 'package:abc_app/features/sales/services/sales_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import '../../../core/auth/permission_gate.dart';
 import '../../auth/services/auth_service.dart';
-import '../../commerce/models/commerce_models.dart';
-import '../../commerce/services/commerce_service.dart';
-import '../../commerce/widgets/commerce_widgets.dart';
 import '../../products/screens/barcode_scanner_screen.dart';
-import 'sales_screen.dart';
 import 'sale_detail_screen.dart';
 
 class SaleEditorScreen extends StatefulWidget {
@@ -26,9 +34,7 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
     with CommerceActions {
   final _code = documentCode('POS');
   final List<_CartLine> _lines = [];
-  Json? _customer, _preview;
-  String? _previewKey;
-  int _previewRevision = 0;
+  Json? _customer;
   bool _uncertain = false;
   @override
   void dispose() {
@@ -52,14 +58,22 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
         .toList();
   }
 
-  String get cartKey =>
-      _lines.map((l) => '${l.variant['id']}:${l.quantity.text}').join('|');
-  void changed() {
-    _previewRevision++;
-    setState(() {
-      _preview = null;
-      _previewKey = null;
-    });
+  void changed() => setState(() {});
+
+  Money get estimatedTotal {
+    var total = Money.zero;
+    for (final line in _lines) {
+      try {
+        total =
+            total +
+            Money.parse(
+              line.variant['basePrice'],
+            ).times(quantityOf(line.quantity.text));
+      } on FormatException {
+        // Keep the cart editable while a quantity is incomplete.
+      }
+    }
+    return total;
   }
 
   void add(Json variant) {
@@ -71,17 +85,6 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
       _lines.add(_CartLine(variant));
     }
     changed();
-  }
-
-  Future<void> preview() async {
-    final lines = items(), key = cartKey, revision = _previewRevision;
-    final data = await widget.api.preview(lines);
-    if (mounted && revision == _previewRevision && key == cartKey) {
-      setState(() {
-        _preview = data;
-        _previewKey = key;
-      });
-    }
   }
 
   @override
@@ -101,7 +104,6 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
           padding: const EdgeInsets.all(12),
           children: [
             ShiftPanel(service: widget.api, domain: 'sales'),
-            Text('Mã đơn: $_code'),
             Row(
               children: [
                 Expanded(
@@ -168,9 +170,7 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
                     'Giá niêm yết',
                     moneyLabel(line.variant['basePrice']),
                   ),
-                  Text(
-                    'Tồn tham khảo: ${line.variant['onHand']}. Hệ thống kiểm tra lại tồn tốt khi thanh toán.',
-                  ),
+                  Text('Còn ${line.variant['onHand']}'),
                   CommerceField(
                     line.quantity,
                     'Số lượng',
@@ -191,8 +191,12 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
                   ),
                 ],
               ),
-            CommerceCard(
-              title: 'Khách hàng',
+            ExpansionTile(
+              title: Text(
+                _customer == null
+                    ? 'Khách vãng lai · Chọn khách nếu cần'
+                    : textOf(_customer!['name']),
+              ),
               children: [
                 ListTile(
                   title: Text(
@@ -242,8 +246,6 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
                           if (mounted) {
                             setState(() {
                               _uncertain = false;
-                              _preview = null;
-                              _previewKey = null;
                             });
                           }
                         } else if (mounted) {
@@ -261,40 +263,10 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
                 child: const Text('Tra cứu kết quả tạo đơn'),
               ),
             ],
-            if (_preview != null)
-              CommerceCard(
-                title: 'Giá & khuyến mãi từ máy chủ',
-                children: [
-                  InfoRow(
-                    'Tiền hàng',
-                    moneyLabel(_preview!['totalGrossAmount']),
-                  ),
-                  InfoRow(
-                    object(_preview!['promotion'])['name']?.toString() ??
-                        'Khuyến mãi',
-                    moneyLabel(_preview!['discountAmount']),
-                  ),
-                  InfoRow(
-                    'Tổng cần thu',
-                    moneyLabel(_preview!['totalNetAmount']),
-                  ),
-                ],
-              ),
-            TextButton(
-              onPressed: busy || _uncertain || _lines.isEmpty
-                  ? null
-                  : () => act(preview),
-              child: const Text('Kiểm tra giá & khuyến mãi'),
-            ),
-            const Text(
-              'Đơn nháp chưa giữ chỗ hoặc trừ kho. Giá và khuyến mãi được máy chủ xác định. Sau khi tạo, kiểm tra tổng tiền rồi xác nhận đã thu tiền trên màn hình đơn.',
-            ),
+            InfoRow('Tạm tính', moneyLabel(estimatedTotal.toString())),
+            const Text('Khuyến mãi được tính ở bước thanh toán.'),
             FilledButton(
-              onPressed:
-                  busy ||
-                      _uncertain ||
-                      _preview == null ||
-                      _previewKey != cartKey
+              onPressed: busy || _uncertain || _lines.isEmpty
                   ? null
                   : () => act(() async {
                       final lines = items();
@@ -304,7 +276,9 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
                           'Cần mở ca của bạn trước khi tạo đơn.',
                         );
                       }
-                      final previewAmount = textOf(_preview!['totalNetAmount']);
+                      final preview = await widget.api.preview(lines);
+                      if (!mounted) return;
+                      final previewAmount = textOf(preview['totalNetAmount']);
                       Json order;
                       try {
                         order = await widget.api.create({
@@ -336,9 +310,7 @@ class _SaleEditorScreenState extends State<SaleEditorScreen>
                         ),
                       );
                     }),
-              child: Text(
-                busy ? 'Đang xử lý…' : 'Tạo đơn & tiếp tục thanh toán',
-              ),
+              child: Text(busy ? 'Đang xử lý…' : 'Tiếp tục thanh toán'),
             ),
             if (busy) const LinearProgressIndicator(),
           ],

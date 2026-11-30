@@ -1,6 +1,6 @@
 ﻿# ABC App
 
-Ứng dụng Flutter dùng chung Supabase/API `abc-backend`. Hai mục **Mua hàng (F03)** và **Bán hàng (F04)** đối chiếu với API/pages purchases/sales trong `abc-frontend` và routes/services backend. Kho, Cảnh báo, Kiểm kê, Lô & Hủy vẫn truy cập được; tab đã mở giữ trạng thái khi chuyển mục.
+Ứng dụng Flutter dùng chung Supabase/API `abc-backend`. Hai mục **Mua hàng (F03)** và **Bán hàng (F04)** chỉ giữ thao tác hằng ngày trên điện thoại, dùng chung quy tắc nghiệp vụ với web. Kho, Cảnh báo, Kiểm kê, Lô & Hủy vẫn truy cập được; tab đã mở giữ trạng thái khi chuyển mục.
 
 ## Chạy ứng dụng
 
@@ -17,38 +17,50 @@ Backend chạy theo README `abc-backend`. Mặc định: Android emulator `http:
 
 Đăng nhập bằng tài khoản hiện có. Token/cửa hàng dùng chung `ApiClient`. Backend xác thực lại membership, quyền, người thao tác và trạng thái chứng từ.
 
+## Cấu trúc code mua hàng / bán hàng
+
+- `lib/features/purchases/screens/`: danh sách ở `purchases_screen.dart`; tạo đơn, chi tiết đơn, nhận hàng, chi tiết phiếu và trả NCC nằm trong các file màn hình riêng.
+- `lib/features/purchases/services/purchases_service.dart`: API mua hàng và NCC.
+- `lib/features/sales/screens/`: danh sách đơn, giỏ hàng, thanh toán/chi tiết đơn, chọn khách và tạo khách được tách theo màn hình; in hóa đơn ở `sale_receipt.dart`.
+- `lib/features/sales/services/sales_service.dart`: API bán hàng và khách hàng.
+- `lib/features/commerce/services/commerce_service.dart`: kết nối API chung, phân trang, ca thanh toán và tra cứu tồn kho.
+- `lib/features/commerce/widgets/`: nhóm hiển thị (`commerce_display.dart`), nhập liệu (`commerce_fields.dart`), danh sách/chọn bản ghi (`commerce_list.dart`), chọn sản phẩm (`variant_picker.dart`), tải chi tiết (`remote_detail.dart`) và mở ca (`shift_panel.dart`).
+- `lib/features/commerce/support/`: xử lý thao tác bất đồng bộ, định dạng, điều hướng/hộp xác nhận và kiểm tra quyền. Kiểu dữ liệu, tiền và kiểm tra payload dùng chung ở `commerce/models/commerce_models.dart`.
+
+Mỗi màn giữ state và widget riêng ngay trong file của màn đó. Import trực tiếp phần cần dùng; tránh gom toàn bộ màn hình, API hoặc widget vào một file chung.
+
+## Phạm vi mobile
+
+- **Mua hàng:** tạo đơn từ NCC/sản phẩm có sẵn → nhận hàng → trả tiền NCC → xem lại đơn và phiếu nhận.
+- **Bán hàng:** chọn/quét sản phẩm → tiếp tục thanh toán → xác nhận thu tiền → xem/in lại đơn.
+- Quản lý NCC và danh mục cung cấp, nhập Excel/CSV, đối soát công nợ, sửa đơn/phiếu, đóng phần giao thiếu và quản lý ca chi tiết thực hiện trên web.
+- Khách hàng mặc định là khách vãng lai; mở mục chọn khách khi cần. Cài đặt in nằm trong nút **Cài đặt in**.
+
 ## F03 — Mua hàng & thanh toán NCC
 
 | Chức năng | Truy cập |
 | --- | --- |
-| Tìm, phân trang, lọc NCC; tạo/sửa hồ sơ, ngừng hợp tác | Mua hàng → Nhà cung cấp |
-| Tra mã số thuế lấy tên/địa chỉ | Form NCC → Tra cứu |
-| Danh mục cung cấp, lịch sử nhập, mở phiếu gần nhất | Chi tiết NCC → Danh mục & lịch sử |
-| Giá chào, mã/tên hàng NCC, tối thiểu, bội số, thời gian giao, ưu tiên, ghi chú; ngừng/kích hoạt cung cấp | Danh mục NCC → Chọn SKU |
-| Nhập .xlsx/CSV, ánh xạ cột, xem lỗi từng dòng, xác nhận digest | Danh mục NCC → Nhập Excel / CSV |
-| Đặt mua từ SKU của NCC, ngày đặt/giao, giá thỏa thuận | Tạo đơn hoặc chọn nhiều SKU từ danh mục NCC |
-| Sửa đơn chưa nhận, xác nhận DRAFT, hủy chưa nhận, đóng phần thiếu | Chi tiết đơn đặt mua |
-| Nhận nhiều đợt/một phần, chia SKU theo lô, NSX/HSD, trả ngay hoặc nợ | Chi tiết đơn → Kiểm đếm & nhận hàng |
-| Preview token có hạn, kiểm tra tiền hàng/đã trả/nợ rồi confirm | Màn nhận hàng |
-| Phiếu, dòng hàng/lô, lịch sử kho và các khoản chi | Phiếu nhận → Chi tiết |
+| Đặt mua từ sản phẩm có sẵn của NCC, chọn ngày giao và giá | Đơn mua → Tạo đơn mua |
+| Xác nhận đơn nháp hoặc hủy đơn chưa nhận | Chi tiết đơn mua |
+| Nhận đủ/một phần, nhập số lô/HSD, trả ngay hoặc nợ | Chi tiết đơn → Nhận hàng |
+| Kiểm tra tổng tiền/đã trả/còn nợ trước khi nhập kho | Màn nhận hàng |
+| Xem hàng thực nhận và lịch sử trả tiền | Phiếu nhận → Chi tiết |
 | Trả thêm/trả hết, gửi tổng đã trả cho API | Chi tiết phiếu → Thanh toán thêm NCC |
-| Sửa lượng/giá kèm snapshot cũ | Chi tiết phiếu → Sửa phiếu |
-| Preview/apply công nợ tính lại từ chứng từ | Chi tiết NCC → Đối chiếu công nợ |
-| Xem/mở ca của mình | Ca thanh toán |
+| Mở ca khi có trả tiền NCC | Ngay trong màn nhận hàng/thanh toán |
 
-Đọc cần `inventory.read` + `finance.read`. Ghi thêm `inventory.receive`; sửa phiếu thêm `inventory.adjust`; nhập danh mục thêm `products.manage`.
+Đọc cần `inventory.read` + `finance.read`; ghi thêm `inventory.receive`. Mua hàng chỉ có hai tab **Đơn mua** và **Phiếu nhận**, với tìm kiếm và lọc trạng thái. Mã đơn/ngày đặt/mã phiếu tự điền. Tiền trả ngay mặc định 0; chỉ hiện mở ca khi có trả tiền. Mỗi sản phẩm một lô trong một đợt nhận; chia nhiều lô trong cùng phiếu thực hiện trên web.
 
-Nhận hàng preview → confirm cần `PURCHASE_DRAFT_SECRET` ở backend. Tra mã số thuế cần `CASSO_APP_ID`/`CASSO_APP_SECRET` trên server; vẫn nhập hồ sơ thủ công được. Nhập danh mục tối đa 5 MB/500 dòng, giữ cùng file/mapping/digest khi confirm. App không tự chạy migration/seed.
+Nhận hàng preview → confirm cần `PURCHASE_DRAFT_SECRET` ở backend. Chuẩn bị NCC và danh mục cung cấp trên web trước khi tạo đơn ở app. App không tự chạy migration/seed.
 
 ## F04 — Bán hàng tại quầy
 
-1. Mở/lấy ca của mình tại **Ca & In** hoặc màn bán hàng.
+1. Bấm **Bán hàng tại quầy**. Nếu chưa có ca, mở ca ngay tại đây; ca đã mở chỉ hiện thông báo sẵn sàng thanh toán.
 2. Chọn SKU theo tên/SKU/mã vạch; lọc danh mục/còn tồn, xem lô; quét camera trên nền tảng hỗ trợ.
-3. Sửa lượng, chọn/tạo khách hoặc bán khách vãng lai.
-4. **Kiểm tra giá & khuyến mãi**. Đổi giỏ hàng làm preview mất hiệu lực, cần kiểm tra lại.
-5. Tạo đơn, kiểm tra tổng chính thức. Nếu tổng đổi, app báo kiểm tra trước khi thu tiền; giữ đơn nháp để xử lý tiếp.
+3. Sửa lượng, mặc định khách vãng lai. Mở mục chọn khách nếu cần chọn/tạo khách.
+4. Bấm **Tiếp tục thanh toán**. App tự kiểm tra giá/khuyến mãi và tạo đơn nháp trong cùng thao tác.
+5. Kiểm tra tổng chính thức. Nếu tổng đổi, app báo trước khi thu tiền; giữ đơn nháp để xử lý tiếp.
 6. Tiền mặt tính tiền thừa; chuyển khoản có mã giao dịch tùy chọn. Xác nhận đã nhận đủ trước khi hoàn tất. Đơn giảm 100% không cần nhập tiền khách đưa.
-7. Xem thanh toán, phân bổ FEFO, ledger và in/in lại hóa đơn từ đơn hoàn tất.
+7. Xem/in lại hóa đơn từ đơn hoàn tất. Lịch sử thanh toán thu gọn mặc định; cài đặt in nằm trong **Cài đặt in**.
 
 Đọc cần `orders.read`. Tạo khách/mở ca/tạo đơn/thu tiền/hủy thêm `orders.create`. Chọn SKU/xem lô thêm `inventory.read`. Chỉ người tạo đơn thao tác thanh toán/hủy nháp trong ca gốc đang mở; backend xác thực lại.
 

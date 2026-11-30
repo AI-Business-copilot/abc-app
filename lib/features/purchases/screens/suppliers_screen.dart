@@ -1,12 +1,22 @@
 import 'dart:typed_data';
+
+import 'package:abc_app/features/commerce/models/commerce_models.dart';
+import 'package:abc_app/features/commerce/support/commerce_actions.dart';
+import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
+import 'package:abc_app/features/commerce/support/commerce_navigation.dart';
+import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
+import 'package:abc_app/features/commerce/widgets/commerce_list.dart';
+import 'package:abc_app/features/commerce/widgets/remote_detail.dart';
+import 'package:abc_app/features/commerce/widgets/variant_picker.dart';
+import 'package:abc_app/features/purchases/screens/purchase_order_editor_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_receipt_detail_screen.dart';
+import 'package:abc_app/features/purchases/services/purchases_service.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+
 import '../../auth/services/auth_service.dart';
-import '../../commerce/models/commerce_models.dart';
-import '../../commerce/services/commerce_service.dart';
-import '../../commerce/widgets/commerce_widgets.dart';
-import 'purchase_order_screens.dart';
-import 'purchase_receipt_screens.dart';
 
 class SuppliersScreen extends StatefulWidget {
   const SuppliersScreen({super.key});
