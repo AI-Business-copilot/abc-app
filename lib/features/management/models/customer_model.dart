@@ -3,12 +3,20 @@ class CustomerItem {
   final String name;
   final String phone;
   final String createdAt;
+  final String code;
+  final String address;
+  final String note;
+  final String avatarUrl;
 
   const CustomerItem({
     required this.id,
     required this.name,
     required this.phone,
     required this.createdAt,
+    this.code = '',
+    this.address = '',
+    this.note = '',
+    this.avatarUrl = '',
   });
 
   factory CustomerItem.fromJson(Map<String, dynamic> json) {
@@ -17,8 +25,23 @@ class CustomerItem {
       name: json['name']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
       createdAt: json['createdAt']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      address: json['address']?.toString() ?? '',
+      note: json['note']?.toString() ?? '',
+      avatarUrl: json['avatarUrl']?.toString() ?? '',
     );
   }
+
+  CustomerItem withProfile(CustomerItem profile) => CustomerItem(
+        id: id,
+        name: profile.name.trim().isEmpty ? name : profile.name,
+        phone: profile.phone.trim().isEmpty ? phone : profile.phone,
+        createdAt: createdAt,
+        code: profile.code,
+        address: profile.address,
+        note: profile.note,
+        avatarUrl: profile.avatarUrl,
+      );
 }
 
 class CustomerPage {
