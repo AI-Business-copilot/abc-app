@@ -7,9 +7,9 @@ import 'package:abc_app/features/products/screens/product_catalog_tab.dart';
 import 'package:abc_app/features/alerts/screens/alerts_screen.dart';
 import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
-import 'package:abc_app/features/kpi/screens/kpi_dashboard_screen.dart';
 import 'package:abc_app/features/invoices/screens/invoices_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
+import 'package:abc_app/features/management/screens/management_hub_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -30,7 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const LotsAndScrapScreen(),   // F08: Lô & Hủy hàng
     const AlertsScreen(),         // Thông báo: hạn dùng & tồn thấp
     const InvoicesScreen(),       // Tra cứu hóa đơn bán lẻ (/sales/orders)
-    const KpiDashboardScreen(),   // MOB-06: KPI & Báo cáo
+    const ManagementHubScreen(),  // Quản lý: khách hàng, NCC, sổ quỹ, báo cáo
   ];
 
   @override
@@ -186,9 +186,9 @@ class _HomeScreenState extends State<HomeScreen> {
               label: 'Hóa đơn',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.insights_rounded, size: 19),
-              activeIcon: Icon(Icons.insights, size: 19),
-              label: 'KPI',
+              icon: Icon(Icons.grid_view_rounded, size: 19),
+              activeIcon: Icon(Icons.grid_view_rounded, size: 19),
+              label: 'Quản lý',
             ),
           ],
         ),
