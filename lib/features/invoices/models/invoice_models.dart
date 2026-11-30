@@ -84,6 +84,7 @@ class InvoiceOrder {
   final String discountAmount;
   final String totalNetAmount;
   final String grossProfit;
+  final String cogsAmount;
   final List<InvoiceItem> items;
   final List<InvoicePayment> payments;
 
@@ -100,6 +101,7 @@ class InvoiceOrder {
     required this.discountAmount,
     required this.totalNetAmount,
     required this.grossProfit,
+    this.cogsAmount = '',
     required this.items,
     required this.payments,
   });
@@ -108,6 +110,11 @@ class InvoiceOrder {
 
   /// Tổng số lượng hàng đã bán (cộng quantity của mọi dòng).
   int get totalQuantity => items.fold(0, (sum, item) => sum + item.quantity.round());
+
+  /// Giá vốn lấy trực tiếp từ backend; đơn cũ chưa có trường thì suy từ lãi gộp.
+  int get cogsCents => cogsAmount.trim().isEmpty
+      ? decimalMoneyToCents(totalNetAmount) - decimalMoneyToCents(grossProfit)
+      : decimalMoneyToCents(cogsAmount);
 
   /// Khách vãng lai: đơn không gắn hồ sơ khách hàng.
   bool get isWalkIn => customerId.isEmpty;
@@ -143,6 +150,7 @@ class InvoiceOrder {
       discountAmount: json['discountAmount']?.toString() ?? '0',
       totalNetAmount: json['totalNetAmount']?.toString() ?? '0',
       grossProfit: json['grossProfit']?.toString() ?? '0',
+      cogsAmount: json['totalCogsAmount']?.toString() ?? '',
       items: rawItems
           .whereType<Map<String, dynamic>>()
           .map((e) => InvoiceItem.fromJson(e))

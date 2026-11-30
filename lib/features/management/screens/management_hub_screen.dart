@@ -4,6 +4,7 @@ import 'package:abc_app/features/kpi/screens/kpi_dashboard_screen.dart';
 import 'customers_screen.dart';
 import 'suppliers_screen.dart';
 import 'cashbook_screen.dart';
+import 'reports_screen.dart';
 
 /// Hub "Quản lý" — gom các nghiệp vụ phụ: khách hàng, NCC, sổ quỹ, báo cáo.
 class ManagementHubScreen extends StatelessWidget {
@@ -52,8 +53,18 @@ class ManagementHubScreen extends StatelessWidget {
           _HubCard(
             icon: Icons.bar_chart_rounded,
             color: const Color(0xFF7C3AED),
-            title: 'Báo cáo / KPI',
-            subtitle: 'Xem doanh thu, tồn kho, top sản phẩm và hiệu quả kinh doanh.',
+            title: 'Báo cáo',
+            subtitle: 'Cuối ngày và báo cáo bán hàng theo thời gian, lợi nhuận, top nhân viên.',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ReportsScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _HubCard(
+            icon: Icons.insights_outlined,
+            color: const Color(0xFF0F766E),
+            title: 'KPI tổng hợp',
+            subtitle: 'Xem nhanh doanh thu, tồn kho và hiệu quả kinh doanh.',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const KpiDashboardScreen()),
             ),

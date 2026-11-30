@@ -1,0 +1,170 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:abc_app/core/theme/app_theme.dart';
+import 'package:abc_app/core/utils/money_format.dart';
+import '../models/report_models.dart';
+
+/// Biểu đồ đường 3 chỉ số doanh thu / giá vốn / lợi nhuận.
+/// Vẽ bằng CustomPaint để không thêm dependency biểu đồ cho app.
+class SalesLineChart extends StatelessWidget {
+  final List<SalesPoint> points;
+
+  const SalesLineChart({super.key, required this.points});
+
+  @override
+  Widget build(BuildContext context) {
+    if (points.isEmpty) {
+      return Container(
+        height: 180,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: const Text('Không có dữ liệu trong kỳ này.',
+            style: TextStyle(fontSize: 12, color: AppTheme.muted)),
+      );
+    }
+
+    final dateFmt = DateFormat('dd/MM');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 170,
+            child: CustomPaint(painter: _SalesLinePainter(points)),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(dateFmt.format(points.first.date),
+                  style: const TextStyle(fontSize: 10, color: AppTheme.subtle)),
+              if (points.length > 2)
+                Text(dateFmt.format(points[points.length ~/ 2].date),
+                    style: const TextStyle(fontSize: 10, color: AppTheme.subtle)),
+              Text(dateFmt.format(points.last.date),
+                  style: const TextStyle(fontSize: 10, color: AppTheme.subtle)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 14,
+            children: [
+              _legend('Doanh thu', const Color(0xFF047857)),
+              _legend('Giá vốn', const Color(0xFFB45309)),
+              _legend('Lợi nhuận', const Color(0xFF4F46E5)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legend(String label, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 10, height: 3, color: color),
+        const SizedBox(width: 5),
+        Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
+      ],
+    );
+  }
+}
+
+class _SalesLinePainter extends CustomPainter {
+  final List<SalesPoint> points;
+  _SalesLinePainter(this.points);
+
+  static const revenueColor = Color(0xFF047857);
+  static const cogsColor = Color(0xFFB45309);
+  static const profitColor = Color(0xFF4F46E5);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final left = 4.0;
+    final right = size.width - 4;
+    final top = 8.0;
+    final bottom = size.height - 8;
+    final width = right - left;
+    final height = bottom - top;
+
+    final maxValue = points
+        .map((p) => math.max(p.revenueCents, math.max(p.cogsCents, p.profitCents)))
+        .fold<int>(0, math.max);
+    final gridPaint = Paint()
+      ..color = AppTheme.border
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      final y = top + height * i / 4;
+      canvas.drawLine(Offset(left, y), Offset(right, y), gridPaint);
+    }
+    if (maxValue <= 0) return;
+
+    double xAt(int index) => points.length == 1
+        ? left + width / 2
+        : left + width * index / (points.length - 1);
+    double yAt(int value) => bottom - height * value / maxValue;
+
+    _drawSeries(canvas, points.map((p) => p.revenueCents).toList(), revenueColor, xAt, yAt);
+    _drawSeries(canvas, points.map((p) => p.cogsCents).toList(), cogsColor, xAt, yAt);
+    _drawSeries(canvas, points.map((p) => p.profitCents).toList(), profitColor, xAt, yAt);
+
+  }
+
+  void _drawSeries(
+    Canvas canvas,
+    List<int> values,
+    Color color,
+    double Function(int) xAt,
+    double Function(int) yAt,
+  ) {
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final offset = Offset(xAt(i), yAt(values[i]));
+      if (i == 0) {
+        path.moveTo(offset.dx, offset.dy);
+      } else {
+        path.lineTo(offset.dx, offset.dy);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
+    if (values.length <= 31) {
+      final dotPaint = Paint()..color = color;
+      for (var i = 0; i < values.length; i++) {
+        canvas.drawCircle(Offset(xAt(i), yAt(values[i])), 2.5, dotPaint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SalesLinePainter oldDelegate) => oldDelegate.points != points;
+}
+
+/// Nhãn giá trị ngắn gọn dùng trong tooltip/kết luận báo cáo.
+String compactVnd(int cents) {
+  final value = cents / 100;
+  if (value >= 1000000000) return '${(value / 1000000000).toStringAsFixed(1)} tỷ';
+  if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)} triệu';
+  if (value >= 1000) return '${(value / 1000).toStringAsFixed(0)} nghìn';
+  return formatDecimalMoney(centsToDecimalMoney(cents));
+}
