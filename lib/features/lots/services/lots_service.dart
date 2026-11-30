@@ -1,4 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:abc_app/core/network/api_client.dart';
+// The lot label lookup is shared with F07, so the scanned lot item comes from the same model.
+// `ShelfCellLocation` is hidden here: the lot models define their own one.
+import 'package:abc_app/features/audits/models/audit_models.dart' hide ShelfCellLocation;
 import 'package:abc_app/features/lots/models/lot_models.dart';
 
 /// Thin Dio wrapper around the F08 lot endpoints.
@@ -54,22 +58,6 @@ class LotsService {
     return LotBatch.fromJson((response.data as Map<String, dynamic>?) ?? const {});
   }
 
-  /// `POST /inventory/lots/:lotId/items/:itemId/quarantine` — pulls a quantity off the shelf.
-  Future<void> quarantineLot(
-    String lotId,
-    String lotItemId, {
-    required int quantity,
-    String? note,
-  }) async {
-    await _dio.post(
-      '/inventory/lots/$lotId/items/$lotItemId/quarantine',
-      data: {
-        'quantity': quantity,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-      },
-    );
-  }
-
   /// `PATCH /inventory/lots/:lotId/items/:itemId/shelf` — puts a lot item on a shelf.
   ///
   /// The position is created when it does not exist yet, so the caller only names the shelf, the
@@ -94,30 +82,21 @@ class LotsService {
     return cell is Map<String, dynamic> ? ShelfCellLocation.fromJson(cell) : null;
   }
 
-  /// `GET /inventory/variants/:variantId/quarantine` — the variant-level quarantine of a SKU,
-  /// or null when the SKU is not quarantined.
-  Future<VariantQuarantine?> getVariantQuarantine(String variantId) async {
-    final response = await _dio.get('/inventory/variants/$variantId/quarantine');
-    final data = response.data;
-    if (data is Map<String, dynamic> && data.isNotEmpty) {
-      return VariantQuarantine.fromJson(data);
-    }
-    return null;
-  }
+  /// `GET /inventory/lot-items/barcode/:barcode` — the lot item a scanned label points at.
+  ///
+  /// Returns null when the backend answers 404, which means the code belongs to no lot item of
+  /// this shop. Any other failure is left to the caller, so the real error is shown.
+  Future<ScannedLotItem?> findLotItemByBarcode(String barcode) async {
+    final code = barcode.trim();
+    if (code.isEmpty) return null;
 
-  /// `POST /inventory/variants/:variantId/quarantine` — pulls a quantity of a product that has
-  /// no lot item off the shelf.
-  Future<void> quarantineVariant(
-    String variantId, {
-    required int quantity,
-    String? note,
-  }) async {
-    await _dio.post(
-      '/inventory/variants/$variantId/quarantine',
-      data: {
-        'quantity': quantity,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-      },
-    );
+    try {
+      final response = await _dio.get('/inventory/lot-items/barcode/$code');
+      final data = (response.data as Map<String, dynamic>?) ?? const {};
+      return ScannedLotItem.fromJson(data);
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) return null;
+      rethrow;
+    }
   }
 }

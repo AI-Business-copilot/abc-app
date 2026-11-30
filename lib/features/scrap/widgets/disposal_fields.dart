@@ -79,7 +79,7 @@ class _DisposalFieldsState extends State<DisposalFields> {
           initialValue: widget.disposalMethod,
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Phương thức tiêu hủy *'),
-          items: DisposalMethod.values
+          items: DisposalMethod.selectable
               .map(
                 (value) => DropdownMenuItem(
                   value: value,

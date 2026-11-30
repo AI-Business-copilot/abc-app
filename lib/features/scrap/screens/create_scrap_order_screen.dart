@@ -6,6 +6,8 @@ import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
+import 'package:abc_app/features/lots/services/lots_service.dart';
+import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/services/scrap_upload_service.dart';
 import 'package:abc_app/features/scrap/widgets/disposal_fields.dart';
@@ -25,22 +27,23 @@ class CreateScrapOrderScreen extends StatefulWidget {
 
 class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   final _uploadService = ScrapUploadService();
+  final _lotsService = LotsService();
   final _picker = ImagePicker();
 
-  late final TextEditingController _qtyController =
-      TextEditingController(text: '${widget.lotItem.quarantineQty ?? widget.lotItem.totalStock}');
   ScrapCauseCode? _causeCode;
   DisposalMethod? _disposalMethod;
   String _disposalLocation = '';
   final List<XFile> _photos = [];
   bool _isSaving = false;
   String? _error;
-
-  int get _maxQuantity => widget.lotItem.quarantineQty ?? widget.lotItem.totalStock;
+  /// The code of the label the staff scanned, once it matched this lot item.
+  String? _scannedCode;
+  /// The message shown when the scanned label belongs to another lot.
+  String? _scanError;
+  bool _isCheckingScan = false;
 
   @override
   void dispose() {
-    _qtyController.dispose();
     super.dispose();
   }
 
@@ -102,12 +105,52 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
     );
   }
 
-  Future<void> _submit() async {
-    final quantity = int.tryParse(_qtyController.text.trim());
-    if (quantity == null || quantity <= 0 || quantity > _maxQuantity) {
-      setState(() => _error = 'Số lượng phải là số nguyên từ 1 đến $_maxQuantity.');
-      return;
+  /// Scans the label of the lot and checks it against the lot of this order.
+  ///
+  /// The label holds the code of one lot item, so a scan tells the employee whether the goods in
+  /// front of them are the goods this order scraps. A label of another lot does not raise the
+  /// order: it stops it, so a wrong label cannot be filed as this lot.
+  Future<void> _scanLotLabel() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+
+    setState(() {
+      _isCheckingScan = true;
+      _scanError = null;
+    });
+    try {
+      final scanned = await _lotsService.findLotItemByBarcode(code);
+      if (!mounted) return;
+      if (scanned == null) {
+        setState(() {
+          _scannedCode = null;
+          _scanError = 'Không tìm thấy lô hàng với mã tem này.';
+        });
+        return;
+      }
+      if (scanned.lotItemId != widget.lotItem.id) {
+        setState(() {
+          _scannedCode = null;
+          _scanError =
+              'Tem này thuộc lô ${scanned.lotNumber} (${scanned.sku}), không phải lô đang tạo phiếu (${widget.lotItem.lotNumber}). Vui lòng quét đúng tem.';
+        });
+        return;
+      }
+      setState(() => _scannedCode = code.trim());
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scannedCode = null;
+        _scanError = apiErrorMessage(e);
+      });
+    } finally {
+      if (mounted) setState(() => _isCheckingScan = false);
     }
+  }
+
+  Future<void> _submit() async {
     final disposal = DisposalValidation(
       causeCode: _causeCode,
       disposalMethod: _disposalMethod,
@@ -122,6 +165,10 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       setState(() => _error = 'Vui lòng thêm ít nhất một ảnh bằng chứng.');
       return;
     }
+    if (_scannedCode == null) {
+      setState(() => _error = 'Vui lòng quét tem lô trước khi tạo phiếu.');
+      return;
+    }
 
     setState(() {
       _isSaving = true;
@@ -133,7 +180,7 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
         causeCode: _causeCode!,
         disposalMethod: _disposalMethod!,
         disposalLocation: _disposalLocation.trim(),
-        scrapQty: quantity,
+        scannedBarcode: _scannedCode,
         images: _photos.map((photo) => File(photo.path)).toList(),
       );
       if (!mounted) return;
@@ -183,12 +230,95 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
               '${lot.variant.productName} · ${lot.variant.sku} · lô ${lot.lotNumber}',
               style: const TextStyle(fontSize: 13, color: AppTheme.muted),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _qtyController,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              decoration: InputDecoration(labelText: 'Số lượng hủy (tối đa $_maxQuantity)'),
+            const SizedBox(height: 6),
+            const Text(
+              'Lô hàng sẽ được cách ly toàn bộ ngay khi tạo phiếu.',
+              style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            ),
+            const SizedBox(height: 14),
+            // The staff scans the label of the lot before the order is written.
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Tem lô',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primary,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _isSaving || _isCheckingScan ? null : _scanLotLabel,
+                        icon: _isCheckingScan
+                            ? const SizedBox(
+                                height: 14,
+                                width: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                        label: Text(_scannedCode == null ? 'Quét tem lot' : 'Quét lại'),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    _scannedCode != null
+                        ? 'Đã quét đúng tem: $_scannedCode · ${lot.variant.sku} · lô ${lot.lotNumber}'
+                        : 'Quét tem của lô ${lot.lotNumber} để xác nhận đúng hàng trước khi tạo phiếu.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: _scannedCode != null ? AppTheme.success : AppTheme.muted,
+                    ),
+                  ),
+                  if (_scanError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _scanError!,
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.danger),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            // The order always covers the whole stock of the lot item: the server reads the
+            // balance, so no quantity is asked for here.
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Số lượng hủy',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Toàn bộ tồn của lô (${widget.lotItem.totalStock}). Lô hết hạn nên không chia được, '
+                    'mọi đơn vị còn trong lô đều bị hủy.',
+                    style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             DisposalFields(

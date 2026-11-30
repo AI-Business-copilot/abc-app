@@ -27,7 +27,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   String? _error;
   String? _notice;
 
-  final _editQtyController = TextEditingController();
   ScrapCauseCode? _editCauseCode;
   RejectionReasonCode? _reasonCode;
   final _rejectNoteController = TextEditingController();
@@ -41,7 +40,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
 
   @override
   void dispose() {
-    _editQtyController.dispose();
     _rejectNoteController.dispose();
     _cancelNoteController.dispose();
     super.dispose();
@@ -167,11 +165,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   }
 
   Future<void> _saveEdit() async {
-    final quantity = int.tryParse(_editQtyController.text.trim());
-    if (quantity == null || quantity <= 0) {
-      setState(() => _error = 'Số lượng phải là số nguyên lớn hơn 0.');
-      return;
-    }
     if (_editCauseCode == null) {
       setState(() => _error = 'Vui lòng chọn nguyên nhân hủy hàng.');
       return;
@@ -183,7 +176,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
     try {
       await _service.updateScrapOrder(
         widget.scrapOrderId,
-        scrapQty: quantity,
         causeCode: _editCauseCode,
       );
       await _load();
@@ -349,13 +341,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_isEditing) ...[
-            TextField(
-              controller: _editQtyController,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              decoration: const InputDecoration(labelText: 'Số lượng hủy'),
-            ),
-            const SizedBox(height: 12),
             DropdownButtonFormField<ScrapCauseCode>(
               initialValue: _editCauseCode,
               isExpanded: true,
@@ -507,7 +492,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
             onPressed: _isActing
                 ? null
                 : () => setState(() {
-                      _editQtyController.text = '${_order!.scrapQty}';
                       _editCauseCode = _order!.causeCode;
                       _isEditing = true;
                     }),

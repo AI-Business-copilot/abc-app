@@ -46,7 +46,7 @@ enum LotStatus {
       case LotStatus.warning:
         return 'Sắp hết hạn';
       case LotStatus.unusable:
-        return 'Hết hạn / không dùng được';
+        return 'Đã hết hạn';
       case LotStatus.quarantined:
         return 'Đang cách ly';
       case LotStatus.scrapped:
@@ -179,44 +179,13 @@ class LotItem {
   /// Units still sellable plus units already marked damaged.
   int get totalStock => onHand + damaged;
 
+  /// True when the goods are expired (or too close to the expiry date to be sold). F08 only
+  /// scraps such a lot, and creating the order quarantines the lot on its own.
+  bool get isExpired => LotStatus.fromCode(calculatedStatus) == LotStatus.unusable;
+
   /// True when the newest scrap order still blocks a new one. Only a PENDING order does: a
   /// rejected or cancelled order is settled, so any staff member can file a fresh order.
   bool get scrapOrderBlocksNew => scrapOrder?.status == 'PENDING';
-}
-
-/// The quarantine state of a product that has no lot item. The quantity pulled off the shelf is
-/// recorded on the variant, the same way the lot flow records it on the lot item, so the goods
-/// can then be scrapped.
-class VariantQuarantine {
-  final String id;
-  final String variantId;
-  final String sku;
-  final String productName;
-  final int quarantineQty;
-  final DateTime? quarantinedAt;
-  final String? quarantineNote;
-
-  const VariantQuarantine({
-    required this.id,
-    required this.variantId,
-    required this.sku,
-    required this.productName,
-    required this.quarantineQty,
-    this.quarantinedAt,
-    this.quarantineNote,
-  });
-
-  factory VariantQuarantine.fromJson(Map<String, dynamic> json) {
-    return VariantQuarantine(
-      id: json['id']?.toString() ?? '',
-      variantId: json['variantId']?.toString() ?? '',
-      sku: json['sku']?.toString() ?? '',
-      productName: json['productName']?.toString() ?? '',
-      quarantineQty: _toInt(json['quarantineQty']),
-      quarantinedAt: _toDate(json['quarantinedAt']),
-      quarantineNote: json['quarantineNote']?.toString(),
-    );
-  }
 }
 
 /// A link to the scrap order already raised for a lot item.

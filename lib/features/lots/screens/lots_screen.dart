@@ -233,8 +233,9 @@ class _LotCard extends StatelessWidget {
   final void Function(LotItem lot) onCreateScrap;
 
   /// A pending order still blocks a new one; a rejected or cancelled one does not.
+  /// Only an expired lot can be scrapped: creating the order quarantines the lot on its own.
   bool get canCreateScrap =>
-      lot.effectiveStatus == LotStatus.quarantined &&
+      lot.isExpired &&
       !lot.scrapOrderBlocksNew &&
       AuthService.hasPermission(AppPermissions.scrapCreate);
 

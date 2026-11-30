@@ -127,7 +127,7 @@ enum RejectionReasonCode {
   }
 }
 
-/// The cause of the loss, as stated in the disposal dossier (Thông tư 78/2014).
+/// The cause of the loss, as stated in the disposal dossier (Nghị định 320/2025/NĐ-CP).
 enum ScrapCauseCode {
   expired,
   damagedTransit,
@@ -177,11 +177,25 @@ enum ScrapCauseCode {
 }
 
 /// How the goods are destroyed.
+///
+/// The list follows Điều 4 Thông tư 173/2013/TT-BTC: hủy đốt, hủy chôn, biện pháp cơ học và
+/// hình thức khác theo quy định pháp luật (vứt rác).
 enum DisposalMethod {
   incineration,
   burial,
+  landfill,
+  mechanical,
   chemical,
   contractor;
+
+  /// The methods the staff may choose from. Chemical and contractor are kept in the enum so an
+  /// order raised before they were taken off the list still shows its own method.
+  static const List<DisposalMethod> selectable = [
+    DisposalMethod.incineration,
+    DisposalMethod.burial,
+    DisposalMethod.landfill,
+    DisposalMethod.mechanical,
+  ];
 
   static DisposalMethod? fromCode(String? code) {
     switch ((code ?? '').toUpperCase()) {
@@ -189,6 +203,10 @@ enum DisposalMethod {
         return DisposalMethod.incineration;
       case 'BURIAL':
         return DisposalMethod.burial;
+      case 'LANDFILL':
+        return DisposalMethod.landfill;
+      case 'MECHANICAL':
+        return DisposalMethod.mechanical;
       case 'CHEMICAL':
         return DisposalMethod.chemical;
       case 'CONTRACTOR':
@@ -204,6 +222,10 @@ enum DisposalMethod {
         return 'INCINERATION';
       case DisposalMethod.burial:
         return 'BURIAL';
+      case DisposalMethod.landfill:
+        return 'LANDFILL';
+      case DisposalMethod.mechanical:
+        return 'MECHANICAL';
       case DisposalMethod.chemical:
         return 'CHEMICAL';
       case DisposalMethod.contractor:
@@ -216,9 +238,13 @@ enum DisposalMethod {
       case DisposalMethod.incineration:
         return 'Đốt cháy';
       case DisposalMethod.burial:
-        return 'Chôn lập';
+        return 'Chôn lấp';
+      case DisposalMethod.landfill:
+        return 'Vứt rác';
+      case DisposalMethod.mechanical:
+        return 'Biện pháp cơ học';
       case DisposalMethod.chemical:
-        return 'Hóa chất';
+        return 'Sử dụng hóa chất';
       case DisposalMethod.contractor:
         return 'Thuê đơn vị tiêu hủy';
     }
@@ -228,7 +254,11 @@ enum DisposalMethod {
 /// Limits enforced by the backend (`scrap-image.service.ts`).
 const int maxScrapImages = 10;
 const int maxScrapImageBytes = 5 * 1024 * 1024;
-const List<String> allowedScrapImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+const List<String> allowedScrapImageTypes = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+];
 
 /// A person attached to a scrap order.
 class ScrapUser {
@@ -298,7 +328,9 @@ class ScrapLotItem {
       id: json['id']?.toString() ?? '',
       expirationDate: _toDate(json['expirationDate']),
       status: json['status']?.toString() ?? '',
-      quarantineQty: json['quarantineQty'] == null ? null : _toInt(json['quarantineQty']),
+      quarantineQty: json['quarantineQty'] == null
+          ? null
+          : _toInt(json['quarantineQty']),
       lotNumber: lot['lotNumber']?.toString() ?? '',
     );
   }
@@ -313,21 +345,36 @@ class ScrapOrder {
   final int scrapQty;
   final double unitCost;
   final ScrapSource scrapSource;
+
   /// The plain-text reason of the loss. The server writes it from the cause code, so staff never
   /// state it themselves.
   final String scrapReason;
+
   /// The cause of the loss, as recorded in the disposal dossier.
   final ScrapCauseCode? causeCode;
+
   /// How the goods are destroyed, as recorded in the disposal dossier.
   final DisposalMethod? disposalMethod;
-  /// Where the goods are destroyed. Required when the method is CONTRACTOR.
+
+  /// Where the goods are destroyed.
   final String? disposalLocation;
+
+  /// The code of the lot label the staff scanned when the order was raised, like LI-2026-00001.
+  /// Null for an order raised without a scan.
+  final String? scannedBarcode;
+
   /// The members of the disposal council, separated by commas.
   final String? witnessNames;
+
   /// The day the goods were physically destroyed.
   final DateTime? disposalDate;
+
   /// The amount recovered from an insurer or a third party.
   final double compensatedAmount;
+
+  /// The provision already set aside for this loss.
+  final double provisionAmount;
+
   final ScrapStatus status;
   final double? totalLossValue;
   final String createdBy;
@@ -358,9 +405,11 @@ class ScrapOrder {
     this.causeCode,
     this.disposalMethod,
     this.disposalLocation,
+    this.scannedBarcode,
     this.witnessNames,
     this.disposalDate,
     this.compensatedAmount = 0,
+    this.provisionAmount = 0,
     required this.status,
     this.totalLossValue,
     required this.createdBy,
@@ -399,15 +448,23 @@ class ScrapOrder {
       scrapSource: ScrapSource.fromCode(json['scrapSource']?.toString()),
       scrapReason: json['scrapReason']?.toString() ?? '',
       causeCode: ScrapCauseCode.fromCode(json['causeCode']?.toString()),
-      disposalMethod: DisposalMethod.fromCode(json['disposalMethod']?.toString()),
+      disposalMethod: DisposalMethod.fromCode(
+        json['disposalMethod']?.toString(),
+      ),
       disposalLocation: json['disposalLocation']?.toString(),
+      scannedBarcode: json['scannedBarcode']?.toString(),
       witnessNames: json['witnessNames']?.toString(),
       disposalDate: _toDate(json['disposalDate']),
-      compensatedAmount:
-          json['compensatedAmount'] == null ? 0 : _toDouble(json['compensatedAmount']),
+      compensatedAmount: json['compensatedAmount'] == null
+          ? 0
+          : _toDouble(json['compensatedAmount']),
+      provisionAmount: json['provisionAmount'] == null
+          ? 0
+          : _toDouble(json['provisionAmount']),
       status: ScrapStatus.fromCode(json['status']?.toString()),
-      totalLossValue:
-          json['totalLossValue'] == null ? null : _toDouble(json['totalLossValue']),
+      totalLossValue: json['totalLossValue'] == null
+          ? null
+          : _toDouble(json['totalLossValue']),
       createdBy: json['createdBy']?.toString() ?? '',
       createdAt: _toDate(json['createdAt']),
       approvedAt: _toDate(json['approvedAt']),
@@ -417,7 +474,9 @@ class ScrapOrder {
       cancelledAt: _toDate(json['cancelledAt']),
       cancelledNote: json['cancelledNote']?.toString(),
       variant: ScrapVariant.fromJson(variant),
-      lotItem: lotItem is Map<String, dynamic> ? ScrapLotItem.fromJson(lotItem) : null,
+      lotItem: lotItem is Map<String, dynamic>
+          ? ScrapLotItem.fromJson(lotItem)
+          : null,
       createdByUser: user('createdByUser'),
       approvedByUser: user('approvedByUser'),
       rejectedByUser: user('rejectedByUser'),
@@ -490,9 +549,11 @@ class ScrapOrderDetail extends ScrapOrder {
     super.causeCode,
     super.disposalMethod,
     super.disposalLocation,
+    super.scannedBarcode,
     super.witnessNames,
     super.disposalDate,
     super.compensatedAmount,
+    super.provisionAmount,
     required super.status,
     super.totalLossValue,
     required super.createdBy,
@@ -528,9 +589,11 @@ class ScrapOrderDetail extends ScrapOrder {
       causeCode: base.causeCode,
       disposalMethod: base.disposalMethod,
       disposalLocation: base.disposalLocation,
+      scannedBarcode: base.scannedBarcode,
       witnessNames: base.witnessNames,
       disposalDate: base.disposalDate,
       compensatedAmount: base.compensatedAmount,
+      provisionAmount: base.provisionAmount,
       status: base.status,
       totalLossValue: base.totalLossValue,
       createdBy: base.createdBy,
@@ -549,7 +612,10 @@ class ScrapOrderDetail extends ScrapOrder {
       cancelledByUser: base.cancelledByUser,
       imageCount: base.imageCount,
       images: raw is List
-          ? raw.whereType<Map<String, dynamic>>().map(ScrapImage.fromJson).toList()
+          ? raw
+                .whereType<Map<String, dynamic>>()
+                .map(ScrapImage.fromJson)
+                .toList()
           : const [],
     );
   }
@@ -608,7 +674,9 @@ class ApproveScrapResult {
   factory ApproveScrapResult.fromJson(Map<String, dynamic> json) {
     final order = json['scrapOrder'];
     return ApproveScrapResult(
-      scrapOrder: order is Map<String, dynamic> ? ScrapOrder.fromJson(order) : null,
+      scrapOrder: order is Map<String, dynamic>
+          ? ScrapOrder.fromJson(order)
+          : null,
       inventoryReduced: _toInt(json['inventoryReduced']),
       lossAmount: _toDouble(json['lossAmount']),
       lotScrapped: json['lotScrapped'] == true,
