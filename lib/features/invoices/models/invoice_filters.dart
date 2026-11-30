@@ -41,6 +41,19 @@ class InvoiceDateRange {
 
   bool get hasRange => from != null || to != null;
 
+  /// Kiểm tra một mốc thời gian có nằm trong khoảng đã chọn hay không.
+  /// So sánh theo ngày địa phương để khớp với cách backend lọc `from`/`to`.
+  bool containsDate(DateTime value) {
+    final day = DateTime(value.year, value.month, value.day);
+    if (from != null && day.isBefore(DateTime(from!.year, from!.month, from!.day))) {
+      return false;
+    }
+    if (to != null && day.isAfter(DateTime(to!.year, to!.month, to!.day))) {
+      return false;
+    }
+    return true;
+  }
+
   /// Tham số `from` gửi API (yyyy-MM-dd), null khi không lọc.
   String? get fromParam => from == null ? null : _apiDay.format(from!);
 
