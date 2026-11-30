@@ -398,4 +398,22 @@ class AuditsService {
         .map(VariantLot.fromJson)
         .toList();
   }
+
+  /// `GET /inventory/lot-items/barcode/:barcode` — the lot item a scanned label points at.
+  ///
+  /// Returns null when the backend answers 404, which means the code belongs to no lot item of
+  /// this shop. Any other failure is left to the caller, so the real error is shown.
+  Future<ScannedLotItem?> findLotItemByBarcode(String barcode) async {
+    final code = barcode.trim();
+    if (code.isEmpty) return null;
+
+    try {
+      final response = await _dio.get('/inventory/lot-items/barcode/$code');
+      final data = (response.data as Map<String, dynamic>?) ?? const {};
+      return ScannedLotItem.fromJson(data);
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) return null;
+      rethrow;
+    }
+  }
 }

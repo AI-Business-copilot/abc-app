@@ -264,6 +264,41 @@ class AuditItemCountImage {
   }
 }
 
+/// Where a lot item physically sits, as the staff read it: "Kệ A2 - Tầng 3 - Ô 04".
+///
+/// The counters need it to find the goods, so it comes with every row of the count.
+class ShelfCellLocation {
+  final String id;
+  /// The level of the position. Level 1 is the bottom of the shelf.
+  final int level;
+  /// The position on that level.
+  final int slot;
+  final String shelfCode;
+  final String? shelfName;
+
+  const ShelfCellLocation({
+    required this.id,
+    required this.level,
+    required this.slot,
+    required this.shelfCode,
+    this.shelfName,
+  });
+
+  factory ShelfCellLocation.fromJson(Map<String, dynamic> json) {
+    final shelf = (json['shelf'] as Map<String, dynamic>?) ?? const {};
+    return ShelfCellLocation(
+      id: json['id']?.toString() ?? '',
+      level: _toInt(json['level']),
+      slot: _toInt(json['slot']),
+      shelfCode: shelf['code']?.toString() ?? '',
+      shelfName: shelf['name']?.toString(),
+    );
+  }
+
+  /// The location as the staff read it out loud.
+  String get locationText => 'Kệ $shelfCode - Tầng $level - Ô $slot';
+}
+
 /// One counter's independent count on an audit row.
 class AuditItemCount {
   final String id;
@@ -611,6 +646,8 @@ class VariantLot {
   final String id;
   final String lotId;
   final String lotNumber;
+  /// The code printed on the label of the goods, like LI-2026-00001.
+  final String? barcode;
   final DateTime? manufacturingDate;
   final DateTime? expirationDate;
   final int onHand;
@@ -625,6 +662,7 @@ class VariantLot {
     required this.id,
     required this.lotId,
     required this.lotNumber,
+    this.barcode,
     this.manufacturingDate,
     this.expirationDate,
     required this.onHand,
@@ -640,6 +678,7 @@ class VariantLot {
       id: json['id']?.toString() ?? '',
       lotId: json['lotId']?.toString() ?? '',
       lotNumber: json['lotNumber']?.toString() ?? '',
+      barcode: json['barcode']?.toString(),
       manufacturingDate: _toDate(json['manufacturingDate']),
       expirationDate: _toDate(json['expirationDate']),
       onHand: _toInt(json['onHand'] ?? json['quantityOnHand']),
@@ -676,6 +715,88 @@ class ScrapOrderRef {
       status: json['status']?.toString() ?? '',
     );
   }
+}
+
+/// The lot item a scanned label points at (`GET /inventory/lot-items/barcode/:barcode`).
+///
+/// It carries everything the row editor needs to fill one audit row: the SKU, the product, the
+/// dates and the stock on hand. The barcode sits on the lot item, so a scan names one row with
+/// no need to pick a SKU by hand.
+class ScannedLotItem {
+  /// The lot item id, which is what an audit row points at.
+  final String lotItemId;
+  final String? barcode;
+  final String lotId;
+  final String lotNumber;
+  final String variantId;
+  final String sku;
+  final String variantBarcode;
+  final String attributeText;
+  final String productId;
+  final String productName;
+  final String? productImageUrl;
+  final bool hasLotTracking;
+  final DateTime? manufacturingDate;
+  final DateTime? expirationDate;
+  final int onHand;
+  final String dbStatus;
+  final String effectiveStatus;
+  final bool isScrapped;
+  final bool isQuarantined;
+
+  /// True when a scrap order still blocks the lot from being counted.
+  final bool hasOpenScrapOrder;
+
+  const ScannedLotItem({
+    required this.lotItemId,
+    required this.barcode,
+    required this.lotId,
+    required this.lotNumber,
+    required this.variantId,
+    required this.sku,
+    required this.variantBarcode,
+    required this.attributeText,
+    required this.productId,
+    required this.productName,
+    required this.productImageUrl,
+    required this.hasLotTracking,
+    required this.manufacturingDate,
+    required this.expirationDate,
+    required this.onHand,
+    required this.dbStatus,
+    required this.effectiveStatus,
+    required this.isScrapped,
+    required this.isQuarantined,
+    required this.hasOpenScrapOrder,
+  });
+
+  factory ScannedLotItem.fromJson(Map<String, dynamic> json) {
+    return ScannedLotItem(
+      lotItemId: json['lotItemId']?.toString() ?? '',
+      barcode: json['barcode']?.toString(),
+      lotId: json['lotId']?.toString() ?? '',
+      lotNumber: json['lotNumber']?.toString() ?? '',
+      variantId: json['variantId']?.toString() ?? '',
+      sku: json['sku']?.toString() ?? '',
+      variantBarcode: json['variantBarcode']?.toString() ?? '',
+      attributeText: json['attributeText']?.toString() ?? '',
+      productId: json['productId']?.toString() ?? '',
+      productName: json['productName']?.toString() ?? '',
+      productImageUrl: json['productImageUrl']?.toString(),
+      hasLotTracking: json['hasLotTracking'] == true,
+      manufacturingDate: _toDate(json['manufacturingDate']),
+      expirationDate: _toDate(json['expirationDate']),
+      onHand: _toInt(json['onHand']),
+      dbStatus: json['dbStatus']?.toString() ?? '',
+      effectiveStatus: json['effectiveStatus']?.toString() ?? '',
+      isScrapped: json['isScrapped'] == true,
+      isQuarantined: json['isQuarantined'] == true,
+      hasOpenScrapOrder: json['hasOpenScrapOrder'] == true,
+    );
+  }
+
+  /// A lot that cannot be counted: scrapped, quarantined or waiting for a scrap decision.
+  bool get isBlocked => isScrapped || isQuarantined || hasOpenScrapOrder;
 }
 
 /// The header of a stock audit.
@@ -766,6 +887,8 @@ class StockAuditItem {
   final DateTime? lotManufacturingDate;
   final DateTime? newLotManufacturingDate;
   final bool datesCorrected;
+  /// Where the lot physically sits: "Kệ A2 - Tầng 3 - Ô 04". Null when the lot has no position yet.
+  final ShelfCellLocation? shelfCell;
   final int snapshotQty;
   final int countedQty;
   /// The broken goods the employee counted. The total is derived: countedQty + countedDamagedQty.
@@ -812,6 +935,7 @@ class StockAuditItem {
     this.lotManufacturingDate,
     this.newLotManufacturingDate,
     required this.datesCorrected,
+    this.shelfCell,
     required this.snapshotQty,
     required this.countedQty,
     required this.countedDamagedQty,
@@ -862,6 +986,9 @@ class StockAuditItem {
       lotManufacturingDate: _toDate(json['lotManufacturingDate']),
       newLotManufacturingDate: _toDate(json['newLotManufacturingDate']),
       datesCorrected: json['datesCorrected'] == true,
+      shelfCell: json['shelfCell'] is Map<String, dynamic>
+          ? ShelfCellLocation.fromJson(json['shelfCell'] as Map<String, dynamic>)
+          : null,
       snapshotQty: _toInt(json['snapshotQty']),
       countedQty: _toInt(json['countedQty']),
       countedDamagedQty: _toInt(json['countedDamagedQty']),
@@ -897,6 +1024,42 @@ class StockAuditItem {
   }
 
   int get computedDiff => countedQty - snapshotQty;
+
+  /// The difference between the counted quantity and the system quantity, or null when the row
+  /// has no settled number yet.
+  ///
+  /// A row only carries a real figure once the number is agreed:
+  ///   - PENDING_APPROVAL / APPROVED — the number the owner approves.
+  ///   - AGREED — both counters submitted and their numbers match.
+  ///   - NOT_STARTED / PENDING / CONFLICT — the counters have not settled on a number, so the
+  ///     row's counted quantity is still the empty starting value. Comparing it with the
+  ///     snapshot would report a difference that nobody measured.
+  ///   - SINGLE — the one employee's own number, but only once they saved it.
+  ///
+  /// This mirrors `resolveAuditDiff` of `abc-frontend/src/pages/inventory/audit/audit-diff.ts`.
+  int? get resolvedDiff {
+    if (itemStatus == AuditItemStatus.pendingApproval ||
+        itemStatus == AuditItemStatus.approved) {
+      return computedDiff;
+    }
+    switch (countAgreement) {
+      case CountAgreement.agreed:
+        return computedDiff;
+      case CountAgreement.notStarted:
+      case CountAgreement.pending:
+      case CountAgreement.conflict:
+        return null;
+      case CountAgreement.single:
+        return counts.isNotEmpty ? computedDiff : null;
+    }
+  }
+
+  /// The difference as it is shown: a dash when the row has no number yet.
+  String get resolvedDiffText {
+    final diff = resolvedDiff;
+    if (diff == null) return '—';
+    return '${diff >= 0 ? '+' : ''}$diff';
+  }
 
   /// The total handed in: the usable quantity plus the broken goods. Derived, never stored.
   int get totalCountedQty => countedQty + countedDamagedQty;

@@ -5,6 +5,7 @@ import 'package:abc_app/core/utils/image_url.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
+import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 
 /// One draft row of the audit row editor.
 class AuditRowDraft {
@@ -137,6 +138,17 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
     if (missingSecond) {
       setState(() => _error = 'Chọn người kiểm kê thứ hai cho mỗi dòng.');
       return;
+    }
+    // The same SKU and lot cannot be counted twice: the server refuses it with a 409, so it is
+    // caught here first to give the owner a clear message.
+    final seen = <String>{};
+    for (var i = 0; i < complete.length; i++) {
+      final row = complete[i];
+      final key = '${row.variant!.id}:${row.lotItemId}';
+      if (!seen.add(key)) {
+        setState(() => _error = 'Dòng ${i + 1}: trùng SKU và lô.');
+        return;
+      }
     }
 
     setState(() {
@@ -272,6 +284,10 @@ class _RowEditorCardState extends State<_RowEditorCard> {
   bool _isSearching = false;
   bool _isLoadingSkus = false;
   bool _isLoadingLots = false;
+  /// True while the scanned label is being looked up.
+  bool _isScanning = false;
+  /// The message shown when the scan did not fill the row.
+  String? _scanError;
   int _lastSearch = 0;
 
   /// Only products that track lots can be audited.
@@ -294,7 +310,9 @@ class _RowEditorCardState extends State<_RowEditorCard> {
     super.didUpdateWidget(oldWidget);
     final previous = oldWidget.row.product?.id;
     final current = widget.row.product?.id;
-    if (previous != current) {
+    // A scanned label fills the product, the SKU and the lot in one go, so the lists are set
+    // with it. Only a product picked by hand needs the SKU list to be reloaded.
+    if (previous != current && widget.row.variant == null) {
       _skus = [];
       _lots = [];
       if (current != null && !_blocksLotTracking) {
@@ -380,6 +398,113 @@ class _RowEditorCardState extends State<_RowEditorCard> {
       _productController.clear();
     });
     _searchProducts('');
+  }
+
+  /// Scan the label of the goods and fill the row from it.
+  ///
+  /// The label holds the code of one lot item, which is exactly what an audit row points at.
+  /// So a scan names the product, the SKU and the lot in one go, with nothing to pick by hand.
+  ///
+  /// When [lotOnly] is set the SKU was already picked above, so only the lot may be filled and
+  /// a label of another SKU is refused instead of overwriting the pick.
+  Future<void> _scanLot({bool lotOnly = false}) async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+
+    setState(() {
+      _isScanning = true;
+      _scanError = null;
+    });
+
+    try {
+      final lot = await _service.findLotItemByBarcode(code);
+      if (!mounted) return;
+      if (lot == null) {
+        setState(() => _scanError = 'Không tìm thấy lô hàng với mã "$code".');
+        return;
+      }
+      if (lot.isBlocked) {
+        setState(() {
+          _scanError = lot.isScrapped
+              ? 'Lô hàng này đã bị hủy nên không thể kiểm kê.'
+              : lot.isQuarantined
+                  ? 'Lô hàng này đang cách ly nên không thể kiểm kê.'
+                  : 'Lô hàng này đang có phiếu hủy chờ duyệt nên không thể kiểm kê.';
+        });
+        return;
+      }
+      final picked = widget.row.variant;
+      if (lotOnly && picked != null && picked.id != lot.variantId) {
+        setState(() => _scanError = 'Mã lô này thuộc SKU khác (${lot.sku}).');
+        return;
+      }
+      await _applyScannedLot(lot);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _scanError = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+  }
+
+  /// Put the scanned lot into the row and reload the SKU list so it stays in step with the row.
+  Future<void> _applyScannedLot(ScannedLotItem lot) async {
+    // A product and a SKU that were picked by hand are kept, so the row keeps what the owner
+    // chose. Only the lot comes from the scan.
+    final current = widget.row;
+    final product = current.product?.id == lot.productId
+        ? current.product!
+        : AuditProductOption(
+            id: lot.productId,
+            name: lot.productName,
+            imageUrl: lot.productImageUrl,
+            skuCount: 1,
+            hasLotTracking: lot.hasLotTracking,
+          );
+    final variant = current.variant?.id == lot.variantId
+        ? current.variant!
+        : VariantOption(
+            id: lot.variantId,
+            sku: lot.sku,
+            barcode: lot.variantBarcode,
+            productName: lot.productName,
+            imageUrl: lot.productImageUrl,
+            hasLotTracking: lot.hasLotTracking,
+            onHand: lot.onHand,
+            attributeText: lot.attributeText,
+          );
+
+    _update(AuditRowDraft(
+      key: widget.row.key,
+      assignedToUserId: widget.row.assignedToUserId,
+      secondCounterUserId: widget.row.secondCounterUserId,
+      product: product,
+      variant: variant,
+      lotItemId: lot.lotItemId,
+    ));
+
+    setState(() {
+      _skus = [variant];
+      _lots = [
+        VariantLot(
+          id: lot.lotItemId,
+          lotId: lot.lotId,
+          lotNumber: lot.lotNumber,
+          barcode: lot.barcode,
+          manufacturingDate: lot.manufacturingDate,
+          expirationDate: lot.expirationDate,
+          onHand: lot.onHand,
+          hasOpenScrapOrder: lot.hasOpenScrapOrder,
+          isScrapped: lot.isScrapped,
+          dbStatus: lot.dbStatus,
+        ),
+      ];
+      _products = [];
+      _productController.clear();
+      _scanError = null;
+    });
   }
 
   @override
@@ -475,6 +600,27 @@ class _RowEditorCardState extends State<_RowEditorCard> {
               ));
             },
           ),
+          const SizedBox(height: 12),
+          // F07: the label of the goods carries the code of one lot item, so a scan fills the
+          // product, the SKU and the lot of this row in one go.
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isScanning ? null : _scanLot,
+              icon: _isScanning
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.qr_code_scanner_rounded, size: 18),
+              label: Text(_isScanning ? 'Đang tra cứu mã lô...' : 'Quét mã lô'),
+            ),
+          ),
+          if (_scanError != null) ...[
+            const SizedBox(height: 8),
+            MessageBanner(message: _scanError!, isError: true),
+          ],
           const SizedBox(height: 12),
           const Text(
             'Sản phẩm *',
@@ -648,9 +794,29 @@ class _RowEditorCardState extends State<_RowEditorCard> {
           ],
           if (row.variant != null) ...[
             const SizedBox(height: 12),
-            const Text(
-              'Lô có sẵn *',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Lô có sẵn *',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                ),
+                // Scanning here fills the lot only: the SKU was already picked above.
+                TextButton.icon(
+                  onPressed: _isScanning ? null : () => _scanLot(lotOnly: true),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                  label: const Text('Quét'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 6),
             if (_blocksLotTracking)

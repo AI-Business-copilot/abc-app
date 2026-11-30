@@ -268,7 +268,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   }
 
   Widget _buildItemCard(StockAuditItem item, StockAudit? audit) {
-    final diff = item.computedDiff;
+    final diff = item.resolvedDiff;
 
     // A row of a draft has not been counted yet, so it must not claim to be counting.
     final isDraftRow =
@@ -335,6 +335,9 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          // Where the goods sit, so the reviewer knows which shelf the row is about.
+          _Field(label: 'Ô kệ', value: item.shelfCell?.locationText ?? 'Chưa gán'),
           if (item.datesCorrected) ...[
             const SizedBox(height: 6),
             Text(
@@ -368,8 +371,14 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                 Expanded(
                   child: _BigStat(
                     label: 'Chênh lệch',
-                    value: '${diff >= 0 ? '+' : ''}$diff',
-                    color: diff == 0 ? AppTheme.success : AppTheme.danger,
+                    value: diff == null
+                        ? '—'
+                        : '${diff >= 0 ? '+' : ''}$diff',
+                    color: diff == null
+                        ? AppTheme.muted
+                        : diff == 0
+                            ? AppTheme.success
+                            : AppTheme.danger,
                   ),
                 ),
               ],

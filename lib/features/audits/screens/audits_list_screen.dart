@@ -51,6 +51,41 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
     }
   }
 
+  /// Owner: delete a draft straight from the list.
+  Future<void> _deleteAudit(StockAudit audit) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xoá đợt kiểm kê?'),
+        content: Text(
+          'Xoá đợt kiểm kê ${audit.auditCode}? Toàn bộ dòng đã giao sẽ bị xoá. '
+          'Thao tác này không hoàn lại được.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Huỷ'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+            child: const Text('Xoá'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      await _service.deleteAudit(audit.id);
+      if (!mounted) return;
+      _load();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = apiErrorMessage(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -136,6 +171,10 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
                                       );
                                       _load();
                                     },
+                                    onDelete: audit.status == AuditStatus.draft &&
+                                            AuthService.hasPermission(AppPermissions.auditCreate)
+                                        ? () => _deleteAudit(audit)
+                                        : null,
                                   );
                                 },
                               ),
@@ -202,10 +241,12 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
 }
 
 class _AuditCard extends StatelessWidget {
-  const _AuditCard({required this.audit, required this.onTap});
+  const _AuditCard({required this.audit, required this.onTap, this.onDelete});
 
   final StockAudit audit;
   final VoidCallback onTap;
+  /// Set for a draft the owner may delete.
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -265,6 +306,14 @@ class _AuditCard extends StatelessWidget {
               ),
             ),
             StatusBadge(label: status.label, color: color),
+            if (onDelete != null) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppTheme.danger),
+                tooltip: 'Xoá đợt kiểm kê',
+                onPressed: onDelete,
+              ),
+            ],
             const SizedBox(width: 4),
             const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.subtle),
           ],

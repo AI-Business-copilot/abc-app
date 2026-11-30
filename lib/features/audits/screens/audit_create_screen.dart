@@ -72,7 +72,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
   Future<void> _loadPositions() async {
     setState(() => _isLoadingScope = true);
     try {
-      final rows = await _shelvesService.listActivePositions();
+      final rows = await _shelvesService.listStockedPositions();
       if (!mounted) return;
       setState(() => _positions = rows);
     } catch (e) {
@@ -223,7 +223,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
                   )
                 else if (_positions.isEmpty)
                   const Text(
-                    'Cửa hàng chưa có ô kệ nào. Ô kệ được tạo tự động khi bạn gán hàng vào kệ.',
+                    'Chưa có ô kệ nào đang chứa lô hàng. Ô kệ được tạo tự động khi bạn gán hàng vào kệ.',
                     style: TextStyle(fontSize: 12, color: AppTheme.muted),
                   )
                 else
@@ -236,7 +236,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
                           (row) => DropdownMenuItem(
                             value: row.cell.id,
                             child: Text(
-                              'Kệ ${row.shelf.code} - Tầng ${row.cell.level} - Ô ${row.cell.slot}',
+                              'Kệ ${row.shelf.code} - Tầng ${row.cell.level} - Ô ${row.cell.slot} (${row.cell.itemCount} lô)',
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 14),
                             ),

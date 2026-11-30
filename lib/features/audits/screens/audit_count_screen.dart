@@ -5,8 +5,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
+import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// F07 — the counter for one audit row.
 ///
@@ -44,6 +47,18 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
   String? _manufacturingDate;
   int _systemQty = 0;
 
+  /// True while the scanned label is being looked up.
+  bool _isScanning = false;
+  /// The message shown after a scan: null when nothing was scanned yet.
+  String? _scanNotice;
+  /// True when the scanned label does not belong to the row being counted.
+  bool _scanMismatch = false;
+  /// The lot item the scanned label points at. The count is only sent when this is the lot of
+  /// the row, so a label of another lot can never be counted as this one.
+  String? _scannedLotItemId;
+  /// The code of the scanned label, so the employee sees what was read.
+  String? _scannedBarcode;
+
   @override
   void initState() {
     super.initState();
@@ -64,6 +79,14 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       _isLoading = true;
       _error = null;
     });
+    // The owner never counts: the two counters count, the owner reviews and resolves.
+    if (AuthService.isOwner) {
+      setState(() {
+        _error = 'Chủ cửa hàng không đếm hộ. Hãy giao dòng này cho nhân viên đếm.';
+        _isLoading = false;
+      });
+      return;
+    }
     try {
       final item = await _service.getAuditItem(widget.auditId, widget.itemId);
       if (!mounted) return;
@@ -149,9 +172,187 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
     );
   }
 
+  /// True when the count may be sent.
+  ///
+  /// A row with a lot must have had its label scanned first, so a label of another lot can
+  /// never be counted as this one. A row without a lot has nothing to compare, so it is free.
+  bool get _canSubmit {
+    final item = _item;
+    if (item == null) return false;
+    if (item.lotItemId == null) return true;
+    return _scannedLotItemId == item.lotItemId;
+  }
+
+  /// Scan the label of the goods and compare it with the row being counted.
+  ///
+  /// The label holds the code of one lot item, which is what an audit row points at. So a scan
+  /// tells the employee whether the goods in front of them are the goods this row counts.
+  ///
+  /// A label of another lot does not stop the counting: the employee still counts and corrects
+  /// the dates. It only stops the count from being sent, so a wrong label cannot be filed as
+  /// this row.
+  Future<void> _scanLotLabel() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    await _applyScannedCode(code);
+  }
+
+  /// Reads the label off a photo and checks it against the row being counted.
+  ///
+  /// The photo is read by the scanner itself, so no extra library is needed and the code is
+  /// checked straight away, without the employee doing anything else.
+  Future<void> _uploadLotImage() async {
+    try {
+      final picked = await _picker.pickImage(source: ImageSource.gallery);
+      if (picked == null || !mounted) return;
+
+      setState(() {
+        _isScanning = true;
+        _scanNotice = null;
+        _error = null;
+      });
+
+      // The camera is not needed here: only the photo is read, so the scanner is not started.
+      final controller = MobileScannerController(autoStart: false);
+      try {
+        final capture = await controller.analyzeImage(picked.path);
+        final code = capture?.barcodes
+            .map((barcode) => barcode.rawValue)
+            .firstWhere(
+              (value) => value != null && value.isNotEmpty,
+              orElse: () => null,
+            );
+        if (!mounted) return;
+        if (code == null) {
+          setState(() {
+            _scannedLotItemId = null;
+            _scanMismatch = true;
+            _scanNotice = 'Không nhận diện được mã lô trong ảnh này. '
+                'Hãy chụp ảnh rõ hơn hoặc quét trực tiếp bằng camera.';
+          });
+          return;
+        }
+        await _applyScannedCode(code);
+      } finally {
+        await controller.dispose();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scannedLotItemId = null;
+        _scanMismatch = true;
+        _scanNotice = 'Không đọc được mã lô trong ảnh. Hãy thử ảnh khác hoặc quét bằng camera.';
+      });
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+  }
+
+  /// Looks a scanned code up and compares it with the row being counted.
+  ///
+  /// Both the camera and the photo end up here, so both are judged by the same rules.
+  Future<void> _applyScannedCode(String rawCode) async {
+    final item = _item;
+    if (item == null) return;
+    final code = rawCode.trim();
+
+    setState(() {
+      _isScanning = true;
+      _scanNotice = null;
+      _error = null;
+    });
+
+    try {
+      final scanned = await _service.findLotItemByBarcode(code);
+      if (!mounted) return;
+
+      if (scanned == null) {
+        setState(() {
+          _scannedBarcode = code.trim();
+          _scannedLotItemId = null;
+          _scanMismatch = true;
+          _scanNotice = 'Không tìm thấy lô hàng với mã "$code".';
+        });
+        return;
+      }
+
+      if (scanned.isBlocked) {
+        setState(() {
+          _scannedBarcode = scanned.barcode ?? code.trim();
+          _scannedLotItemId = null;
+          _scanMismatch = true;
+          _scanNotice = scanned.isScrapped
+              ? 'Lô hàng này đã bị hủy nên không thể kiểm kê.'
+              : scanned.isQuarantined
+                  ? 'Lô hàng này đang cách ly nên không thể kiểm kê.'
+                  : 'Lô hàng này đang có phiếu hủy chờ duyệt nên không thể kiểm kê.';
+        });
+        return;
+      }
+
+      if (scanned.lotItemId == item.lotItemId) {
+        setState(() {
+          _scannedBarcode = scanned.barcode ?? code.trim();
+          _scannedLotItemId = scanned.lotItemId;
+          _scanMismatch = false;
+          _scanNotice = 'Đúng tem: ${scanned.sku} • Lô ${scanned.lotNumber}';
+        });
+        return;
+      }
+
+      // A row without a lot has nothing to compare the label with, so the label is only read
+      // for information and the count is not held back.
+      if (item.lotItemId == null) {
+        setState(() {
+          _scannedBarcode = scanned.barcode ?? code.trim();
+          _scannedLotItemId = null;
+          _scanMismatch = false;
+          _scanNotice = 'Tem: ${scanned.sku} • Lô ${scanned.lotNumber} • HSD ${formatDay(scanned.expirationDate)}. '
+              'Dòng này chưa được gán lô nên không đối chiếu được.';
+        });
+        return;
+      }
+
+      // The label is a real lot of this shop, but not the lot this row counts. The two kinds of
+      // mismatch are told apart: another SKU is the wrong goods, the same SKU in another batch
+      // is the wrong lot, which is the one that mixes the stock up.
+      setState(() {
+        _scannedBarcode = scanned.barcode ?? code.trim();
+        _scannedLotItemId = null;
+        _scanMismatch = true;
+        _scanNotice = scanned.variantId == item.variantId
+            ? 'Cảnh báo: tem thuộc lô khác của cùng SKU này (Lô ${scanned.lotNumber}). '
+                'Dùng tem của lô ${item.lotNumber}.'
+            : 'Tem này thuộc SKU khác (${scanned.sku} • Lô ${scanned.lotNumber}). '
+                'Dùng tem của dòng này: ${item.sku} • Lô ${item.lotNumber}.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scannedLotItemId = null;
+        _scanMismatch = true;
+        _scanNotice = apiErrorMessage(e);
+      });
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+  }
+
   Future<void> _saveAndSubmit() async {
     final item = _item;
     if (item == null) return;
+
+    // A row with a lot may only be sent once its own label was scanned, so a label of another
+    // lot can never be filed as this row. A row without a lot has nothing to compare.
+    if (!_canSubmit) {
+      setState(
+        () => _error = 'Bạn chưa quét đúng tem của dòng này. '
+            'Hãy quét tem có mã lô đúng với dòng đang đếm trước khi gửi.',
+      );
+      return;
+    }
 
     final countedQty = int.tryParse(_countController.text.trim()) ?? -1;
     if (countedQty < 0) {
@@ -169,6 +370,11 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       setState(() => _error = 'Vui lòng nhập lý do chênh lệch.');
       return;
     }
+    // Cosmetics always carry an expiry date, so the counter has to write it down.
+    if (item.industryType == 'COSMETICS' && _expirationDate == null) {
+      setState(() => _error = 'Mỹ phẩm bắt buộc nhập hạn sử dụng của lô.');
+      return;
+    }
     // Broken goods are documented with photos, so the owner can see what was found.
     if (countedDamagedQty > 0 && _photos.isEmpty) {
       setState(() => _error = 'Khi phát hiện hàng hỏng, bắt buộc có ít nhất một ảnh bằng chứng.');
@@ -180,6 +386,10 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       _error = null;
     });
     try {
+      // Only the changed dates go out: the backend already ignores the ones that match, but
+      // sending them anyway would mark the lot as "corrected" for nothing.
+      final expiryChanged = _expirationDate != _toDayValue(item.lotExpirationDate);
+      final mfgChanged = _manufacturingDate != _toDayValue(item.lotManufacturingDate);
       await _service.updateCount(
         widget.auditId,
         widget.itemId,
@@ -187,8 +397,8 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
         countedDamagedQty: countedDamagedQty,
         discrepancyReason: reason,
         lotItemId: item.lotItemId,
-        newLotExpirationDate: _expirationDate,
-        newLotManufacturingDate: _manufacturingDate,
+        newLotExpirationDate: expiryChanged ? _expirationDate : null,
+        newLotManufacturingDate: mfgChanged ? _manufacturingDate : null,
         images: _photos.map((photo) => File(photo.path)).toList(),
       );
       await _service.submitItem(widget.auditId, widget.itemId);
@@ -331,7 +541,9 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
                             Expanded(
                               flex: 2,
                               child: ElevatedButton(
-                                onPressed: _isSaving ? null : _saveAndSubmit,
+                                onPressed: _isSaving || _isScanning || !_canSubmit
+                                    ? null
+                                    : _saveAndSubmit,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppTheme.success,
                                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -354,6 +566,17 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
                         const MessageBanner(
                           message: 'Dòng kiểm kê không còn ở trạng thái đang thực hiện nên không thể sửa.',
                         ),
+                      if (item.itemStatus == AuditItemStatus.inProgress &&
+                          item.lotItemId != null &&
+                          !_canSubmit)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Phải quét đúng tem của dòng này trước khi gửi số đếm.',
+                            style: const TextStyle(fontSize: 11.5, color: AppTheme.warning),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                     ],
                   ),
       ),
@@ -361,6 +584,8 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
   }
 
   Widget _buildFixedLotSection(StockAuditItem item) {
+    final isFashion = item.industryType == 'FASHION';
+    final isCosmetics = item.industryType == 'COSMETICS';
     final expiryChanged = _expirationDate != _toDayValue(item.lotExpirationDate);
     final mfgChanged = _manufacturingDate != _toDayValue(item.lotManufacturingDate);
     final dateOrderInvalid = _expirationDate != null &&
@@ -384,17 +609,64 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
             style: const TextStyle(fontSize: 14),
             decoration: const InputDecoration(labelText: 'Số lô'),
           ),
-          const SizedBox(height: 10),
+          // F07: the label of the goods carries the code of one lot item, so a scan tells the
+          // employee whether the goods in front of them are the goods this row counts.
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
-                child: _DateField(
-                  label: 'Hạn sử dụng',
-                  value: _expirationDate,
-                  onChanged: (value) => setState(() => _expirationDate = value),
+                child: OutlinedButton.icon(
+                  onPressed: _isScanning ? null : _scanLotLabel,
+                  icon: _isScanning
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                  label: Text(_isScanning ? 'Đang tra cứu mã lô...' : 'Quét mã lô'),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _isScanning ? null : _uploadLotImage,
+                  icon: const Icon(Icons.image_search_rounded, size: 18),
+                  label: const Text('Tải ảnh tem'),
+                ),
+              ),
+            ],
+          ),
+          if (_scanNotice != null) ...[
+            const SizedBox(height: 8),
+            MessageBanner(message: _scanNotice!, isError: _scanMismatch),
+          ],
+          if (_scannedBarcode != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Mã lô đã quét: $_scannedBarcode',
+              style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+            ),
+          ],
+          if (item.shelfCell != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Ô kệ: ${item.shelfCell!.locationText}',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (!isFashion)
+                Expanded(
+                  child: _DateField(
+                    label: isCosmetics ? 'Hạn sử dụng (bắt buộc)' : 'Hạn sử dụng',
+                    value: _expirationDate,
+                    onChanged: (value) => setState(() => _expirationDate = value),
+                  ),
+                ),
+              if (!isFashion) const SizedBox(width: 10),
               Expanded(
                 child: _DateField(
                   label: 'Ngày sản xuất',
@@ -404,7 +676,23 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
               ),
             ],
           ),
-          if (expiryChanged || mfgChanged) ...[
+          if (isFashion)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Thời trang không cần nhập hạn sử dụng.',
+                style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+              ),
+            ),
+          if (isCosmetics && _expirationDate == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Mỹ phẩm bắt buộc nhập hạn sử dụng của lô.',
+                style: TextStyle(fontSize: 11.5, color: AppTheme.danger),
+              ),
+            ),
+          if ((expiryChanged || mfgChanged) && !isFashion) ...[
             const SizedBox(height: 8),
             Text(
               'Hệ thống đang ghi: HSD ${formatDay(item.lotExpirationDate)} • NSX ${formatDay(item.lotManufacturingDate)}',

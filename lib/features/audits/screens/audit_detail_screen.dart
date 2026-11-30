@@ -5,6 +5,7 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
+import 'package:abc_app/features/audits/screens/audit_assign_staff_screen.dart';
 import 'package:abc_app/features/audits/screens/audit_count_screen.dart';
 import 'package:abc_app/features/audits/screens/audit_item_review_screen.dart';
 import 'package:abc_app/features/audits/screens/audit_rows_screen.dart';
@@ -25,6 +26,10 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
 
   StockAudit? _audit;
   List<StockAuditItem> _items = [];
+  /// The page of rows being shown. A full store audit holds hundreds of rows.
+  int _page = 1;
+  int _totalPages = 1;
+  static const int _pageSize = 50;
   bool _isLoading = true;
   bool _onlyMine = false;
   bool _isActing = false;
@@ -45,11 +50,17 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
     });
     try {
       final audit = await _service.getAudit(widget.auditId);
-      final items = await _service.getAuditItems(widget.auditId, mine: _onlyMine);
+      final result = await _service.getAuditItems(
+        widget.auditId,
+        page: _page,
+        pageSize: _pageSize,
+        mine: _onlyMine,
+      );
       if (!mounted) return;
       setState(() {
         _audit = audit;
-        _items = items.items;
+        _items = result.items;
+        _totalPages = result.pagination.totalPages;
       });
     } catch (e) {
       if (!mounted) return;
@@ -143,6 +154,17 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                               label: const Text('Huỷ đợt kiểm kê'),
                             ),
                           ),
+                        if ((audit.status == AuditStatus.draft ||
+                                audit.status == AuditStatus.inProgress) &&
+                            AuthService.hasPermission(AppPermissions.auditCreate))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: OutlinedButton.icon(
+                              onPressed: _isActing ? null : _openAssignStaff,
+                              icon: const Icon(Icons.group_add_outlined, size: 18),
+                              label: const Text('Gán nhân viên cho dòng'),
+                            ),
+                          ),
                         if (audit.status == AuditStatus.inProgress &&
                             AuthService.hasPermission(AppPermissions.auditApproveItem))
                           Container(
@@ -179,7 +201,10 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                                   Switch(
                                     value: _onlyMine,
                                     onChanged: (value) {
-                                      setState(() => _onlyMine = value);
+                                      setState(() {
+                                        _onlyMine = value;
+                                        _page = 1;
+                                      });
                                       _load();
                                     },
                                   ),
@@ -217,8 +242,60 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                                 item: item,
                                 audit: audit,
                                 onChanged: _load,
+                                onDelete: audit.status == AuditStatus.draft &&
+                                        AuthService.hasPermission(AppPermissions.auditCreate)
+                                    ? () => _deleteItem(item)
+                                    : null,
                               ),
                             ),
+                        if (_totalPages > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Trang $_page/$_totalPages',
+                                  style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                                ),
+                                Row(
+                                  children: [
+                                    OutlinedButton(
+                                      onPressed: _page <= 1
+                                          ? null
+                                          : () {
+                                              setState(() => _page -= 1);
+                                              _load();
+                                            },
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                      ),
+                                      child: const Text('Trước', style: TextStyle(fontSize: 12)),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    OutlinedButton(
+                                      onPressed: _page >= _totalPages
+                                          ? null
+                                          : () {
+                                              setState(() => _page += 1);
+                                              _load();
+                                            },
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                      ),
+                                      child: const Text('Sau', style: TextStyle(fontSize: 12)),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         if ((audit.status == AuditStatus.draft ||
                                 audit.status == AuditStatus.inProgress) &&
                             AuthService.hasPermission(AppPermissions.auditCreate))
@@ -235,6 +312,59 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                   ),
       ),
     );
+  }
+
+  /// Owner: put two counters on many rows at once.
+  Future<void> _openAssignStaff() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AuditAssignStaffScreen(auditId: widget.auditId),
+      ),
+    );
+    if (changed == true) {
+      setState(() => _notice = 'Đã cập nhật phân công.');
+      _load();
+    }
+  }
+
+  /// Owner: remove one row of a draft.
+  Future<void> _deleteItem(StockAuditItem item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xoá dòng kiểm kê?'),
+        content: Text(
+          'Xoá dòng ${item.sku}'
+          '${item.lotNumber != null && item.lotNumber!.isNotEmpty ? ' • Lô ${item.lotNumber}' : ''}? '
+          'Thao tác này không hoàn lại được.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Huỷ'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+            child: const Text('Xoá'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _isActing = true);
+    try {
+      await _service.deleteAuditItem(widget.auditId, item.id);
+      if (!mounted) return;
+      setState(() => _notice = 'Đã xoá dòng kiểm kê.');
+      _load();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isActing = false);
+    }
   }
 
   Future<void> _openRowsEditor() async {
@@ -398,6 +528,36 @@ class _HeaderCard extends StatelessWidget {
               style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
             ),
           ],
+          if (audit.note != null && audit.note!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppTheme.background,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'GHI CHÚ',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.subtle,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    audit.note!,
+                    style: const TextStyle(fontSize: 12, color: AppTheme.primary),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -441,11 +601,14 @@ class _AuditItemCard extends StatelessWidget {
     required this.item,
     required this.audit,
     required this.onChanged,
+    this.onDelete,
   });
 
   final StockAuditItem item;
   final StockAudit audit;
   final VoidCallback onChanged;
+  /// Set for a draft row the owner may remove.
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -518,11 +681,12 @@ class _AuditItemCard extends StatelessWidget {
             runSpacing: 4,
             children: [
               _MiniStat(label: 'Lô', value: item.lotNumber ?? '—'),
+              _MiniStat(label: 'Ô kệ', value: item.shelfCell?.locationText ?? 'Chưa gán'),
               _MiniStat(label: 'Hệ thống', value: '${item.snapshotQty}'),
               _MiniStat(label: 'Đếm', value: '${item.countedQty}'),
               _MiniStat(
                 label: 'Chênh lệch',
-                value: '${item.computedDiff >= 0 ? '+' : ''}${item.computedDiff}',
+                value: item.resolvedDiffText,
               ),
             ],
           ),
@@ -532,6 +696,15 @@ class _AuditItemCard extends StatelessWidget {
             '${item.secondCounter == null ? '' : ' • Kiểm kê thứ hai: ${item.secondCounter!.name}'}',
             style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
           ),
+          // A row without a full pair of counters cannot be counted, so it is flagged.
+          if (item.assignedTo == null || item.secondCounter == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: StatusBadge(
+                label: 'Chưa gán nhân viên',
+                color: AppTheme.warning,
+              ),
+            ),
           // A row nobody has counted yet is not waiting for anyone, so it gets no badge.
           if (item.countAgreement == CountAgreement.pending ||
               item.countAgreement == CountAgreement.agreed ||
@@ -627,6 +800,17 @@ class _AuditItemCard extends StatelessWidget {
                     child: const Text('Xem chi tiết', style: TextStyle(fontSize: 13)),
                   ),
                 ),
+              if (onDelete != null) ...[
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: onDelete,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.danger,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  child: const Text('Xoá dòng', style: TextStyle(fontSize: 13)),
+                ),
+              ],
             ],
           ),
         ],
