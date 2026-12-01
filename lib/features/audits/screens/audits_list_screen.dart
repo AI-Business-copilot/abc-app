@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
+import 'package:abc_app/core/realtime/realtime_service.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
@@ -24,30 +25,57 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
   String? _status;
   bool _isLoading = false;
   String? _error;
+  RealtimeHandle? _realtime;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _watchRealtime();
   }
 
-  Future<void> _load({int? page}) async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  /// Một đợt kiểm kê mới hoặc trạng thái đổi thì danh sách tự cập nhật.
+  Future<void> _watchRealtime() async {
+    final businessId = await AuthService.getActiveBusinessId();
+    if (!mounted || businessId == null) return;
+    _realtime = RealtimeService.instance.subscribe(
+      subscriptions: [
+        RealtimeSubscription(
+          table: 'stock_audits',
+          filterColumn: 'business_id',
+          filterValue: businessId,
+        ),
+      ],
+      onChange: () => _load(silent: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _realtime?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({int? page, bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final result = await _service.listAudits(status: _status, page: page ?? 1);
       if (!mounted) return;
       setState(() {
         _audits = result.audits;
         _pagination = result.pagination;
+        if (silent) _error = null;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = apiErrorMessage(e));
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !silent) setState(() => _isLoading = false);
     }
   }
 
@@ -223,10 +251,12 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: () async {
-                      final created = await Navigator.of(context).push<bool>(
+                      await Navigator.of(context).push<bool>(
                         MaterialPageRoute(builder: (_) => const AuditCreateScreen()),
                       );
-                      if (created == true) _load();
+                      // The create screen opens the audit itself, so this returns when the owner
+                      // leaves that audit. The list is refreshed either way.
+                      _load();
                     },
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Tạo đợt kiểm kê'),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
+import 'package:abc_app/core/realtime/realtime_service.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
@@ -23,27 +24,62 @@ class _LotsScreenState extends State<LotsScreen> {
   LotStatus? _status;
   bool _isLoading = false;
   String? _error;
+  RealtimeHandle? _realtime;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _watchRealtime();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  /// Lô hàng bị đổi trạng thái (cách ly, hủy, hết hạn) hoặc có phiếu hủy mới thì danh
+  /// sách tự cập nhật.
+  Future<void> _watchRealtime() async {
+    final businessId = await AuthService.getActiveBusinessId();
+    if (!mounted || businessId == null) return;
+    _realtime = RealtimeService.instance.subscribe(
+      subscriptions: [
+        RealtimeSubscription(
+          table: 'product_lot_items',
+          filterColumn: 'business_id',
+          filterValue: businessId,
+        ),
+        RealtimeSubscription(
+          table: 'scrap_orders',
+          filterColumn: 'business_id',
+          filterValue: businessId,
+        ),
+      ],
+      onChange: () => _load(silent: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _realtime?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final result = await _service.getExpiringLots(status: _status, take: 100);
       if (!mounted) return;
-      setState(() => _result = result);
+      setState(() {
+        _result = result;
+        if (silent) _error = null;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = apiErrorMessage(e));
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !silent) setState(() => _isLoading = false);
     }
   }
 

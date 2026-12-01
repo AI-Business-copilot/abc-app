@@ -3,6 +3,8 @@ import 'package:abc_app/core/network/api_client.dart';
 // The lot label lookup is shared with F07, so the scanned lot item comes from the same model.
 // `ShelfCellLocation` is hidden here: the lot models define their own one.
 import 'package:abc_app/features/audits/models/audit_models.dart' hide ShelfCellLocation;
+// The shelf models live with the audit scope: F07 picks a shelf position the same way.
+import 'package:abc_app/features/audits/models/audit_scope_models.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
 
 /// Thin Dio wrapper around the F08 lot endpoints.
@@ -56,6 +58,15 @@ class LotsService {
   Future<LotBatch> getLot(String lotId) async {
     final response = await _dio.get('/inventory/lots/$lotId');
     return LotBatch.fromJson((response.data as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// `GET /inventory/shelves` — every shelf of the shop, with the positions it holds.
+  ///
+  /// The shelf models live with the audit scope, because F07 picks a shelf position the same way.
+  Future<List<Shelf>> getShelves() async {
+    final response = await _dio.get('/inventory/shelves');
+    final data = response.data as List? ?? const [];
+    return data.whereType<Map<String, dynamic>>().map(Shelf.fromJson).toList();
   }
 
   /// `PATCH /inventory/lots/:lotId/items/:itemId/shelf` — puts a lot item on a shelf.

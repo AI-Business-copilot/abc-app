@@ -3,6 +3,7 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
+import 'package:abc_app/features/lots/screens/assign_shelf_screen.dart';
 import 'package:abc_app/features/lots/services/lots_service.dart';
 import 'package:abc_app/features/scrap/screens/create_scrap_order_screen.dart';
 import 'package:abc_app/features/scrap/screens/scrap_detail_screen.dart';
@@ -47,6 +48,17 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     }
   }
 
+  Future<void> _assignShelf() async {
+    final assigned = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AssignShelfScreen(lotItem: _lot),
+      ),
+    );
+    if (assigned == true) {
+      await _refresh();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final lot = _lot;
@@ -60,6 +72,10 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     final canCreateScrap = AuthService.hasPermission(AppPermissions.scrapCreate) &&
         lot.isExpired &&
         !lot.scrapOrderBlocksNew;
+    // Putting goods on a shelf is a floor job, so the Owner can do it too. It is a separate
+    // permission from the scrap order: putting a lot on a shelf never touches the stock.
+    final canPlaceOnShelf = AuthService.hasPermission(AppPermissions.shelfManage) ||
+        AuthService.hasPermission(AppPermissions.scrapCreate);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -122,6 +138,11 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                   ),
                   _DetailRow(label: 'Tồn có thể bán', value: '${lot.onHand}'),
                   _DetailRow(label: 'Hàng hư hỏng', value: '${lot.damaged}'),
+                  // Where the goods sit, so anyone reading the lot knows which shelf to walk to.
+                  _DetailRow(
+                    label: 'Ô kệ',
+                    value: lot.shelfCell?.label ?? 'Chưa gán ô kệ',
+                  ),
                   _DetailRow(
                     label: 'Còn lại ngày',
                     value: lot.daysUntilExpiry <= 0
@@ -184,6 +205,23 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
               ),
             ],
             const SizedBox(height: 20),
+            if (canPlaceOnShelf)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _assignShelf,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    side: const BorderSide(color: AppTheme.primary),
+                  ),
+                  icon: const Icon(Icons.shelves, size: 18, color: AppTheme.primary),
+                  label: Text(
+                    lot.shelfCell == null ? 'Gán ô kệ' : 'Đổi ô kệ',
+                    style: const TextStyle(fontSize: 13, color: AppTheme.primary),
+                  ),
+                ),
+              ),
+            if (canPlaceOnShelf) const SizedBox(height: 10),
             if (canCreateScrap)
               SizedBox(
                 width: double.infinity,
@@ -194,7 +232,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                   label: const Text('Tạo phiếu hủy hàng'),
                 ),
               ),
-            if (!canCreateScrap && lot.scrapOrder == null)
+            if (!canCreateScrap && !canPlaceOnShelf && lot.scrapOrder == null)
               const MessageBanner(
                 message: 'Chỉ hàng hết hạn mới được lập phiếu hủy. Lô này hiện không có thao tác nào khả dụng cho tài khoản của bạn.',
               ),

@@ -4,6 +4,7 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/models/audit_scope_models.dart';
+import 'package:abc_app/features/audits/screens/audit_detail_screen.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
 import 'package:abc_app/features/audits/services/categories_service.dart';
 import 'package:abc_app/features/audits/services/shelves_service.dart';
@@ -105,7 +106,14 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
         shelfCellId: _shelfCellId,
       );
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      // The owner lands on the audit itself, not back on the list: the rows are already there,
+      // and the counters are assigned from the button on the detail page. The snackbar is shown
+      // on the new route, because this one is replaced.
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => AuditDetailScreen(auditId: audit.id),
+        ),
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã tạo đợt kiểm kê ${audit.auditCode}')),
       );

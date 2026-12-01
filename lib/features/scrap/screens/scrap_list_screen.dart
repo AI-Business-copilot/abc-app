@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
+import 'package:abc_app/core/realtime/realtime_service.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/screens/scrap_detail_screen.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
@@ -22,18 +24,44 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
   ScrapStatus _status = ScrapStatus.pending;
   bool _isLoading = false;
   String? _error;
+  RealtimeHandle? _realtime;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _watchRealtime();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  /// Phiếu hủy mới hoặc trạng thái đổi (duyệt, từ chối, huỷ) thì danh sách tự cập nhật.
+  Future<void> _watchRealtime() async {
+    final businessId = await AuthService.getActiveBusinessId();
+    if (!mounted || businessId == null) return;
+    _realtime = RealtimeService.instance.subscribe(
+      subscriptions: [
+        RealtimeSubscription(
+          table: 'scrap_orders',
+          filterColumn: 'business_id',
+          filterValue: businessId,
+        ),
+      ],
+      onChange: () => _load(silent: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _realtime?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final orders = await _service.listScrapOrders(status: _status, take: 100);
       ScrapStatistics statistics = const ScrapStatistics();
@@ -46,12 +74,13 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
       setState(() {
         _orders = orders.orders;
         _statistics = statistics;
+        if (silent) _error = null;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = apiErrorMessage(e));
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !silent) setState(() => _isLoading = false);
     }
   }
 

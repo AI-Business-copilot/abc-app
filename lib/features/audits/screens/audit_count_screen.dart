@@ -95,12 +95,20 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       final ownCount = item.counts.isEmpty ? null : item.counts.first;
       // A fresh row starts from the lot's own quantity so the employee only adjusts it.
       final isFreshRow = ownCount == null && item.discrepancyReason == null && item.countedQty == 0;
+      // A rejected row is counted again from scratch: the old number was refused by the owner,
+      // so the box must go back to the lot's own quantity in the system.
+      final wasRejected = item.rejectionReason != null && item.rejectionReason!.isNotEmpty;
       setState(() {
         _item = item;
         _systemQty = item.snapshotQty;
-        _countController.text = '${isFreshRow ? item.snapshotQty : ownCount?.countedQty ?? item.countedQty}';
-        _damagedCountController.text = '${ownCount?.countedDamagedQty ?? item.countedDamagedQty}';
-        _reasonController.text = ownCount?.discrepancyReason ?? item.discrepancyReason ?? '';
+        _countController.text =
+            '${wasRejected || isFreshRow ? item.snapshotQty : ownCount?.countedQty ?? item.countedQty}';
+        _damagedCountController.text =
+            '${wasRejected ? 0 : ownCount?.countedDamagedQty ?? item.countedDamagedQty}';
+        // The old reason describes the count that was sent back, so it no longer fits the
+        // number on screen. The row needs a reason for this new count.
+        _reasonController.text =
+            wasRejected ? '' : ownCount?.discrepancyReason ?? item.discrepancyReason ?? '';
         _fixedLotNumberController.text = item.lotNumber ?? '';
         _expirationDate = _toDayValue(item.expirationDate);
         _manufacturingDate = _toDayValue(item.newLotManufacturingDate ?? item.manufacturingDate);

@@ -41,6 +41,7 @@ class AppPermissions {
   static const lotRead = 'inventory.lot.read';
   static const scrapCreate = 'inventory.scrap.create';
   static const scrapApprove = 'inventory.scrap.approve';
+  static const shelfManage = 'inventory.shelf.manage';
 }
 
 class AuthService {
