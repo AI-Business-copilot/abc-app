@@ -126,8 +126,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
         _categories = results[0] as List<CategoryItem>;
         _attributes = results[1] as List<AttributeItem>;
       });
-    } catch (_) {
-      // Không chặn việc nhập tay nếu API danh mục/thuộc tính lỗi.
+    } catch (e) {
+      if (mounted) {
+        _toast('Không tải được danh mục và thuộc tính: ${apiErrorMessage(e)}');
+      }
     } finally {
       if (mounted) setState(() => _isLoadingMeta = false);
     }
@@ -705,7 +707,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       hint: _isLoadingMeta ? 'Đang tải...' : 'Chọn danh mục',
                       items: [
                         for (final c in _categories)
-                          DropdownMenuItem(value: c.id, child: Text(c.name)),
+                          DropdownMenuItem(
+                            value: c.id,
+                            child: Text(
+                              c.parentName == null ? c.name : '${c.parentName} › ${c.name}',
+                            ),
+                          ),
                       ],
                       onChanged: (v) => setState(() => _categoryId = v),
                     ),
@@ -1396,4 +1403,3 @@ class _ThousandsFormatter extends TextInputFormatter {
     );
   }
 }
-

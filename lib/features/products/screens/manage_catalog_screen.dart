@@ -18,6 +18,7 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
   List<CategoryItem> _categories = [];
   List<AttributeItem> _attributes = [];
   bool _isLoading = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -27,7 +28,10 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
       final cats = await _productsService.getCategories();
       final attrs = await _productsService.getAttributes();
@@ -37,8 +41,13 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
           _attributes = attrs;
         });
       }
-    } catch (_) {}
-    if (mounted) setState(() => _isLoading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loadError = 'Không tải được danh mục và thuộc tính: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _showAddCategoryDialog() async {
@@ -224,13 +233,30 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary))
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildCategoriesTab(),
-                _buildAttributesTab(),
-              ],
-            ),
+          : _loadError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_loadError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: _loadData,
+                          child: const Text('Thử tải lại'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildCategoriesTab(),
+                    _buildAttributesTab(),
+                  ],
+                ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppTheme.primary,
         onPressed: () {
