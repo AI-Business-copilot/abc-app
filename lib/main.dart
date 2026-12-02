@@ -1,4 +1,6 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/app_config.dart';
 import 'core/theme/app_theme.dart';
@@ -6,11 +8,25 @@ import 'features/auth/screens/login_screen.dart';
 import 'features/auth/services/auth_service.dart';
 import 'features/home/home_screen.dart';
 
+/// Cho phép kéo cuộn ngang bằng cả chuột, trackpad và cảm ứng trên mọi nền tảng
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+  };
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
+    // ignore: deprecated_member_use
     anonKey: AppConfig.supabaseAnonKey,
   );
 
@@ -27,7 +43,11 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'ABC Business Copilot',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const AppScrollBehavior(),
       theme: AppTheme.lightTheme,
+      locale: const Locale('vi'),
+      supportedLocales: const [Locale('vi'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: currentSession != null
           ? const _AuthGuardScreen()
           : const LoginScreen(),

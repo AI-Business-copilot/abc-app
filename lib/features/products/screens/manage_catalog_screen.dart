@@ -18,6 +18,7 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
   List<CategoryItem> _categories = [];
   List<AttributeItem> _attributes = [];
   bool _isLoading = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -27,7 +28,10 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
       final cats = await _productsService.getCategories();
       final attrs = await _productsService.getAttributes();
@@ -37,8 +41,13 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
           _attributes = attrs;
         });
       }
-    } catch (_) {}
-    if (mounted) setState(() => _isLoading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loadError = 'Không tải được danh mục và thuộc tính: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _showAddCategoryDialog() async {
@@ -61,7 +70,7 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: selectedParentId,
+                initialValue: selectedParentId,
                 decoration: const InputDecoration(labelText: 'Danh mục cha (Tùy chọn)'),
                 items: [
                   const DropdownMenuItem(value: null, child: Text('Không có (Cấp 1)')),
@@ -94,7 +103,7 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
                   );
                   _loadData();
                 } catch (e) {
-                  if (mounted) {
+                  if (mounted && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('Lỗi tạo danh mục: $e')),
                     );
@@ -224,13 +233,30 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary))
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildCategoriesTab(),
-                _buildAttributesTab(),
-              ],
-            ),
+          : _loadError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_loadError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: _loadData,
+                          child: const Text('Thử tải lại'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildCategoriesTab(),
+                    _buildAttributesTab(),
+                  ],
+                ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppTheme.primary,
         onPressed: () {
@@ -253,7 +279,7 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _categories.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (ctx, idx) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final cat = _categories[index];
         final isChild = cat.parentId != null;
@@ -304,7 +330,7 @@ class _ManageCatalogScreenState extends State<ManageCatalogScreen>
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _attributes.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final attr = _attributes[index];
 
