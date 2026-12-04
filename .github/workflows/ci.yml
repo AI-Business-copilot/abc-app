@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: analyze + test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pin đúng phiên bản Flutter đang dùng ở máy dev để kết quả khớp.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.9"
+          channel: stable
+          cache: true
+
+      - name: Cài package
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      # Bỏ test/preview: đó là golden test so sánh pixel, phụ thuộc font của máy.
+      # Chạy trên Linux sẽ lệch so với Windows -> chạy tay ở máy dev, không đưa vào CI.
+      - name: Unit tests
+        shell: bash
+        run: |
+          files=$(find test -name '*_test.dart' -not -path 'test/preview/*' | sort)
+          flutter test $files 2>&1 | tee test-output.log
+
+      - name: Lưu log test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-test-log
+          path: test-output.log
+          retention-days: 30
