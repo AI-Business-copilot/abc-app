@@ -27,6 +27,10 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
   String? _error;
   RealtimeHandle? _realtime;
 
+  /// The keyword the staff types, filtering the audits of the current page.
+  final _searchController = TextEditingController();
+  String _keyword = '';
+
   @override
   void initState() {
     super.initState();
@@ -53,7 +57,17 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
   @override
   void dispose() {
     _realtime?.dispose();
+    _searchController.dispose();
     super.dispose();
+  }
+
+  /// The audits of the current page that match the keyword.
+  List<StockAudit> get _visibleAudits {
+    final needle = _keyword.trim().toLowerCase();
+    if (needle.isEmpty) return _audits;
+    return _audits
+        .where((audit) => audit.auditCode.toLowerCase().contains(needle))
+        .toList();
   }
 
   Future<void> _load({int? page, bool silent = false}) async {
@@ -121,6 +135,28 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _keyword = value),
+                style: const TextStyle(fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Tìm theo mã đợt kiểm kê',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  isDense: true,
+                  suffixIcon: _keyword.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _keyword = '');
+                          },
+                        ),
+                ),
+              ),
+            ),
             FilterChipBar<String?>(
               options: const [
                 null,
@@ -172,7 +208,7 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
                               MessageBanner(message: _error!, isError: true),
                             ],
                           )
-                        : _audits.isEmpty
+                        : _visibleAudits.isEmpty
                             ? ListView(
                                 children: const [
                                   SizedBox(height: 40),
@@ -185,10 +221,10 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
                               )
                             : ListView.separated(
                                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                                itemCount: _audits.length,
+                                itemCount: _visibleAudits.length,
                                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                                 itemBuilder: (context, index) {
-                                  final audit = _audits[index];
+                                  final audit = _visibleAudits[index];
                                   return _AuditCard(
                                     audit: audit,
                                     onTap: () async {

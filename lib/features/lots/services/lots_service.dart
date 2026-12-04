@@ -54,6 +54,50 @@ class LotsService {
     );
   }
 
+  /// `GET /inventory/lots/expiring?groupBy=product` — the product > SKU > lot tree.
+  Future<ExpiringLotsResult> getExpiringProducts({
+    LotStatus? status,
+    int skip = 0,
+    int take = 50,
+    String? shelfCellId,
+  }) async {
+    final response = await _dio.get(
+      '/inventory/lots/expiring',
+      queryParameters: {
+        if (status != null) 'status': status.code,
+        'shelfCellId': ?shelfCellId,
+        'groupBy': 'product',
+        'skip': skip,
+        'take': take,
+      },
+    );
+    return ExpiringLotsResult.fromJson(
+      (response.data as Map<String, dynamic>?) ?? const {},
+    );
+  }
+
+  /// `PATCH /inventory/lots/:lotId/items/:itemId/scrap-task` — the Owner hands a lot over to
+  /// one employee, who then files the scrap order. The photos have to come from the person in
+  /// front of the goods, so the Owner never files the order himself.
+  Future<ScrapTask?> assignScrapTask(
+    String lotId,
+    String lotItemId,
+    String assignedToUserId,
+  ) async {
+    final response = await _dio.patch(
+      '/inventory/lots/$lotId/items/$lotItemId/scrap-task',
+      data: {'assignedToUserId': assignedToUserId},
+    );
+    final data = (response.data as Map<String, dynamic>?) ?? const {};
+    return data.isEmpty ? null : ScrapTask.fromJson(data);
+  }
+
+  /// `DELETE /inventory/lots/:lotId/items/:itemId/scrap-task` — the Owner takes the task back,
+  /// so any employee may file the order again.
+  Future<void> unassignScrapTask(String lotId, String lotItemId) async {
+    await _dio.delete('/inventory/lots/$lotId/items/$lotItemId/scrap-task');
+  }
+
   /// `GET /inventory/lots/:id` — one batch with its variant items.
   Future<LotBatch> getLot(String lotId) async {
     final response = await _dio.get('/inventory/lots/$lotId');

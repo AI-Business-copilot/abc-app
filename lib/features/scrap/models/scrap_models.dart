@@ -653,6 +653,259 @@ class ScrapStatistics {
       sellableStockCount: _toInt(bySource['SELLABLE_STOCK']),
     );
   }
+
+  /// How many orders the tab of this status holds.
+  int countOf(ScrapStatus status) {
+    switch (status) {
+      case ScrapStatus.pending:
+        return pendingCount;
+      case ScrapStatus.completed:
+        return completedCount;
+      case ScrapStatus.rejected:
+        return rejectedCount;
+      case ScrapStatus.cancelled:
+        return cancelledCount;
+    }
+  }
+}
+
+/// One row of the bảng kê xuất nhập tồn the tax dossier must carry.
+class DossierLedgerLine {
+  final DateTime? date;
+  final String transactionType;
+  final int quantity;
+  final double unitCost;
+  final double totalValue;
+  final String note;
+
+  const DossierLedgerLine({
+    this.date,
+    required this.transactionType,
+    this.quantity = 0,
+    this.unitCost = 0,
+    this.totalValue = 0,
+    this.note = '',
+  });
+
+  factory DossierLedgerLine.fromJson(Map<String, dynamic> json) {
+    return DossierLedgerLine(
+      date: _toDate(json['date']),
+      transactionType: json['transactionType']?.toString() ?? '',
+      quantity: _toInt(json['quantity']),
+      unitCost: _toDouble(json['unitCost']),
+      totalValue: _toDouble(json['totalValue']),
+      note: json['note']?.toString() ?? '',
+    );
+  }
+}
+
+/// Step 1 — the disposal council.
+class DossierStep1 {
+  final String leader;
+  final String? accountant;
+  final DateTime? createdDate;
+
+  const DossierStep1({
+    this.leader = '',
+    this.accountant,
+    this.createdDate,
+  });
+
+  factory DossierStep1.fromJson(Map<String, dynamic> json) {
+    return DossierStep1(
+      leader: json['leader']?.toString() ?? '',
+      accountant: json['accountant']?.toString(),
+      createdDate: _toDate(json['createdDate']),
+    );
+  }
+}
+
+/// Step 2 — the inspection of the damaged or expired goods.
+class DossierStep2 {
+  final String productName;
+  final String sku;
+  final String? lotNumber;
+  final DateTime? expiryDate;
+  final int quantity;
+  final double unitCost;
+  final double totalValue;
+  final String condition;
+  final DateTime? createdDate;
+
+  const DossierStep2({
+    this.productName = '',
+    this.sku = '',
+    this.lotNumber,
+    this.expiryDate,
+    this.quantity = 0,
+    this.unitCost = 0,
+    this.totalValue = 0,
+    this.condition = '',
+    this.createdDate,
+  });
+
+  factory DossierStep2.fromJson(Map<String, dynamic> json) {
+    return DossierStep2(
+      productName: json['productName']?.toString() ?? '',
+      sku: json['sku']?.toString() ?? '',
+      lotNumber: json['lotNumber']?.toString(),
+      expiryDate: _toDate(json['expiryDate']),
+      quantity: _toInt(json['quantity']),
+      unitCost: _toDouble(json['unitCost']),
+      totalValue: _toDouble(json['totalValue']),
+      condition: json['condition']?.toString() ?? '',
+      createdDate: _toDate(json['createdDate']),
+    );
+  }
+}
+
+/// Step 3 — the decision to scrap.
+class DossierStep3 {
+  final ScrapCauseCode? causeCode;
+  final DisposalMethod? disposalMethod;
+  final String? disposalLocation;
+  final String? approvedBy;
+  final DateTime? approvedDate;
+  final List<String> witnesses;
+
+  const DossierStep3({
+    this.causeCode,
+    this.disposalMethod,
+    this.disposalLocation,
+    this.approvedBy,
+    this.approvedDate,
+    this.witnesses = const [],
+  });
+
+  factory DossierStep3.fromJson(Map<String, dynamic> json) {
+    final raw = json['witnesses'];
+    return DossierStep3(
+      causeCode: ScrapCauseCode.fromCode(json['causeCode']?.toString()),
+      disposalMethod: DisposalMethod.fromCode(json['disposalMethod']?.toString()),
+      disposalLocation: json['disposalLocation']?.toString(),
+      approvedBy: json['approvedBy']?.toString(),
+      approvedDate: _toDate(json['approvedDate']),
+      witnesses: raw is List
+          ? raw.map((name) => name.toString()).where((name) => name.isNotEmpty).toList()
+          : const [],
+    );
+  }
+}
+
+/// Step 4 — the execution of the disposal.
+class DossierStep4 {
+  final String status;
+
+  const DossierStep4({this.status = ''});
+
+  factory DossierStep4.fromJson(Map<String, dynamic> json) {
+    return DossierStep4(status: json['status']?.toString() ?? '');
+  }
+}
+
+/// Step 5 — the day the goods were physically destroyed.
+class DossierStep5 {
+  final DateTime? actualDate;
+  final String? confirmedBy;
+
+  const DossierStep5({this.actualDate, this.confirmedBy});
+
+  factory DossierStep5.fromJson(Map<String, dynamic> json) {
+    return DossierStep5(
+      actualDate: _toDate(json['actualDate']),
+      confirmedBy: json['confirmedBy']?.toString(),
+    );
+  }
+}
+
+/// Step 6 — the archive: the bảng kê xuất nhập tồn of the scrapped goods.
+class DossierStep6 {
+  final List<DossierLedgerLine> bangKeXuatNhapTon;
+
+  const DossierStep6({this.bangKeXuatNhapTon = const []});
+
+  factory DossierStep6.fromJson(Map<String, dynamic> json) {
+    final raw = json['bangKeXuatNhapTon'];
+    return DossierStep6(
+      bangKeXuatNhapTon: raw is List
+          ? raw.whereType<Map<String, dynamic>>().map(DossierLedgerLine.fromJson).toList()
+          : const [],
+    );
+  }
+}
+
+/// The tax fields of the dossier (Nghị định 320/2025/NĐ-CP, Thông tư 173/2013/TT-BTC).
+class DossierTaxFields {
+  final String? businessTaxCode;
+  final double totalLossValue;
+  final double compensatedAmount;
+  final double provisionAmount;
+  final double deductibleLoss;
+  final String taxLegislation;
+
+  const DossierTaxFields({
+    this.businessTaxCode,
+    this.totalLossValue = 0,
+    this.compensatedAmount = 0,
+    this.provisionAmount = 0,
+    this.deductibleLoss = 0,
+    this.taxLegislation = '',
+  });
+
+  factory DossierTaxFields.fromJson(Map<String, dynamic> json) {
+    return DossierTaxFields(
+      businessTaxCode: json['businessTaxCode']?.toString(),
+      totalLossValue: _toDouble(json['totalLossValue']),
+      compensatedAmount: _toDouble(json['compensatedAmount']),
+      provisionAmount: _toDouble(json['provisionAmount']),
+      deductibleLoss: _toDouble(json['deductibleLoss']),
+      taxLegislation: json['taxLegislation']?.toString() ?? '',
+    );
+  }
+}
+
+/// The disposal dossier as the backend assembles it (`GET /scrap-orders/:id/dossier-report`).
+class DisposalDossierReport {
+  final String scrapCode;
+  final String businessName;
+  final String? businessAddress;
+  final DossierStep1 step1Council;
+  final DossierStep2 step2Inspection;
+  final DossierStep3 step3Decision;
+  final DossierStep4 step4Execution;
+  final DossierStep5 step5Disposal;
+  final DossierStep6 step6Archive;
+  final DossierTaxFields taxFields;
+
+  const DisposalDossierReport({
+    this.scrapCode = '',
+    this.businessName = '',
+    this.businessAddress,
+    this.step1Council = const DossierStep1(),
+    this.step2Inspection = const DossierStep2(),
+    this.step3Decision = const DossierStep3(),
+    this.step4Execution = const DossierStep4(),
+    this.step5Disposal = const DossierStep5(),
+    this.step6Archive = const DossierStep6(),
+    this.taxFields = const DossierTaxFields(),
+  });
+
+  factory DisposalDossierReport.fromJson(Map<String, dynamic> json) {
+    Map<String, dynamic> block(String key) =>
+        (json[key] as Map<String, dynamic>?) ?? const {};
+    return DisposalDossierReport(
+      scrapCode: json['scrapCode']?.toString() ?? '',
+      businessName: json['businessName']?.toString() ?? '',
+      businessAddress: json['businessAddress']?.toString(),
+      step1Council: DossierStep1.fromJson(block('step1_council')),
+      step2Inspection: DossierStep2.fromJson(block('step2_inspection')),
+      step3Decision: DossierStep3.fromJson(block('step3_decision')),
+      step4Execution: DossierStep4.fromJson(block('step4_execution')),
+      step5Disposal: DossierStep5.fromJson(block('step5_disposal')),
+      step6Archive: DossierStep6.fromJson(block('step6_archive_bangke')),
+      taxFields: DossierTaxFields.fromJson(block('tax_fields')),
+    );
+  }
 }
 
 /// The result of approving a scrap order.

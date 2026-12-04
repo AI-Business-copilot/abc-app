@@ -3,6 +3,7 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
+import 'package:abc_app/features/lots/screens/assign_scrap_task_screen.dart';
 import 'package:abc_app/features/lots/screens/assign_shelf_screen.dart';
 import 'package:abc_app/features/lots/services/lots_service.dart';
 import 'package:abc_app/features/scrap/screens/create_scrap_order_screen.dart';
@@ -69,9 +70,20 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
       LotStatus.quarantined => AppTheme.accent,
       LotStatus.scrapped => AppTheme.muted,
     };
-    final canCreateScrap = AuthService.hasPermission(AppPermissions.scrapCreate) &&
+    // Only staff file scrap orders; the Owner reviews them instead. The evidence photos have to
+    // come from the person standing in front of the goods.
+    // The Owner may have handed this lot to one employee. A lot with a task belongs to that
+    // employee, so the others cannot file the order for it.
+    final assignedToMe = lot.scrapTask?.assignedToUserId == AuthService.userId;
+    final assignedToOther = lot.scrapTask != null && !assignedToMe;
+    final canCreateScrap = AuthService.isStaff &&
+        AuthService.hasPermission(AppPermissions.scrapCreate) &&
+        !assignedToOther &&
         lot.isExpired &&
         !lot.scrapOrderBlocksNew;
+    // The Owner hands the lot over to one employee, who then files the scrap order.
+    final canAssignTask =
+        AuthService.isOwner && AuthService.hasPermission(AppPermissions.scrapAssign);
     // Putting goods on a shelf is a floor job, so the Owner can do it too. It is a separate
     // permission from the scrap order: putting a lot on a shelf never touches the stock.
     final canPlaceOnShelf = AuthService.hasPermission(AppPermissions.shelfManage) ||
@@ -149,6 +161,8 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                         ? 'Quá hạn ${-lot.daysUntilExpiry} ngày'
                         : '${lot.daysUntilExpiry} ngày',
                   ),
+                  if (lot.barcode != null && lot.barcode!.isNotEmpty)
+                    _DetailRow(label: 'Mã tem', value: lot.barcode!),
                   if (lot.quarantineQty != null)
                     _DetailRow(label: 'Đang cách ly', value: '${lot.quarantineQty}'),
                   if (lot.quarantinedAt != null)
@@ -204,6 +218,57 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 ),
               ),
             ],
+            if (canAssignTask) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.accent.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lot.scrapTask == null
+                          ? 'Giao việc hủy hàng'
+                          : 'Việc hủy hàng đã được giao',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      lot.scrapTask == null
+                          ? 'Giao lô này cho một nhân viên, người sẽ chụp ảnh và quét tem rồi lập phiếu hủy. Bạn vẫn duyệt phiếu sau đó.'
+                          : 'Đã giao cho ${lot.scrapTask!.assignedToUserName}.',
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AssignScrapTaskScreen(lotItem: lot),
+                          ),
+                        );
+                        await _refresh();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      child: Text(
+                        lot.scrapTask == null ? 'Giao cho nhân viên' : 'Đổi / gỡ giao',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             if (canPlaceOnShelf)
               SizedBox(
@@ -222,6 +287,14 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 ),
               ),
             if (canPlaceOnShelf) const SizedBox(height: 10),
+            // The lot was handed to another employee, so the button is gone. Say why, so the
+            // staff is not left wondering.
+            if (assignedToOther) ...[
+              const SizedBox(height: 10),
+              MessageBanner(
+                message: 'Lô này đã được giao cho ${lot.scrapTask!.assignedToUserName} lập phiếu hủy hàng.',
+              ),
+            ],
             if (canCreateScrap)
               SizedBox(
                 width: double.infinity,
@@ -232,7 +305,10 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                   label: const Text('Tạo phiếu hủy hàng'),
                 ),
               ),
-            if (!canCreateScrap && !canPlaceOnShelf && lot.scrapOrder == null)
+            if (!canCreateScrap &&
+                !assignedToOther &&
+                !canPlaceOnShelf &&
+                lot.scrapOrder == null)
               const MessageBanner(
                 message: 'Chỉ hàng hết hạn mới được lập phiếu hủy. Lô này hiện không có thao tác nào khả dụng cho tài khoản của bạn.',
               ),

@@ -113,9 +113,11 @@ class ScrapService {
   }
 
   /// `GET /inventory/scrap-orders/:id/dossier-report` — the tax dossier as the server builds it.
-  Future<Map<String, dynamic>> getScrapDossierReport(String id) async {
+  Future<DisposalDossierReport> getScrapDossierReport(String id) async {
     final response = await _dio.get('/inventory/scrap-orders/$id/dossier-report');
-    return (response.data as Map<String, dynamic>?) ?? const {};
+    return DisposalDossierReport.fromJson(
+      (response.data as Map<String, dynamic>?) ?? const {},
+    );
   }
 
   /// `DELETE /inventory/scrap-orders/:id` — only the creator can delete a pending order.

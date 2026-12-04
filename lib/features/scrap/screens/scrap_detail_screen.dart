@@ -5,6 +5,7 @@ import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/core/widgets/image_viewer.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
+import 'package:abc_app/features/scrap/screens/scrap_dossier_screen.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
 
 /// F08 — one scrap order with its evidence photos.
@@ -24,6 +25,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   bool _isLoading = true;
   bool _isActing = false;
   bool _isEditing = false;
+  bool _isCancelling = false;
   String? _error;
   String? _notice;
 
@@ -271,6 +273,10 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
                       _buildInfoCard(order),
                       const SizedBox(height: 12),
                       _buildGallery(order),
+                      if (order.status == ScrapStatus.completed) ...[
+                        const SizedBox(height: 12),
+                        _buildDossierCard(order),
+                      ],
                       if (_canEdit(order)) ...[
                         const SizedBox(height: 12),
                         _buildEditActions(),
@@ -379,6 +385,10 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
             _Row(label: 'Sản phẩm', value: '${order.variant.productName} (${order.variant.sku})'),
             _Row(label: 'Số lô', value: order.lotItem?.lotNumber ?? '—'),
             _Row(label: 'Hạn sử dụng', value: formatDay(order.lotItem?.expirationDate)),
+            // The code of the label the staff scanned when the order was raised: it proves the
+            // order is about the lot standing in front of them.
+            if (order.scannedBarcode != null && order.scannedBarcode!.isNotEmpty)
+              _Row(label: 'Tem đã quét', value: order.scannedBarcode!),
             _Row(label: 'Số lượng hủy', value: '${order.scrapQty}'),
             _Row(label: 'Nguồn tồn kho', value: order.scrapSource.label),
             _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
@@ -484,6 +494,64 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
     );
   }
 
+  /// The disposal dossier only exists for an approved order, because the tax record follows the
+  /// decision.
+  Widget _buildDossierCard(ScrapOrderDetail order) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.accent.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.description_outlined, size: 18, color: AppTheme.accent),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Hồ sơ tiêu hủy',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Biên bản tiêu hủy theo Nghị định 320/2025/NĐ-CP và Thông tư 173/2013/TT-BTC.',
+            style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ScrapDossierScreen(scrapOrderId: widget.scrapOrderId),
+                  ),
+                );
+                await _load();
+              },
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+              label: const Text('Xem & tải hồ sơ tiêu hủy', style: TextStyle(fontSize: 13)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildEditActions() {
     return Row(
       children: [
@@ -584,13 +652,38 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _isActing ? null : _cancel,
+                  onPressed: _isActing
+                      ? null
+                      : () => setState(() => _isCancelling = !_isCancelling),
                   style: OutlinedButton.styleFrom(foregroundColor: AppTheme.danger),
                   child: const Text('Hủy phiếu', style: TextStyle(fontSize: 12.5)),
                 ),
               ),
             ],
           ),
+          // Cancelling closes the order without a decision, so the note explains why. The note
+          // was collected but never rendered, so the server always received an empty one.
+          if (_isCancelling) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _cancelNoteController,
+              maxLines: 3,
+              maxLength: 500,
+              style: const TextStyle(fontSize: 14),
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú (không bắt buộc, tối đa 500 ký tự)',
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isActing ? null : _cancel,
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+                child: const Text('Xác nhận hủy phiếu'),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           const Text(
             'Từ chối là quyết độc. Lô hàng vẫn đang cách ly và không thể tạo phiếu hủy mới cho lô này.',

@@ -41,6 +41,7 @@ class AppPermissions {
   static const lotRead = 'inventory.lot.read';
   static const scrapCreate = 'inventory.scrap.create';
   static const scrapApprove = 'inventory.scrap.approve';
+  static const scrapAssign = 'inventory.scrap.assign';
   static const shelfManage = 'inventory.shelf.manage';
 }
 
@@ -61,7 +62,11 @@ class AuthService {
   static String? get userId => _userId;
   static List<String> get permissions => _permissions;
   static bool get isOwner => _role == 'OWNER';
-  static bool get isStaff => _role == 'STAFF';
+
+  /// An employee of the business. Since the business custom RBAC each business has its own
+  /// staff role, whose code is `BIZ_<uuid>` and not the global `STAFF` template, so the staff
+  /// are everyone in the business who is not the Owner.
+  static bool get isStaff => _role != null && _role != 'OWNER';
 
   static bool hasPermission(String code) => _permissions.contains(code);
 

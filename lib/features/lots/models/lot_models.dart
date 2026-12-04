@@ -109,12 +109,35 @@ class ShelfCellLocation {
   String get label => 'Kệ $shelfCode - Tầng $level - Ô $slot';
 }
 
+/// The employee the Owner handed a lot over to, who then files the scrap order.
+class ScrapTask {
+  final String assignedToUserId;
+  final String assignedToUserName;
+  final DateTime? assignedAt;
+
+  const ScrapTask({
+    required this.assignedToUserId,
+    required this.assignedToUserName,
+    this.assignedAt,
+  });
+
+  factory ScrapTask.fromJson(Map<String, dynamic> json) {
+    return ScrapTask(
+      assignedToUserId: json['assignedToUserId']?.toString() ?? '',
+      assignedToUserName: json['assignedToUserName']?.toString() ?? '',
+      assignedAt: _toDate(json['assignedAt']),
+    );
+  }
+}
+
 /// One variant item inside a lot batch. Quarantine and scrap orders act on this row.
 class LotItem {
   final String id;
   final String lotId;
   final String variantId;
   final String lotNumber;
+  /// The code printed on the lot label and scanned by the staff.
+  final String? barcode;
   final DateTime? manufacturingDate;
   final DateTime? expirationDate;
   final String dbStatus;
@@ -129,12 +152,15 @@ class LotItem {
   /// Where the lot sits, or null when it has no location yet.
   final ShelfCellLocation? shelfCell;
   final ScrapOrderLink? scrapOrder;
+  /// The task the Owner put on this lot, or null when nobody was given the lot.
+  final ScrapTask? scrapTask;
 
   const LotItem({
     required this.id,
     required this.lotId,
     required this.variantId,
     required this.lotNumber,
+    this.barcode,
     this.manufacturingDate,
     this.expirationDate,
     required this.dbStatus,
@@ -148,17 +174,20 @@ class LotItem {
     required this.damaged,
     this.shelfCell,
     this.scrapOrder,
+    this.scrapTask,
   });
 
   factory LotItem.fromJson(Map<String, dynamic> json) {
     final variant = (json['variant'] as Map<String, dynamic>?) ?? const {};
     final order = json['scrapOrder'];
     final shelfCell = json['shelfCell'];
+    final task = json['scrapTask'];
     return LotItem(
       id: json['id']?.toString() ?? '',
       lotId: json['lotId']?.toString() ?? '',
       variantId: json['variantId']?.toString() ?? '',
       lotNumber: json['lotNumber']?.toString() ?? '',
+      barcode: json['barcode']?.toString(),
       manufacturingDate: _toDate(json['manufacturingDate']),
       expirationDate: _toDate(json['expirationDate']),
       dbStatus: json['dbStatus']?.toString() ?? '',
@@ -173,6 +202,7 @@ class LotItem {
       shelfCell:
           shelfCell is Map<String, dynamic> ? ShelfCellLocation.fromJson(shelfCell) : null,
       scrapOrder: order is Map<String, dynamic> ? ScrapOrderLink.fromJson(order) : null,
+      scrapTask: task is Map<String, dynamic> ? ScrapTask.fromJson(task) : null,
     );
   }
 
@@ -247,6 +277,61 @@ class LotBatch {
   }
 }
 
+/// One SKU of a product, with the lot items it holds inside the expiry list.
+class ProductSkuLots {
+  final String id;
+  final String sku;
+  final List<LotItem> lots;
+
+  const ProductSkuLots({
+    required this.id,
+    required this.sku,
+    this.lots = const [],
+  });
+
+  factory ProductSkuLots.fromJson(Map<String, dynamic> json) {
+    final raw = json['lots'];
+    return ProductSkuLots(
+      id: json['id']?.toString() ?? '',
+      sku: json['sku']?.toString() ?? '',
+      lots: raw is List
+          ? raw.whereType<Map<String, dynamic>>().map(LotItem.fromJson).toList()
+          : const [],
+    );
+  }
+}
+
+/// One product in the expiry list, with its SKUs and their lots. The tree reads top-down:
+/// the staff sees the product first, then the SKU, then the lot that is running out.
+class ProductLotGroup {
+  final String id;
+  final String name;
+  final String? imageUrl;
+  final List<ProductSkuLots> skus;
+
+  const ProductLotGroup({
+    required this.id,
+    required this.name,
+    this.imageUrl,
+    this.skus = const [],
+  });
+
+  factory ProductLotGroup.fromJson(Map<String, dynamic> json) {
+    final raw = json['skus'];
+    return ProductLotGroup(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      imageUrl: json['imageUrl']?.toString(),
+      skus: raw is List
+          ? raw.whereType<Map<String, dynamic>>().map(ProductSkuLots.fromJson).toList()
+          : const [],
+    );
+  }
+
+  /// Every lot item of the product, SKU by SKU.
+  List<LotItem> get allLots => skus.expand((sku) => sku.lots).toList();
+}
+
 /// Per-status counts of the expiry list. The counts cover every lot, whatever tab is open.
 class LotSummary {
   final int healthy;
@@ -296,12 +381,14 @@ class LotSummary {
 class ExpiringLotsResult {
   final List<LotItem> lots;
   final List<LotBatch> batches;
+  final List<ProductLotGroup> products;
   final int total;
   final LotSummary summary;
 
   const ExpiringLotsResult({
     this.lots = const [],
     this.batches = const [],
+    this.products = const [],
     this.total = 0,
     this.summary = const LotSummary(),
   });
@@ -311,15 +398,20 @@ class ExpiringLotsResult {
     final list = raw is List
         ? raw.whereType<Map<String, dynamic>>().toList()
         : const <Map<String, dynamic>>[];
-    // The endpoint returns either a flat list of lot items or, with groupBy=lot, a list of batches.
+    // The endpoint returns a flat list of lot items, a list of batches (groupBy=lot) or a
+    // product tree (groupBy=product). The shape is told apart by the payload itself.
     final isBatched = list.isNotEmpty && list.first['items'] is List;
+    final isGrouped = list.isNotEmpty && list.first['skus'] is List;
     return ExpiringLotsResult(
-      lots: isBatched
+      lots: isBatched || isGrouped
           ? const <LotItem>[]
           : list.map(LotItem.fromJson).toList(),
       batches: isBatched
           ? list.map(LotBatch.fromJson).toList()
           : const <LotBatch>[],
+      products: isGrouped
+          ? list.map(ProductLotGroup.fromJson).toList()
+          : const <ProductLotGroup>[],
       total: _toInt(json['total']),
       summary: LotSummary.fromJson(
         (json['summary'] as Map<String, dynamic>?) ?? const {},

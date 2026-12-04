@@ -715,7 +715,9 @@ class _AuditItemCard extends StatelessWidget {
               _MiniStat(label: 'Lô', value: item.lotNumber ?? '—'),
               _MiniStat(label: 'Ô kệ', value: item.shelfCell?.locationText ?? 'Chưa gán'),
               _MiniStat(label: 'Hệ thống', value: '${item.snapshotQty}'),
-              _MiniStat(label: 'Đếm', value: '${item.countedQty}'),
+              _MiniStat(label: 'Đếm được', value: '${item.countedQty}'),
+              _MiniStat(label: 'Hàng hỏng', value: '${item.countedDamagedQty}'),
+              _MiniStat(label: 'Tổng bàn giao', value: '${item.totalCountedQty}'),
               _MiniStat(
                 label: 'Chênh lệch',
                 value: item.resolvedDiffText,
@@ -728,6 +730,11 @@ class _AuditItemCard extends StatelessWidget {
             '${item.secondCounter == null ? '' : ' • Kiểm kê thứ hai: ${item.secondCounter!.name}'}',
             style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
           ),
+          if (item.createdBy != null && item.createdBy!.name.isNotEmpty)
+            Text(
+              'Người tạo: ${item.createdBy!.name}',
+              style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            ),
           // A row without a full pair of counters cannot be counted, so it is flagged.
           if (item.assignedTo == null || item.secondCounter == null)
             const Padding(
@@ -753,6 +760,59 @@ class _AuditItemCard extends StatelessWidget {
               },
             ),
           ],
+          // The owner compares the two numbers here. A staff member never sees this block,
+          // because the backend only sends them their own count.
+          if (item.countAgreement == CountAgreement.conflict && item.counts.length == 2)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.warningBg,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppTheme.warning.withValues(alpha: 0.4)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Hai người kiểm kê có số khác nhau:',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.warning,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final count in item.counts)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            count.counter?.name ?? 'Nhân viên',
+                            style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                          ),
+                          Text(
+                            '${count.countedQty + count.countedDamagedQty}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Cần kiểm kê lại để chủ cửa hàng quyết định.',
+                    style: TextStyle(fontSize: 11, color: AppTheme.muted),
+                  ),
+                ],
+              ),
+            ),
           if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty) ...[
             const SizedBox(height: 6),
             Container(
