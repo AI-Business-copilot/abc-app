@@ -6,8 +6,11 @@ import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
+import 'package:abc_app/features/lots/services/lots_service.dart';
+import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/services/scrap_upload_service.dart';
+import 'package:abc_app/features/scrap/widgets/disposal_fields.dart';
 
 /// F08 — the staff raises a scrap order for a quarantined lot.
 ///
@@ -24,22 +27,23 @@ class CreateScrapOrderScreen extends StatefulWidget {
 
 class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   final _uploadService = ScrapUploadService();
+  final _lotsService = LotsService();
   final _picker = ImagePicker();
 
-  late final TextEditingController _qtyController =
-      TextEditingController(text: '${widget.lotItem.quarantineQty ?? widget.lotItem.totalStock}');
-  final _reasonController = TextEditingController();
+  ScrapCauseCode? _causeCode;
+  DisposalMethod? _disposalMethod;
+  String _disposalLocation = '';
   final List<XFile> _photos = [];
-  ScrapSource? _source;
   bool _isSaving = false;
   String? _error;
-
-  int get _maxQuantity => widget.lotItem.quarantineQty ?? widget.lotItem.totalStock;
+  /// The code of the label the staff scanned, once it matched this lot item.
+  String? _scannedCode;
+  /// The message shown when the scanned label belongs to another lot.
+  String? _scanError;
+  bool _isCheckingScan = false;
 
   @override
   void dispose() {
-    _qtyController.dispose();
-    _reasonController.dispose();
     super.dispose();
   }
 
@@ -101,19 +105,68 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
     );
   }
 
-  Future<void> _submit() async {
-    final quantity = int.tryParse(_qtyController.text.trim());
-    if (quantity == null || quantity <= 0 || quantity > _maxQuantity) {
-      setState(() => _error = 'Số lượng phải là số nguyên từ 1 đến $_maxQuantity.');
-      return;
+  /// Scans the label of the lot and checks it against the lot of this order.
+  ///
+  /// The label holds the code of one lot item, so a scan tells the employee whether the goods in
+  /// front of them are the goods this order scraps. A label of another lot does not raise the
+  /// order: it stops it, so a wrong label cannot be filed as this lot.
+  Future<void> _scanLotLabel() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+
+    setState(() {
+      _isCheckingScan = true;
+      _scanError = null;
+    });
+    try {
+      final scanned = await _lotsService.findLotItemByBarcode(code);
+      if (!mounted) return;
+      if (scanned == null) {
+        setState(() {
+          _scannedCode = null;
+          _scanError = 'Không tìm thấy lô hàng với mã tem này.';
+        });
+        return;
+      }
+      if (scanned.lotItemId != widget.lotItem.id) {
+        setState(() {
+          _scannedCode = null;
+          _scanError =
+              'Tem này thuộc lô ${scanned.lotNumber} (${scanned.sku}), không phải lô đang tạo phiếu (${widget.lotItem.lotNumber}). Vui lòng quét đúng tem.';
+        });
+        return;
+      }
+      setState(() => _scannedCode = code.trim());
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scannedCode = null;
+        _scanError = apiErrorMessage(e);
+      });
+    } finally {
+      if (mounted) setState(() => _isCheckingScan = false);
     }
-    final reason = _reasonController.text.trim();
-    if (reason.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do hủy hàng.');
+  }
+
+  Future<void> _submit() async {
+    final disposal = DisposalValidation(
+      causeCode: _causeCode,
+      disposalMethod: _disposalMethod,
+      disposalLocation: _disposalLocation,
+    );
+    final disposalError = disposal.error;
+    if (disposalError != null) {
+      setState(() => _error = disposalError);
       return;
     }
     if (_photos.isEmpty) {
       setState(() => _error = 'Vui lòng thêm ít nhất một ảnh bằng chứng.');
+      return;
+    }
+    if (_scannedCode == null) {
+      setState(() => _error = 'Vui lòng quét tem lô trước khi tạo phiếu.');
       return;
     }
 
@@ -124,9 +177,10 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
     try {
       await _uploadService.createScrapOrder(
         lotItemId: widget.lotItem.id,
-        scrapReason: reason,
-        scrapQty: quantity,
-        scrapSource: _source,
+        causeCode: _causeCode!,
+        disposalMethod: _disposalMethod!,
+        disposalLocation: _disposalLocation.trim(),
+        scannedBarcode: _scannedCode,
         images: _photos.map((photo) => File(photo.path)).toList(),
       );
       if (!mounted) return;
@@ -145,6 +199,7 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   @override
   Widget build(BuildContext context) {
     final lot = widget.lotItem;
+    final previousOrder = lot.scrapOrder;
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
@@ -159,82 +214,127 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             if (_error != null) MessageBanner(message: _error!, isError: true),
+            // A pending order still blocks a new one, a settled order does not.
+            if (previousOrder != null && lot.scrapOrderBlocksNew)
+              MessageBanner(
+                message:
+                    'Lô này đã có phiếu hủy ${previousOrder.scrapCode} (${previousOrder.statusLabel}) đang chờ duyệt, nên chưa thể tạo phiếu mới.',
+                isError: true,
+              ),
+            if (previousOrder != null && !lot.scrapOrderBlocksNew)
+              MessageBanner(
+                message:
+                    'Phiếu hủy trước ${previousOrder.scrapCode} đã bị xử lý (${previousOrder.statusLabel}). Lô hàng vẫn đang được cách ly, và bạn có thể tạo một phiếu hủy mới.',
+              ),
+            Text(
+              '${lot.variant.productName} · ${lot.variant.sku} · lô ${lot.lotNumber}',
+              style: const TextStyle(fontSize: 13, color: AppTheme.muted),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Lô hàng sẽ được cách ly toàn bộ ngay khi tạo phiếu.',
+              style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            ),
+            const SizedBox(height: 14),
+            // The staff scans the label of the lot before the order is written.
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(10),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppTheme.border),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Tem lô',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primary,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _isSaving || _isCheckingScan ? null : _scanLotLabel,
+                        icon: _isCheckingScan
+                            ? const SizedBox(
+                                height: 14,
+                                width: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                        label: Text(_scannedCode == null ? 'Quét tem lot' : 'Quét lại'),
+                      ),
+                    ],
+                  ),
                   Text(
-                    lot.variant.productName,
-                    style: const TextStyle(
+                    _scannedCode != null
+                        ? 'Đã quét đúng tem: $_scannedCode · ${lot.variant.sku} · lô ${lot.lotNumber}'
+                        : 'Quét tem của lô ${lot.lotNumber} để xác nhận đúng hàng trước khi tạo phiếu.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: _scannedCode != null ? AppTheme.success : AppTheme.muted,
+                    ),
+                  ),
+                  if (_scanError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _scanError!,
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.danger),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            // The order always covers the whole stock of the lot item: the server reads the
+            // balance, so no quantity is asked for here.
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Số lượng hủy',
+                    style: TextStyle(
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
                       color: AppTheme.primary,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
-                    'SKU ${lot.variant.sku} • Lô ${lot.lotNumber} • Đang cách ly ${lot.quarantineQty ?? 0}',
+                    'Toàn bộ tồn của lô (${widget.lotItem.totalStock}). Lô hết hạn nên không chia được, '
+                    'mọi đơn vị còn trong lô đều bị hủy.',
                     style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _qtyController,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              decoration: InputDecoration(labelText: 'Số lượng hủy (tối đa $_maxQuantity)'),
-            ),
             const SizedBox(height: 14),
-            TextField(
-              controller: _reasonController,
-              maxLines: 2,
-              maxLength: 255,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(
-                labelText: 'Lý do hủy *',
-                hintText: 'Ví dụ: hết hạn sử dụng, bao bì hư hỏng',
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Nguồn tồn kho',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('Tự động'),
-                  selected: _source == null,
-                  onSelected: (_) => setState(() => _source = null),
-                ),
-                ChoiceChip(
-                  label: const Text('Hàng hư hỏng'),
-                  selected: _source == ScrapSource.damagedStock,
-                  onSelected: (_) => setState(() => _source = ScrapSource.damagedStock),
-                ),
-                ChoiceChip(
-                  label: const Text('Hàng có thể bán'),
-                  selected: _source == ScrapSource.sellableStock,
-                  onSelected: (_) => setState(() => _source = ScrapSource.sellableStock),
-                ),
-              ],
+            DisposalFields(
+              causeCode: _causeCode,
+              disposalMethod: _disposalMethod,
+              disposalLocation: _disposalLocation,
+              onCauseCodeChanged: (value) => setState(() => _causeCode = value),
+              onDisposalMethodChanged: (value) => setState(() => _disposalMethod = value),
+              onDisposalLocationChanged: (value) => setState(() => _disposalLocation = value),
             ),
             const SizedBox(height: 18),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Ảnh bằng chứng *',
+                  'Ảnh bằng chứng',
                   style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
                 ),
                 Text(
@@ -244,21 +344,13 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            if (_photos.isEmpty)
-              Container(
-                height: 110,
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppTheme.border, style: BorderStyle.solid),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Center(
-                  child: Text(
-                    'Chưa có ảnh nào',
-                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                  ),
-                ),
-              )
-            else
+            OutlinedButton.icon(
+              onPressed: _photos.length >= maxScrapImages ? null : _showPhotoOptions,
+              icon: const Icon(Icons.add_a_photo_rounded, size: 18),
+              label: const Text('Thêm ảnh'),
+            ),
+            if (_photos.isNotEmpty) ...[
+              const SizedBox(height: 10),
               SizedBox(
                 height: 110,
                 child: ListView.separated(
@@ -295,23 +387,27 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
                   },
                 ),
               ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _photos.length >= maxScrapImages ? null : _showPhotoOptions,
-              icon: const Icon(Icons.add_a_photo_rounded, size: 18),
-              label: const Text('Thêm ảnh bằng chứng'),
-            ),
+            ],
             const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: _isSaving ? null : _submit,
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
-              child: _isSaving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Tạo phiếu'),
+            Row(
+              children: [
+                const Spacer(),
+                OutlinedButton(
+                  onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+                  child: const Text('Hủy'),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: _isSaving ? null : _submit,
+                  child: _isSaving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Tạo phiếu'),
+                ),
+              ],
             ),
           ],
         ),

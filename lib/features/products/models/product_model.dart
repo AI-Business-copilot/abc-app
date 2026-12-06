@@ -53,6 +53,8 @@ class ProductItem {
   final double avgPrice;
   final String unitOfMeasure;
   final List<ProductVariant> variants;
+  /// True when the product tracks lots (cosmetics). Clothes have no lot and no expiry.
+  final bool hasLotTracking;
 
   ProductItem({
     required this.id,
@@ -68,6 +70,7 @@ class ProductItem {
     required this.avgPrice,
     this.unitOfMeasure = 'cái',
     required this.variants,
+    this.hasLotTracking = false,
   });
 
   factory ProductItem.fromJson(Map<String, dynamic> json) {
@@ -92,6 +95,7 @@ class ProductItem {
           ? json['unitOfMeasure'] as String
           : 'cái',
       variants: variantsList,
+      hasLotTracking: json['hasLotTracking'] == true,
     );
   }
 }

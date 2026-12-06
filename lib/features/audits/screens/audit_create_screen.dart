@@ -3,10 +3,13 @@ import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
+import 'package:abc_app/features/audits/models/audit_scope_models.dart';
+import 'package:abc_app/features/audits/screens/audit_detail_screen.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
+import 'package:abc_app/features/audits/services/categories_service.dart';
+import 'package:abc_app/features/audits/services/shelves_service.dart';
 
-/// F07 — the owner creates a stock audit. The type decides whether the rows count
-/// new lots (`NEW_LOTS`) or existing ones (`RE_AUDIT`).
+/// F07 — the owner creates a stock audit. The scope decides which rows the audit gets.
 class AuditCreateScreen extends StatefulWidget {
   const AuditCreateScreen({super.key});
 
@@ -16,11 +19,19 @@ class AuditCreateScreen extends StatefulWidget {
 
 class _AuditCreateScreenState extends State<AuditCreateScreen> {
   final _service = AuditsService();
+  final _shelvesService = ShelvesService();
+  final _categoriesService = CategoriesService();
 
-  AuditType _auditType = AuditType.newLots;
   final _noteController = TextEditingController();
   bool _isSaving = false;
   String? _error;
+
+  AuditScopeType _scopeType = AuditScopeType.fullStore;
+  String? _categoryId;
+  String? _shelfCellId;
+  List<({String id, String name})> _categories = [];
+  List<({ShelfCell cell, Shelf shelf})> _positions = [];
+  bool _isLoadingScope = false;
 
   @override
   void dispose() {
@@ -28,18 +39,81 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
     super.dispose();
   }
 
+  /// The pickers are only needed for their scope, so they load when that scope is chosen.
+  Future<void> _changeScope(AuditScopeType value) async {
+    setState(() {
+      _scopeType = value;
+      _error = null;
+      _categoryId = null;
+      _shelfCellId = null;
+      _categories = [];
+      _positions = [];
+    });
+    if (value == AuditScopeType.category) {
+      await _loadCategories();
+    } else if (value == AuditScopeType.shelf) {
+      await _loadPositions();
+    }
+  }
+
+  Future<void> _loadCategories() async {
+    setState(() => _isLoadingScope = true);
+    try {
+      final rows = await _categoriesService.flatten();
+      if (!mounted) return;
+      setState(() => _categories = rows);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isLoadingScope = false);
+    }
+  }
+
+  Future<void> _loadPositions() async {
+    setState(() => _isLoadingScope = true);
+    try {
+      final rows = await _shelvesService.listStockedPositions();
+      if (!mounted) return;
+      setState(() => _positions = rows);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isLoadingScope = false);
+    }
+  }
+
   Future<void> _create() async {
+    if (_scopeType == AuditScopeType.category && (_categoryId == null || _categoryId!.isEmpty)) {
+      setState(() => _error = 'Hãy chọn danh mục cần kiểm kê.');
+      return;
+    }
+    if (_scopeType == AuditScopeType.shelf && (_shelfCellId == null || _shelfCellId!.isEmpty)) {
+      setState(() => _error = 'Hãy chọn ô kệ cần kiểm kê.');
+      return;
+    }
+
     setState(() {
       _isSaving = true;
       _error = null;
     });
     try {
       final audit = await _service.createAudit(
-        auditType: _auditType,
         note: _noteController.text,
+        scopeType: _scopeType,
+        categoryId: _categoryId,
+        shelfCellId: _shelfCellId,
       );
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      // The owner lands on the audit itself, not back on the list: the rows are already there,
+      // and the counters are assigned from the button on the detail page. The snackbar is shown
+      // on the new route, because this one is replaced.
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => AuditDetailScreen(auditId: audit.id),
+        ),
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã tạo đợt kiểm kê ${audit.auditCode}')),
       );
@@ -70,21 +144,116 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
             children: [
               if (_error != null) MessageBanner(message: _error!, isError: true),
               const Text(
-                'Loại kiểm kê',
+                'Phạm vi kiểm kê',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
               ),
               const SizedBox(height: 8),
-              _AuditTypeOption(
-                type: AuditType.newLots,
-                selected: _auditType == AuditType.newLots,
-                onTap: () => setState(() => _auditType = AuditType.newLots),
+              DropdownButtonFormField<AuditScopeType>(
+                initialValue: _scopeType,
+                isExpanded: true,
+                decoration: const InputDecoration(),
+                items: AuditScopeType.values
+                    .map(
+                      (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(
+                          value.label,
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) _changeScope(value);
+                },
               ),
-              const SizedBox(height: 8),
-              _AuditTypeOption(
-                type: AuditType.reAudit,
-                selected: _auditType == AuditType.reAudit,
-                onTap: () => setState(() => _auditType = AuditType.reAudit),
+              const SizedBox(height: 6),
+              Text(
+                _scopeType.hint,
+                style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
               ),
+              if (_scopeType == AuditScopeType.category) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Danh mục *',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                ),
+                const SizedBox(height: 6),
+                if (_isLoadingScope)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else if (_categories.isEmpty)
+                  const Text(
+                    'Cửa hàng chưa có danh mục nào.',
+                    style: TextStyle(fontSize: 12, color: AppTheme.muted),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    initialValue: _categoryId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(),
+                    items: _categories
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row.id,
+                            child: Text(
+                              row.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setState(() => _categoryId = value),
+                  ),
+              ],
+              if (_scopeType == AuditScopeType.shelf) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Ô kệ *',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                ),
+                const SizedBox(height: 6),
+                if (_isLoadingScope)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else if (_positions.isEmpty)
+                  const Text(
+                    'Chưa có ô kệ nào đang chứa lô hàng. Ô kệ được tạo tự động khi bạn gán hàng vào kệ.',
+                    style: TextStyle(fontSize: 12, color: AppTheme.muted),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    initialValue: _shelfCellId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(),
+                    items: _positions
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row.cell.id,
+                            child: Text(
+                              'Kệ ${row.shelf.code} - Tầng ${row.cell.level} - Ô ${row.cell.slot} (${row.cell.itemCount} lô)',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setState(() => _shelfCellId = value),
+                  ),
+              ],
               const SizedBox(height: 20),
               const Text(
                 'Ghi chú (không bắt buộc)',
@@ -112,80 +281,11 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Sau khi tạo, chủ cửa hàng thêm dòng kiểm kê (nhân viên + SKU + lô) ở trang chi tiết.',
+                'Sau khi tạo, dòng kiểm kê được sinh tự động theo phạm vi. Chủ cửa hàng gán 2 người kiểm kê cho từng dòng ở trang chi tiết.',
                 style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AuditTypeOption extends StatelessWidget {
-  const _AuditTypeOption({
-    required this.type,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AuditType type;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isNew = type == AuditType.newLots;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.primary : AppTheme.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? AppTheme.primary : AppTheme.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  isNew ? Icons.new_releases_outlined : Icons.history_rounded,
-                  size: 18,
-                  color: selected ? Colors.white : AppTheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    type.label,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                      color: selected ? Colors.white : AppTheme.primary,
-                    ),
-                  ),
-                ),
-                if (selected)
-                  const Icon(Icons.check_circle_rounded, size: 18, color: Colors.white),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              isNew
-                  ? 'Nhân viên nhập số lô và hạn sử dụng khi đếm. Lô được tạo khi đợt kiểm kê được áp dụng.'
-                  : 'Mỗi dòng gắn với một lô có sẵn. Nhân viên đếm và có thể sửa ngày của lô.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: selected ? Colors.white70 : AppTheme.muted,
-              ),
-            ),
-          ],
         ),
       ),
     );

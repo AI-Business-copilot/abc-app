@@ -15,19 +15,24 @@ class ScrapUploadService {
 
   Future<ScrapOrder> createScrapOrder({
     required String lotItemId,
-    required String scrapReason,
-    required int scrapQty,
-    ScrapSource? scrapSource,
+    required ScrapCauseCode causeCode,
+    required DisposalMethod disposalMethod,
+    required String disposalLocation,
+    /// The code of the lot label the staff scanned. The server checks that it points at the lot
+    /// item of the order.
+    String? scannedBarcode,
     required List<File> images,
   }) async {
     final form = FormData();
-    form.fields.add(
-      MapEntry('lotItemId', lotItemId),
-    );
-    form.fields.add(MapEntry('scrapReason', scrapReason.trim()));
-    form.fields.add(MapEntry('scrapQty', scrapQty.toString()));
-    if (scrapSource != null) {
-      form.fields.add(MapEntry('scrapSource', scrapSource.code));
+    form.fields.add(MapEntry('lotItemId', lotItemId));
+    // The server writes the plain-text reason from the cause code, so staff never state it.
+    form.fields.add(MapEntry('causeCode', causeCode.code));
+    form.fields.add(MapEntry('disposalMethod', disposalMethod.code));
+    form.fields.add(MapEntry('disposalLocation', disposalLocation.trim()));
+    // No quantity is sent: the order always covers the whole stock of the lot item, and the
+    // server reads the balance to know how much that is.
+    if (scannedBarcode != null && scannedBarcode.trim().isNotEmpty) {
+      form.fields.add(MapEntry('scannedBarcode', scannedBarcode.trim()));
     }
     for (final file in images) {
       form.files.add(

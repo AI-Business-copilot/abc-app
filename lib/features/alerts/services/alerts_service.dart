@@ -9,11 +9,14 @@ class AlertsService {
 
   /// The lots that need attention. The endpoint answers `{ lots, total, summary }`.
   /// Without a `status` filter it returns the WARNING, UNUSABLE and QUARANTINED lots.
+  ///
+  /// `scope=all` asks for every lot of the shop. The F08 lot list hides the lots that belong to
+  /// a colleague, because it is a work queue; this tab is a heads-up list, so it shows them all.
   Future<ExpiringLotsResult> getExpiringLots() async {
     try {
       final response = await _dio.get(
         '/inventory/lots/expiring',
-        queryParameters: {'take': 100},
+        queryParameters: {'take': 100, 'scope': 'all'},
       );
       final data = response.data;
       if (data is Map<String, dynamic>) {
