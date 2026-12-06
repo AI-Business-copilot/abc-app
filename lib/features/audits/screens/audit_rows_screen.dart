@@ -5,11 +5,14 @@ import 'package:abc_app/core/utils/image_url.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
+import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 
 /// One draft row of the audit row editor.
 class AuditRowDraft {
   String key;
   String assignedToUserId;
+  /// The second counter. Required: every row is counted by two people.
+  String secondCounterUserId;
   AuditProductOption? product;
   VariantOption? variant;
   String lotItemId;
@@ -17,25 +20,26 @@ class AuditRowDraft {
   AuditRowDraft({
     required this.key,
     required this.assignedToUserId,
+    this.secondCounterUserId = '',
     this.product,
     this.variant,
     this.lotItemId = '',
   });
 
+  /// The row has an assignee and a SKU. The second counter and the lot are checked separately
+  /// so a missing one is reported instead of silently dropping the row.
   bool get isComplete =>
       assignedToUserId.isNotEmpty && product != null && variant != null;
 }
 
-/// F07 — the owner adds rows: employee -> SKU -> existing lot (re-audit only).
+/// F07 — the owner adds rows: employee -> SKU -> existing lot.
 class AuditRowsScreen extends StatefulWidget {
   const AuditRowsScreen({
     super.key,
     required this.auditId,
-    required this.auditType,
   });
 
   final String auditId;
-  final AuditType auditType;
 
   @override
   State<AuditRowsScreen> createState() => _AuditRowsScreenState();
@@ -99,27 +103,50 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
   }
 
   Future<void> _save() async {
-    if (widget.auditType == AuditType.reAudit) {
-      final blocked = _rows
-          .where((row) => row.product != null && !row.product!.hasLotTracking)
-          .toList();
-      if (blocked.isNotEmpty) {
-        setState(
-          () => _error =
-              'Sản phẩm "${blocked.first.product!.name}" không quản lý lô nên không thể kiểm kê lại. Hãy dùng kiểm kê lô mới.',
-        );
-        return;
-      }
+    final blocked = _rows
+        .where((row) => row.product != null && !row.product!.hasLotTracking)
+        .toList();
+    if (blocked.isNotEmpty) {
+      setState(
+        () => _error =
+            'Sản phẩm "${blocked.first.product!.name}" không quản lý lô nên không thể kiểm kê.',
+      );
+      return;
     }
     final complete = _rows.where((row) => row.isComplete).toList();
     if (complete.isEmpty) {
       setState(() => _error = 'Cần ít nhất một dòng có nhân viên và SKU.');
       return;
     }
-    if (widget.auditType == AuditType.reAudit) {
-      final missingLot = complete.any((row) => row.lotItemId.isEmpty);
-      if (missingLot) {
-        setState(() => _error = 'Kiểm kê lại bắt buộc chọn lô có sẵn cho mỗi dòng.');
+    final missingLot = complete.any((row) => row.lotItemId.isEmpty);
+    if (missingLot) {
+      setState(() => _error = 'Bắt buộc chọn lô có sẵn cho mỗi dòng.');
+      return;
+    }
+    // The second counter must differ from the primary one.
+    final sameCounter = complete.any(
+      (row) =>
+          row.secondCounterUserId.isNotEmpty &&
+          row.secondCounterUserId == row.assignedToUserId,
+    );
+    if (sameCounter) {
+      setState(() => _error = 'Người kiểm kê thứ hai phải khác người được giao.');
+      return;
+    }
+    // Every row is counted by two people, so the second counter is required.
+    final missingSecond = complete.any((row) => row.secondCounterUserId.isEmpty);
+    if (missingSecond) {
+      setState(() => _error = 'Chọn người kiểm kê thứ hai cho mỗi dòng.');
+      return;
+    }
+    // The same SKU and lot cannot be counted twice: the server refuses it with a 409, so it is
+    // caught here first to give the owner a clear message.
+    final seen = <String>{};
+    for (var i = 0; i < complete.length; i++) {
+      final row = complete[i];
+      final key = '${row.variant!.id}:${row.lotItemId}';
+      if (!seen.add(key)) {
+        setState(() => _error = 'Dòng ${i + 1}: trùng SKU và lô.');
         return;
       }
     }
@@ -133,8 +160,9 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
           .map(
             (row) => AuditItemAssignment(
               assignedToUserId: row.assignedToUserId,
+              secondCounterUserId: row.secondCounterUserId,
               variantId: row.variant!.id,
-              lotItemId: row.lotItemId.isEmpty ? null : row.lotItemId,
+              lotItemId: row.lotItemId,
             ),
           )
           .toList();
@@ -177,9 +205,7 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
                       children: [
                         if (_error != null) MessageBanner(message: _error!, isError: true),
                         Text(
-                          widget.auditType == AuditType.reAudit
-                              ? 'Mỗi dòng gồm nhân viên, SKU và một lô có sẵn.'
-                              : 'Mỗi dòng gồm nhân viên và SKU. Nhân viên nhập số lô khi đếm.',
+                          'Mỗi dòng gồm nhân viên, SKU và một lô có sẵn.',
                           style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                         ),
                         const SizedBox(height: 12),
@@ -190,7 +216,6 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
                               index: index,
                               row: _rows[index],
                               members: _members,
-                              auditType: widget.auditType,
                               onChanged: (updated) => setState(() {
                                 final rows = [..._rows];
                                 rows[index] = updated;
@@ -235,7 +260,6 @@ class _RowEditorCard extends StatefulWidget {
     required this.index,
     required this.row,
     required this.members,
-    required this.auditType,
     required this.onChanged,
     required this.onRemove,
   });
@@ -243,7 +267,6 @@ class _RowEditorCard extends StatefulWidget {
   final int index;
   final AuditRowDraft row;
   final List<StaffMember> members;
-  final AuditType auditType;
   final ValueChanged<AuditRowDraft> onChanged;
   final VoidCallback onRemove;
 
@@ -261,13 +284,15 @@ class _RowEditorCardState extends State<_RowEditorCard> {
   bool _isSearching = false;
   bool _isLoadingSkus = false;
   bool _isLoadingLots = false;
+  /// True while the scanned label is being looked up.
+  bool _isScanning = false;
+  /// The message shown when the scan did not fill the row.
+  String? _scanError;
   int _lastSearch = 0;
 
-  bool get _isReAudit => widget.auditType == AuditType.reAudit;
-
-  /// A re-audit may only target products that track lots.
+  /// Only products that track lots can be audited.
   bool get _blocksLotTracking =>
-      _isReAudit && widget.row.product != null && !widget.row.product!.hasLotTracking;
+      widget.row.product != null && !widget.row.product!.hasLotTracking;
 
   @override
   void initState() {
@@ -285,7 +310,9 @@ class _RowEditorCardState extends State<_RowEditorCard> {
     super.didUpdateWidget(oldWidget);
     final previous = oldWidget.row.product?.id;
     final current = widget.row.product?.id;
-    if (previous != current) {
+    // A scanned label fills the product, the SKU and the lot in one go, so the lists are set
+    // with it. Only a product picked by hand needs the SKU list to be reloaded.
+    if (previous != current && widget.row.variant == null) {
       _skus = [];
       _lots = [];
       if (current != null && !_blocksLotTracking) {
@@ -350,6 +377,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
     _update(AuditRowDraft(
       key: widget.row.key,
       assignedToUserId: widget.row.assignedToUserId,
+      secondCounterUserId: widget.row.secondCounterUserId,
       product: product,
     ));
     setState(() {
@@ -362,6 +390,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
     _update(AuditRowDraft(
       key: widget.row.key,
       assignedToUserId: widget.row.assignedToUserId,
+      secondCounterUserId: widget.row.secondCounterUserId,
     ));
     setState(() {
       _skus = [];
@@ -369,6 +398,113 @@ class _RowEditorCardState extends State<_RowEditorCard> {
       _productController.clear();
     });
     _searchProducts('');
+  }
+
+  /// Scan the label of the goods and fill the row from it.
+  ///
+  /// The label holds the code of one lot item, which is exactly what an audit row points at.
+  /// So a scan names the product, the SKU and the lot in one go, with nothing to pick by hand.
+  ///
+  /// When [lotOnly] is set the SKU was already picked above, so only the lot may be filled and
+  /// a label of another SKU is refused instead of overwriting the pick.
+  Future<void> _scanLot({bool lotOnly = false}) async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+
+    setState(() {
+      _isScanning = true;
+      _scanError = null;
+    });
+
+    try {
+      final lot = await _service.findLotItemByBarcode(code);
+      if (!mounted) return;
+      if (lot == null) {
+        setState(() => _scanError = 'Không tìm thấy lô hàng với mã "$code".');
+        return;
+      }
+      if (lot.isBlocked) {
+        setState(() {
+          _scanError = lot.isScrapped
+              ? 'Lô hàng này đã bị hủy nên không thể kiểm kê.'
+              : lot.isQuarantined
+                  ? 'Lô hàng này đang cách ly nên không thể kiểm kê.'
+                  : 'Lô hàng này đang có phiếu hủy chờ duyệt nên không thể kiểm kê.';
+        });
+        return;
+      }
+      final picked = widget.row.variant;
+      if (lotOnly && picked != null && picked.id != lot.variantId) {
+        setState(() => _scanError = 'Mã lô này thuộc SKU khác (${lot.sku}).');
+        return;
+      }
+      await _applyScannedLot(lot);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _scanError = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+  }
+
+  /// Put the scanned lot into the row and reload the SKU list so it stays in step with the row.
+  Future<void> _applyScannedLot(ScannedLotItem lot) async {
+    // A product and a SKU that were picked by hand are kept, so the row keeps what the owner
+    // chose. Only the lot comes from the scan.
+    final current = widget.row;
+    final product = current.product?.id == lot.productId
+        ? current.product!
+        : AuditProductOption(
+            id: lot.productId,
+            name: lot.productName,
+            imageUrl: lot.productImageUrl,
+            skuCount: 1,
+            hasLotTracking: lot.hasLotTracking,
+          );
+    final variant = current.variant?.id == lot.variantId
+        ? current.variant!
+        : VariantOption(
+            id: lot.variantId,
+            sku: lot.sku,
+            barcode: lot.variantBarcode,
+            productName: lot.productName,
+            imageUrl: lot.productImageUrl,
+            hasLotTracking: lot.hasLotTracking,
+            onHand: lot.onHand,
+            attributeText: lot.attributeText,
+          );
+
+    _update(AuditRowDraft(
+      key: widget.row.key,
+      assignedToUserId: widget.row.assignedToUserId,
+      secondCounterUserId: widget.row.secondCounterUserId,
+      product: product,
+      variant: variant,
+      lotItemId: lot.lotItemId,
+    ));
+
+    setState(() {
+      _skus = [variant];
+      _lots = [
+        VariantLot(
+          id: lot.lotItemId,
+          lotId: lot.lotId,
+          lotNumber: lot.lotNumber,
+          barcode: lot.barcode,
+          manufacturingDate: lot.manufacturingDate,
+          expirationDate: lot.expirationDate,
+          onHand: lot.onHand,
+          hasOpenScrapOrder: lot.hasOpenScrapOrder,
+          isScrapped: lot.isScrapped,
+          dbStatus: lot.dbStatus,
+        ),
+      ];
+      _products = [];
+      _productController.clear();
+      _scanError = null;
+    });
   }
 
   @override
@@ -423,12 +559,68 @@ class _RowEditorCardState extends State<_RowEditorCard> {
               _update(AuditRowDraft(
                 key: row.key,
                 assignedToUserId: value ?? '',
+                // Changing the primary counter invalidates a conflicting second counter.
+                secondCounterUserId: value != null && row.secondCounterUserId == value
+                    ? ''
+                    : row.secondCounterUserId,
                 product: row.product,
                 variant: row.variant,
                 lotItemId: row.lotItemId,
               ));
             },
           ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: row.secondCounterUserId.isEmpty ? null : row.secondCounterUserId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Người kiểm kê thứ hai *',
+            ),
+            items: widget.members
+                .where((member) => member.userId != row.assignedToUserId)
+                .map(
+                  (member) => DropdownMenuItem(
+                    value: member.userId,
+                    child: Text(
+                      member.fullName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) {
+              _update(AuditRowDraft(
+                key: row.key,
+                assignedToUserId: row.assignedToUserId,
+                secondCounterUserId: value ?? '',
+                product: row.product,
+                variant: row.variant,
+                lotItemId: row.lotItemId,
+              ));
+            },
+          ),
+          const SizedBox(height: 12),
+          // F07: the label of the goods carries the code of one lot item, so a scan fills the
+          // product, the SKU and the lot of this row in one go.
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isScanning ? null : _scanLot,
+              icon: _isScanning
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.qr_code_scanner_rounded, size: 18),
+              label: Text(_isScanning ? 'Đang tra cứu mã lô...' : 'Quét mã lô'),
+            ),
+          ),
+          if (_scanError != null) ...[
+            const SizedBox(height: 8),
+            MessageBanner(message: _scanError!, isError: true),
+          ],
           const SizedBox(height: 12),
           const Text(
             'Sản phẩm *',
@@ -541,7 +733,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
                   border: Border.all(color: AppTheme.warning),
                 ),
                 child: const Text(
-                  'Sản phẩm này không quản lý lô nên không thể kiểm kê lại. Hãy dùng kiểm kê lô mới.',
+                  'Sản phẩm này không quản lý lô nên không thể kiểm kê.',
                   style: TextStyle(fontSize: 12, color: AppTheme.warning),
                 ),
               )
@@ -592,20 +784,39 @@ class _RowEditorCardState extends State<_RowEditorCard> {
                   _update(AuditRowDraft(
                     key: row.key,
                     assignedToUserId: row.assignedToUserId,
+                    secondCounterUserId: row.secondCounterUserId,
                     product: row.product,
                     variant: sku,
                   ));
-                  if (_isReAudit) {
-                    _loadLots(sku.id);
-                  }
+                  _loadLots(sku.id);
                 },
               ),
           ],
-          if (_isReAudit && row.variant != null) ...[
+          if (row.variant != null) ...[
             const SizedBox(height: 12),
-            const Text(
-              'Lô có sẵn *',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Lô có sẵn *',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                ),
+                // Scanning here fills the lot only: the SKU was already picked above.
+                TextButton.icon(
+                  onPressed: _isScanning ? null : () => _scanLot(lotOnly: true),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                  label: const Text('Quét'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 6),
             if (_blocksLotTracking)
@@ -618,7 +829,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
                   border: Border.all(color: AppTheme.warning),
                 ),
                 child: const Text(
-                  'Sản phẩm này không quản lý lô nên không thể kiểm kê lại. Hãy dùng kiểm kê lô mới.',
+                  'Sản phẩm này không quản lý lô nên không thể kiểm kê.',
                   style: TextStyle(fontSize: 12, color: AppTheme.warning),
                 ),
               )
@@ -649,6 +860,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
                         child: Text(
                           '${lot.lotNumber} • HSD ${formatDay(lot.expirationDate)} • tồn ${lot.onHand}'
                           '${lot.isScrapped ? ' — đã hủy hàng' : ''}'
+                          '${lot.isQuarantined ? ' — đang cách ly' : ''}'
                           '${lot.hasOpenScrapOrder ? ' — đang có phiếu hủy' : ''}',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -663,19 +875,13 @@ class _RowEditorCardState extends State<_RowEditorCard> {
                   _update(AuditRowDraft(
                     key: row.key,
                     assignedToUserId: row.assignedToUserId,
+                    secondCounterUserId: row.secondCounterUserId,
                     product: row.product,
                     variant: row.variant,
                     lotItemId: value ?? '',
                   ));
                 },
               ),
-          ],
-          if (!_isReAudit && row.variant != null) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Lô mới: nhân viên nhập số lô và hạn sử dụng khi đếm.',
-              style: TextStyle(fontSize: 12, color: AppTheme.muted),
-            ),
           ],
         ],
       ),

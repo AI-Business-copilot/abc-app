@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
+import 'package:abc_app/features/lots/screens/assign_scrap_task_screen.dart';
+import 'package:abc_app/features/lots/screens/assign_shelf_screen.dart';
 import 'package:abc_app/features/lots/services/lots_service.dart';
 import 'package:abc_app/features/scrap/screens/create_scrap_order_screen.dart';
 import 'package:abc_app/features/scrap/screens/scrap_detail_screen.dart';
 
-/// F08 — one lot item. Staff can quarantine it and then raise a scrap order for it.
+/// F08 — one lot item. Staff raise a scrap order for it when the goods are expired; creating
+/// the order quarantines the lot on its own.
 class LotDetailScreen extends StatefulWidget {
   const LotDetailScreen({super.key, required this.lotItem});
 
@@ -22,8 +24,6 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
   final _service = LotsService();
 
   late LotItem _lot = widget.lotItem;
-  bool _isActing = false;
-  String? _error;
 
   Future<void> _refresh() async {
     try {
@@ -38,34 +38,6 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     }
   }
 
-  Future<void> _quarantine() async {
-    final quantity = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _QuarantineSheet(lot: _lot),
-    );
-    if (quantity == null || !mounted) return;
-
-    setState(() {
-      _isActing = true;
-      _error = null;
-    });
-    try {
-      await _service.quarantineLot(_lot.lotId, _lot.id, quantity: quantity);
-      await _refresh();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã cách ly lô hàng')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
-    } finally {
-      if (mounted) setState(() => _isActing = false);
-    }
-  }
-
   Future<void> _createScrapOrder() async {
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -73,6 +45,17 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
       ),
     );
     if (created == true) {
+      await _refresh();
+    }
+  }
+
+  Future<void> _assignShelf() async {
+    final assigned = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AssignShelfScreen(lotItem: _lot),
+      ),
+    );
+    if (assigned == true) {
       await _refresh();
     }
   }
@@ -87,13 +70,24 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
       LotStatus.quarantined => AppTheme.accent,
       LotStatus.scrapped => AppTheme.muted,
     };
-    final canQuarantine = AuthService.hasPermission(AppPermissions.scrapCreate) &&
-        lot.effectiveStatus != LotStatus.scrapped &&
-        lot.effectiveStatus != LotStatus.quarantined &&
-        lot.totalStock > 0;
-    final canCreateScrap = AuthService.hasPermission(AppPermissions.scrapCreate) &&
-        lot.effectiveStatus == LotStatus.quarantined &&
-        lot.scrapOrder == null;
+    // Only staff file scrap orders; the Owner reviews them instead. The evidence photos have to
+    // come from the person standing in front of the goods.
+    // The Owner may have handed this lot to one employee. A lot with a task belongs to that
+    // employee, so the others cannot file the order for it.
+    final assignedToMe = lot.scrapTask?.assignedToUserId == AuthService.userId;
+    final assignedToOther = lot.scrapTask != null && !assignedToMe;
+    final canCreateScrap = AuthService.isStaff &&
+        AuthService.hasPermission(AppPermissions.scrapCreate) &&
+        !assignedToOther &&
+        lot.isExpired &&
+        !lot.scrapOrderBlocksNew;
+    // The Owner hands the lot over to one employee, who then files the scrap order.
+    final canAssignTask =
+        AuthService.isOwner && AuthService.hasPermission(AppPermissions.scrapAssign);
+    // Putting goods on a shelf is a floor job, so the Owner can do it too. It is a separate
+    // permission from the scrap order: putting a lot on a shelf never touches the stock.
+    final canPlaceOnShelf = AuthService.hasPermission(AppPermissions.shelfManage) ||
+        AuthService.hasPermission(AppPermissions.scrapCreate);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -108,7 +102,6 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_error != null) MessageBanner(message: _error!, isError: true),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -157,12 +150,19 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                   ),
                   _DetailRow(label: 'Tồn có thể bán', value: '${lot.onHand}'),
                   _DetailRow(label: 'Hàng hư hỏng', value: '${lot.damaged}'),
+                  // Where the goods sit, so anyone reading the lot knows which shelf to walk to.
+                  _DetailRow(
+                    label: 'Ô kệ',
+                    value: lot.shelfCell?.label ?? 'Chưa gán ô kệ',
+                  ),
                   _DetailRow(
                     label: 'Còn lại ngày',
                     value: lot.daysUntilExpiry <= 0
                         ? 'Quá hạn ${-lot.daysUntilExpiry} ngày'
                         : '${lot.daysUntilExpiry} ngày',
                   ),
+                  if (lot.barcode != null && lot.barcode!.isNotEmpty)
+                    _DetailRow(label: 'Mã tem', value: lot.barcode!),
                   if (lot.quarantineQty != null)
                     _DetailRow(label: 'Đang cách ly', value: '${lot.quarantineQty}'),
                   if (lot.quarantinedAt != null)
@@ -194,9 +194,11 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Mỗi lô chỉ được có một phiếu hủy.',
-                      style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                    Text(
+                      lot.scrapOrderBlocksNew
+                          ? 'Phiếu đang chờ duyệt, nên chưa thể tạo phiếu hủy mới.'
+                          : 'Trạng thái: ${lot.scrapOrder!.statusLabel}. Lô hàng vẫn đang được cách ly, và bạn có thể tạo một phiếu hủy mới.',
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton(
@@ -216,31 +218,99 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 20),
-            if (canQuarantine)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _isActing ? null : _quarantine,
-                  icon: const Icon(Icons.block_rounded, size: 18),
-                  label: const Text('Cách ly lô hàng'),
+            if (canAssignTask) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.accent.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lot.scrapTask == null
+                          ? 'Giao việc hủy hàng'
+                          : 'Việc hủy hàng đã được giao',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      lot.scrapTask == null
+                          ? 'Giao lô này cho một nhân viên, người sẽ chụp ảnh và quét tem rồi lập phiếu hủy. Bạn vẫn duyệt phiếu sau đó.'
+                          : 'Đã giao cho ${lot.scrapTask!.assignedToUserName}.',
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AssignScrapTaskScreen(lotItem: lot),
+                          ),
+                        );
+                        await _refresh();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      child: Text(
+                        lot.scrapTask == null ? 'Giao cho nhân viên' : 'Đổi / gỡ giao',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            if (canCreateScrap) ...[
+            ],
+            const SizedBox(height: 20),
+            if (canPlaceOnShelf)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _assignShelf,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    side: const BorderSide(color: AppTheme.primary),
+                  ),
+                  icon: const Icon(Icons.shelves, size: 18, color: AppTheme.primary),
+                  label: Text(
+                    lot.shelfCell == null ? 'Gán ô kệ' : 'Đổi ô kệ',
+                    style: const TextStyle(fontSize: 13, color: AppTheme.primary),
+                  ),
+                ),
+              ),
+            if (canPlaceOnShelf) const SizedBox(height: 10),
+            // The lot was handed to another employee, so the button is gone. Say why, so the
+            // staff is not left wondering.
+            if (assignedToOther) ...[
               const SizedBox(height: 10),
+              MessageBanner(
+                message: 'Lô này đã được giao cho ${lot.scrapTask!.assignedToUserName} lập phiếu hủy hàng.',
+              ),
+            ],
+            if (canCreateScrap)
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: _isActing ? null : _createScrapOrder,
+                  onPressed: _createScrapOrder,
                   style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
                   label: const Text('Tạo phiếu hủy hàng'),
                 ),
               ),
-            ],
-            if (!canQuarantine && !canCreateScrap && lot.scrapOrder == null)
+            if (!canCreateScrap &&
+                !assignedToOther &&
+                !canPlaceOnShelf &&
+                lot.scrapOrder == null)
               const MessageBanner(
-                message: 'Lô này hiện không có thao tác nào khả dụng cho tài khoản của bạn.',
+                message: 'Chỉ hàng hết hạn mới được lập phiếu hủy. Lô này hiện không có thao tác nào khả dụng cho tài khoản của bạn.',
               ),
           ],
         ),
@@ -273,106 +343,3 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-/// Bottom sheet that asks for the quantity to pull off the shelf.
-class _QuarantineSheet extends StatefulWidget {
-  const _QuarantineSheet({required this.lot});
-
-  final LotItem lot;
-
-  @override
-  State<_QuarantineSheet> createState() => _QuarantineSheetState();
-}
-
-class _QuarantineSheetState extends State<_QuarantineSheet> {
-  late final TextEditingController _controller =
-      TextEditingController(text: '${widget.lot.totalStock}');
-  final _noteController = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final quantity = int.tryParse(_controller.text.trim());
-    if (quantity == null || quantity <= 0) {
-      setState(() => _error = 'Số lượng phải là số nguyên lớn hơn 0.');
-      return;
-    }
-    if (quantity > widget.lot.totalStock) {
-      setState(() => _error = 'Lô này chỉ còn ${widget.lot.totalStock} sản phẩm.');
-      return;
-    }
-    Navigator.of(context).pop(quantity);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: const BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Cách ly lô hàng',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.primary),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${widget.lot.variant.productName} • SKU ${widget.lot.variant.sku} • lô ${widget.lot.lotNumber}',
-              style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-            ),
-            const SizedBox(height: 14),
-            if (_error != null) MessageBanner(message: _error!, isError: true),
-            TextField(
-              controller: _controller,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              decoration: InputDecoration(
-                labelText: 'Số lượng cách ly (tối đa ${widget.lot.totalStock})',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteController,
-              maxLines: 2,
-              maxLength: 500,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Hủy'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(onPressed: _submit, child: const Text('Cách ly')),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

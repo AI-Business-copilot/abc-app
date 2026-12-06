@@ -10,6 +10,7 @@ import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/invoices/screens/invoices_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
 import 'package:abc_app/features/management/screens/management_hub_screen.dart';
+import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -127,6 +128,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               actions: [
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined, size: 20, color: AppTheme.muted),
+                  tooltip: 'Cài đặt máy chủ',
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ServerSettingsScreen(),
+                      ),
+                    );
+                  },
+                ),
                 IconButton(
                   icon: const Icon(Icons.logout_rounded, size: 20, color: AppTheme.muted),
                   tooltip: 'Đăng xuất',
