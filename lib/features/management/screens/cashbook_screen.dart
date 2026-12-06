@@ -384,33 +384,33 @@ class _CashbookScreenState extends State<CashbookScreen> {
   Widget _buildTabs() {
     const tabs = ['Tiền mặt', 'Ngân hàng', 'Tổng quỹ'];
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      padding: const EdgeInsets.all(3),
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.border),
+        color: AppTheme.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
       ),
       child: Row(
         children: [
           for (var i = 0; i < tabs.length; i++)
             Expanded(
               child: InkWell(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                 onTap: () => setState(() => _tab = i),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
                   decoration: BoxDecoration(
-                    color: _tab == i ? AppTheme.accent : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
+                    color: _tab == i ? AppTheme.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                    boxShadow: _tab == i ? AppTheme.softShadow : null,
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     tabs[i],
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: _tab == i ? FontWeight.w800 : FontWeight.w600,
-                      color: _tab == i ? Colors.white : AppTheme.muted,
+                      fontSize: 12.5,
+                      fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500,
+                      color: _tab == i ? AppTheme.primary : AppTheme.muted,
                     ),
                   ),
                 ),
@@ -645,7 +645,7 @@ class _CashbookScreenState extends State<CashbookScreen> {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         border: Border.all(color: AppTheme.border),
       ),
       child: Text(text,
@@ -659,8 +659,9 @@ class _CashbookScreenState extends State<CashbookScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
       child: Column(
         children: [
@@ -723,20 +724,24 @@ class _CashbookScreenState extends State<CashbookScreen> {
   }
 
   Widget _buildShiftCard(CashShiftItem shift) {
-    final statusColor = shift.isOpen ? const Color(0xFF059669) : AppTheme.subtle;
+    final statusColor = shift.isOpen ? AppTheme.success : AppTheme.subtle;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: AppTheme.border),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+          border: Border.all(color: AppTheme.border),
+          boxShadow: AppTheme.softShadow,
         ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _openDetail(shift),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+            onTap: () => _openDetail(shift),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
             child: Row(
               children: [
                 Expanded(
@@ -755,10 +760,10 @@ class _CashbookScreenState extends State<CashbookScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: statusColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                   ),
                   child: Text(shift.isOpen ? 'Đang mở' : 'Đã đóng',
                       style: TextStyle(
@@ -767,6 +772,7 @@ class _CashbookScreenState extends State<CashbookScreen> {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

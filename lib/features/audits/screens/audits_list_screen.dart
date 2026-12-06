@@ -168,18 +168,18 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
               ),
             if (AuthService.hasPermission(AppPermissions.auditCreate))
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
                 child: SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton.icon(
+                  child: CoralPillButton(
+                    label: 'Tạo đợt kiểm kê',
+                    icon: Icons.add_rounded,
                     onPressed: () async {
                       final created = await Navigator.of(context).push<bool>(
                         MaterialPageRoute(builder: (_) => const AuditCreateScreen()),
                       );
                       if (created == true) _load();
                     },
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Tạo đợt kiểm kê'),
                   ),
                 ),
               ),
@@ -205,50 +205,53 @@ class _AuditCard extends StatelessWidget {
       AuditStatus.cancelled => AppTheme.muted,
     };
 
-    return InkWell(
+    return SoftSurfaceCard(
+      elevated: true,
+      padding: const EdgeInsets.all(15),
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppTheme.border),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    audit.auditCode,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: AppTheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${audit.itemCount} dòng • Bắt đầu ${formatDay(audit.countStartAt)}',
-                    style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
-                  ),
-                  if (audit.completedAt != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      'Hoàn thành ${formatDay(audit.completedAt)}',
-                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
-                    ),
-                  ],
-                ],
-              ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
             ),
-            StatusBadge(label: status.label, color: color),
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.subtle),
-          ],
-        ),
+            child: Icon(Icons.fact_check_rounded, size: 20, color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  audit.auditCode,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    color: AppTheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${audit.itemCount} dòng • Bắt đầu ${formatDay(audit.countStartAt)}',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                ),
+                if (audit.completedAt != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Hoàn thành ${formatDay(audit.completedAt)}',
+                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          StatusBadge(label: status.label, color: color),
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.subtle),
+        ],
       ),
     );
   }

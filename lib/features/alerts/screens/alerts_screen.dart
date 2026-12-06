@@ -59,24 +59,14 @@ class _AlertsScreenState extends State<AlertsScreen>
       body: SafeArea(
         child: Column(
           children: [
-            // Header Tabs
-            Container(
-              color: AppTheme.surface,
-              child: TabBar(
-                controller: _tabController,
-                labelColor: AppTheme.accent,
-                unselectedLabelColor: AppTheme.muted,
-                indicatorColor: AppTheme.accent,
-                indicatorWeight: 2,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-                tabs: [
-                  Tab(text: 'Hạn dùng (${_expiringLots.length})'),
-                  Tab(text: 'Tồn thấp (${_lowStockItems.length})'),
-                ],
-              ),
+            // Header Tabs dạng pill mềm
+            PastelSegmentedTabBar(
+              controller: _tabController,
+              tabs: [
+                'Hạn dùng (${_expiringLots.length})',
+                'Tồn thấp (${_lowStockItems.length})',
+              ],
             ),
-            const Divider(height: 1, color: AppTheme.border),
 
             // Tab Views
             Expanded(
@@ -129,78 +119,75 @@ class _AlertsScreenState extends State<AlertsScreen>
         final lot = _expiringLots[index];
         final isExpired = lot.daysUntilExpiry <= 0;
 
-        return InkWell(
+        return SoftSurfaceCard(
+          elevated: true,
+          color: isExpired ? AppTheme.pastelBlush : AppTheme.surface,
+          borderColor: isExpired
+              ? AppTheme.danger.withValues(alpha: 0.25)
+              : AppTheme.border,
+          padding: const EdgeInsets.all(14),
           onTap: () async {
             await Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => LotDetailScreen(lotItem: lot)),
             );
             _loadAlerts();
           },
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isExpired
-                    ? AppTheme.danger.withValues(alpha: 0.3)
-                    : AppTheme.warning.withValues(alpha: 0.3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: isExpired ? Colors.white.withValues(alpha: 0.85) : AppTheme.pastelCream,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  isExpired ? Icons.warning_amber_rounded : Icons.schedule_rounded,
+                  size: 20,
+                  color: isExpired ? AppTheme.danger : AppTheme.warning,
+                ),
               ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 2),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isExpired ? AppTheme.danger : AppTheme.warning,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        lot.variant.productName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                          color: AppTheme.primary,
-                        ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lot.variant.productName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: AppTheme.primary,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Lô: ${lot.lotNumber} • SKU: ${lot.variant.sku}',
-                        style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'HSD: ${formatDay(lot.expirationDate)} • '
-                        '${isExpired ? "Quá hạn ${-lot.daysUntilExpiry} ngày" : "Còn ${lot.daysUntilExpiry} ngày"}',
-                        style: TextStyle(
-                          color: isExpired ? AppTheme.danger : AppTheme.warning,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Lô: ${lot.lotNumber} • SKU: ${lot.variant.sku}',
+                      style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                    ),
+                    const SizedBox(height: 6),
+                    StatusBadge(
+                      label: 'HSD: ${formatDay(lot.expirationDate)} • '
+                          '${isExpired ? "Quá hạn ${-lot.daysUntilExpiry} ngày" : "Còn ${lot.daysUntilExpiry} ngày"}',
+                      color: isExpired ? AppTheme.danger : AppTheme.warning,
+                      background: isExpired
+                          ? Colors.white.withValues(alpha: 0.8)
+                          : AppTheme.warningBg,
+                    ),
+                  ],
                 ),
-                Text(
-                  'SL: ${lot.totalStock}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: AppTheme.primary,
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'SL: ${lot.totalStock}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: AppTheme.primary,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -230,17 +217,27 @@ class _AlertsScreenState extends State<AlertsScreen>
         final item = _lowStockItems[index];
         final isOut = item.currentStock == 0;
 
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isOut ? AppTheme.danger.withValues(alpha: 0.3) : AppTheme.border,
-            ),
-          ),
+        return SoftSurfaceCard(
+          elevated: true,
+          color: isOut ? AppTheme.pastelBlush : AppTheme.surface,
+          borderColor: isOut ? AppTheme.danger.withValues(alpha: 0.25) : AppTheme.border,
+          padding: const EdgeInsets.all(14),
           child: Row(
             children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: isOut ? Colors.white.withValues(alpha: 0.85) : AppTheme.pastelCream,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  isOut ? Icons.inventory_2_outlined : Icons.trending_down_rounded,
+                  size: 20,
+                  color: isOut ? AppTheme.danger : AppTheme.warning,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,14 +246,14 @@ class _AlertsScreenState extends State<AlertsScreen>
                       item.productName,
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
+                        fontSize: 14,
                         color: AppTheme.primary,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       'Biến thể: ${item.variantTitle} • SKU: ${item.sku}',
-                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                      style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                     ),
                   ],
                 ),
@@ -267,18 +264,15 @@ class _AlertsScreenState extends State<AlertsScreen>
                   Text(
                     '${item.currentStock}',
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 17,
                       fontWeight: FontWeight.w800,
                       color: isOut ? AppTheme.danger : AppTheme.warning,
                     ),
                   ),
-                  Text(
-                    isOut ? 'Hết hàng' : 'Tồn thấp',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: isOut ? AppTheme.danger : AppTheme.warning,
-                    ),
+                  StatusBadge(
+                    label: isOut ? 'Hết hàng' : 'Tồn thấp',
+                    color: isOut ? AppTheme.danger : AppTheme.warning,
+                    background: isOut ? Colors.white.withValues(alpha: 0.85) : AppTheme.warningBg,
                   ),
                 ],
               ),

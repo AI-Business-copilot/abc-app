@@ -1285,11 +1285,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
   Widget _label(String text, {bool required = false, String? trailing, Widget? trailingWidget}) {
     return Row(
       children: [
-        Text(text, style: ProductUi.t(10, FontWeight.w600, ProductUi.label)),
-        if (required) Text(' *', style: ProductUi.t(10, FontWeight.w700, ProductUi.primary)),
-        const Spacer(),
-        if (trailing != null) Text(trailing, style: ProductUi.t(9.5, FontWeight.w500, ProductUi.sub)),
-        ?trailingWidget,
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ProductUi.t(10, FontWeight.w600, ProductUi.label),
+                ),
+              ),
+              if (required) Text(' *', style: ProductUi.t(10, FontWeight.w700, ProductUi.primary)),
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 4),
+          Text(trailing, style: ProductUi.t(9.5, FontWeight.w500, ProductUi.sub)),
+        ],
+        if (trailingWidget != null) ...[
+          const SizedBox(width: 4),
+          trailingWidget,
+        ],
       ],
     );
   }

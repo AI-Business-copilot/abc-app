@@ -34,11 +34,12 @@ class SalesLineChart extends StatelessWidget {
     final dateFmt = DateFormat('dd/MM');
     final axis = _SalesAxis.fromPoints(points);
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,9 +107,9 @@ class SalesLineChart extends StatelessWidget {
           Wrap(
             spacing: 14,
             children: [
-              _legend('Doanh thu', const Color(0xFF047857)),
-              _legend('Giá vốn', const Color(0xFFB45309)),
-              _legend('Lợi nhuận', const Color(0xFF4F46E5)),
+              _legend('Doanh thu', AppTheme.pastelMintInk),
+              _legend('Giá vốn', AppTheme.pastelCreamInk),
+              _legend('Lợi nhuận', AppTheme.pastelLavenderInk),
             ],
           ),
         ],
@@ -136,9 +137,9 @@ class _SalesLinePainter extends CustomPainter {
   final _SalesAxis axis;
   _SalesLinePainter(this.points, this.axis);
 
-  static const revenueColor = Color(0xFF047857);
-  static const cogsColor = Color(0xFFB45309);
-  static const profitColor = Color(0xFF4F46E5);
+  static const revenueColor = AppTheme.pastelMintInk;
+  static const cogsColor = AppTheme.pastelCreamInk;
+  static const profitColor = AppTheme.pastelLavenderInk;
 
   @override
   void paint(Canvas canvas, Size size) {

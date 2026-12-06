@@ -450,28 +450,47 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
 
   Widget _buildSearch() {
     return Container(
-      color: AppTheme.surface,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: TextField(
-        controller: _searchController,
-        textInputAction: TextInputAction.search,
-        onChanged: _onSearchChanged,
-        onSubmitted: (value) {
-          _debounce?.cancel();
-          setState(() => _keyword = value.trim());
-          _load();
-        },
-        decoration: InputDecoration(
-          hintText: 'Tìm mã phiếu, NCC, mã PO hoặc SKU',
-          prefixIcon: const Icon(Icons.search_rounded, size: 19),
-          suffixIcon: _searchController.text.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 17),
-                  tooltip: 'Xóa tìm kiếm',
-                  onPressed: _clearSearch,
-                ),
-          isDense: true,
+      color: AppTheme.background,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+          boxShadow: AppTheme.softShadow,
+        ),
+        child: TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: _onSearchChanged,
+          onSubmitted: (value) {
+            _debounce?.cancel();
+            setState(() => _keyword = value.trim());
+            _load();
+          },
+          decoration: InputDecoration(
+            hintText: 'Tìm mã phiếu, NCC, mã PO hoặc SKU',
+            prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppTheme.muted),
+            suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 17),
+                    tooltip: 'Xóa tìm kiếm',
+                    onPressed: _clearSearch,
+                  ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              borderSide: const BorderSide(color: AppTheme.accent, width: 1.5),
+            ),
+            isDense: true,
+          ),
         ),
       ),
     );
@@ -480,7 +499,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   Widget _buildFilters() {
     final range = _dateRange;
     return Container(
-      color: AppTheme.surface,
+      color: AppTheme.background,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -599,12 +618,11 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
     final summary = _summary;
     final missingDetail = _receipts.length > _maxDetailFetches;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.border),
+        color: AppTheme.pastelCream,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
       ),
       child: Row(
         children: [
@@ -759,17 +777,21 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   Widget _buildCard(PurchaseReceipt receipt) {
     final status = receiptStatusColor(receipt.status);
     final cancelled = receipt.status.toUpperCase() == 'CANCELLED';
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppTheme.border),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => _openDetail(receipt),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+          onTap: () => _openDetail(receipt),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -862,6 +884,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

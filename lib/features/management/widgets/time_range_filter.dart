@@ -182,20 +182,21 @@ class _TimeRangeFilterState extends State<TimeRangeFilter> {
           final active = _range == range;
           return InkWell(
             onTap: () => _select(range),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppTheme.radiusPill),
             child: Container(
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 13),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: active ? AppTheme.accent : AppTheme.background,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: active ? AppTheme.accent : AppTheme.border),
+                color: active ? AppTheme.primary : AppTheme.surface,
+                borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                border: Border.all(color: active ? AppTheme.primary : AppTheme.border),
+                boxShadow: active ? AppTheme.softShadow : null,
               ),
               child: Text(
                 _label(range),
                 style: TextStyle(
                   fontSize: 11.5,
-                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                   color: active ? Colors.white : AppTheme.muted,
                 ),
               ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
+import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/lots/screens/lots_screen.dart';
 import 'package:abc_app/features/scrap/screens/scrap_list_screen.dart';
 
@@ -28,23 +29,10 @@ class _LotsAndScrapScreenState extends State<LotsAndScrapScreen>
       body: SafeArea(
         child: Column(
           children: [
-            Container(
-              color: AppTheme.surface,
-              child: TabBar(
-                controller: _tabController,
-                labelColor: AppTheme.accent,
-                unselectedLabelColor: AppTheme.muted,
-                indicatorColor: AppTheme.accent,
-                indicatorWeight: 2,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-                tabs: const [
-                  Tab(text: 'Lô hàng'),
-                  Tab(text: 'Phiếu hủy'),
-                ],
-              ),
+            PastelSegmentedTabBar(
+              controller: _tabController,
+              tabs: const ['Lô hàng', 'Phiếu hủy'],
             ),
-            const Divider(height: 1, color: AppTheme.border),
             Expanded(
               child: TabBarView(
                 controller: _tabController,

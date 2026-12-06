@@ -1,44 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:abc_app/core/theme/app_theme.dart';
 
-/// Ngôn ngữ thị giác của khối Hàng hóa / POS.
-///
-/// Toàn bộ mã màu được lấy mẫu pixel trực tiếp từ 2 ảnh thiết kế:
-/// - `abc-app/sku.png`            (danh sách hàng hóa)
-/// - `abc-app/thêm hàng hóa.png`  (thêm mới hàng hóa)
-///
-/// Không chỉnh màu theo cảm tính; nếu thiết kế đổi thì đo lại ảnh rồi sửa ở đây,
-/// không sửa rải rác trong từng màn.
+/// Ngôn ngữ thị giác của khối Hàng hóa / POS, đồng bộ với hệ thống Pastel & Coral.
 class ProductUi {
-  // --- Bảng màu chung (sku.png) ---
-  static const Color bg = Color(0xFFFAF8FF);
-  static const Color card = Color(0xFFFFFFFF);
-  static const Color cardBorder = Color(0xFFF7EBE9);
-  static const Color line = Color(0xFFF5E5E3);
-  static const Color ink = Color(0xFF131B2E);
-  static const Color sub = Color(0xFF5C403C);
-  static const Color primary = Color(0xFFB70011);
-  static const Color warn = Color(0xFF894900);
-  static const Color danger = Color(0xFFBA1A1A);
-  static const Color button = Color(0xFFDC2626);
-  static const Color green = Color(0xFF006D30);
-  static const Color outPillBg = Color(0xFFFFECEA);
-  static const Color tile = Color(0xFFF2EFEF);
+  static const Color bg = AppTheme.background;
+  static const Color card = AppTheme.surface;
+  static const Color cardBorder = AppTheme.border;
+  static const Color line = AppTheme.border;
+  static const Color ink = AppTheme.primary;
+  static const Color sub = AppTheme.muted;
+  static const Color primary = AppTheme.accent;
+  static const Color warn = AppTheme.warning;
+  static const Color danger = AppTheme.danger;
+  static const Color button = AppTheme.accent;
+  static const Color green = AppTheme.success;
+  static const Color outPillBg = AppTheme.accentBg;
+  static const Color tile = AppTheme.surfaceMuted;
 
-  // --- Bổ sung cho màn thêm hàng hóa (thêm hàng hóa.png) ---
-  static const Color formBg = Color(0xFFF2F3FF);
-  static const Color fieldBg = Color(0xFFF7F8FF);
-  static const Color fieldBorder = Color(0xFFE2E7FF);
-  static const Color softLine = Color(0xFFEAEDFF);
-  static const Color roseTile = Color(0xFFF8EEF5);
-  static const Color greenTile = Color(0xFFE7F5EA);
-  static const Color peachTile = Color(0xFFFFDCC3);
-  static const Color peachInk = Color(0xFF7A3D00);
+  static const Color formBg = AppTheme.background;
+  static const Color fieldBg = AppTheme.surface;
+  static const Color fieldBorder = AppTheme.border;
+  static const Color softLine = AppTheme.border;
+  static const Color roseTile = AppTheme.pastelBlush;
+  static const Color greenTile = AppTheme.pastelMint;
+  static const Color peachTile = AppTheme.pastelCream;
+  static const Color peachInk = AppTheme.pastelCreamInk;
 
-  /// Nhãn trường nhập — đo trên mockup tối hơn `sub` một bậc.
-  static const Color label = Color(0xFF3B3230);
+  static const Color label = AppTheme.primary;
 
-  /// Font hiển thị: Playfair Display (đã nhúng, có dấu tiếng Việt).
-  static const String font = 'PlayfairDisplay';
+  /// Font sans-serif hiện đại đồng bộ toàn ứng dụng.
+  static const String font = 'Roboto';
 
   static TextStyle t(
     double size,

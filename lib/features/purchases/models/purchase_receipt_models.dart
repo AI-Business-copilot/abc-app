@@ -228,11 +228,11 @@ String receiptStatusLabel(String status) {
 Color receiptStatusColor(String status) {
   switch (status.toUpperCase()) {
     case 'RECEIVED':
-      return const Color(0xFF047857);
+      return const Color(0xFF0E8A62);
     case 'CANCELLED':
-      return const Color(0xFFC1121F);
+      return const Color(0xFFEA3A2C);
     default:
-      return const Color(0xFF64748B);
+      return const Color(0xFF7A828E);
   }
 }
 

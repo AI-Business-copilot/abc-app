@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
+import 'package:abc_app/core/widgets/app_widgets.dart';
 import '../models/pos_model.dart';
 import '../services/pos_service.dart';
 import '../../products/models/product_model.dart';
@@ -134,26 +135,30 @@ class _PosScreenState extends State<PosScreen> with SingleTickerProviderStateMix
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        title: const Text('Bán hàng POS (MOB-03)'),
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppTheme.primary,
-          indicatorColor: AppTheme.primary,
-          tabs: [
-            Tab(text: 'Tạo đơn (${_cart.length})'),
-            Tab(text: 'Lịch sử (${_orders.length})'),
-          ],
-        ),
+        title: const Text('Bán hàng POS'),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary))
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildCreateOrderTab(),
-                _buildOrderHistoryTab(),
-              ],
-            ),
+      body: Column(
+        children: [
+          PastelSegmentedTabBar(
+            controller: _tabController,
+            tabs: [
+              'Tạo đơn (${_cart.length})',
+              'Lịch sử (${_orders.length})',
+            ],
+          ),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent))
+                : TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildCreateOrderTab(),
+                      _buildOrderHistoryTab(),
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -167,60 +172,82 @@ class _PosScreenState extends State<PosScreen> with SingleTickerProviderStateMix
     return Column(
       children: [
         // Search & Scanner
-        Container(
-          padding: const EdgeInsets.all(12),
-          color: AppTheme.surface,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
           child: Row(
             children: [
               Expanded(
-                child: TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Tìm món hoặc SKU để thêm...',
-                    prefixIcon: Icon(Icons.search_rounded, size: 18),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                    boxShadow: AppTheme.softShadow,
                   ),
-                  onChanged: (val) => setState(() => _searchKeyword = val),
+                  child: TextField(
+                    decoration: InputDecoration(
+                      hintText: 'Tìm món hoặc SKU để thêm...',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppTheme.muted),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                        borderSide: const BorderSide(color: AppTheme.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                        borderSide: const BorderSide(color: AppTheme.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                        borderSide: const BorderSide(color: AppTheme.accent, width: 1.5),
+                      ),
+                    ),
+                    onChanged: (val) => setState(() => _searchKeyword = val),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: _handleScanBarcode,
-                icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
-                style: IconButton.styleFrom(backgroundColor: AppTheme.primary),
+              const SizedBox(width: 10),
+              SoftIconButton(
+                icon: Icons.qr_code_scanner_rounded,
+                backgroundColor: AppTheme.accent,
+                iconColor: Colors.white,
+                size: 46,
+                onTap: _handleScanBarcode,
               ),
             ],
           ),
         ),
-        const Divider(height: 1, color: AppTheme.border),
 
         // Products List to pick
         Expanded(
           flex: 4,
           child: ListView.separated(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
             itemCount: filtered.length,
-            separatorBuilder: (ctx, idx) => const SizedBox(height: 6),
+            separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
             itemBuilder: (context, idx) {
               final prod = filtered[idx];
-              return Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppTheme.surface,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppTheme.border),
-                ),
+              final pastel = AppTheme.pastelTileAt(idx);
+              return SoftSurfaceCard(
+                elevated: true,
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(prod.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                    const SizedBox(height: 4),
+                    Text(prod.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.primary)),
+                    const SizedBox(height: 8),
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: prod.variants.map((v) {
                         return ActionChip(
-                          avatar: const Icon(Icons.add, size: 14),
-                          label: Text('${v.title} • ${_currency.format(v.basePrice)}', style: const TextStyle(fontSize: 11)),
+                          backgroundColor: pastel.bg,
+                          side: BorderSide.none,
+                          shape: const StadiumBorder(),
+                          avatar: Icon(Icons.add_circle_outline_rounded, size: 15, color: pastel.ink),
+                          label: Text(
+                            '${v.title} • ${_currency.format(v.basePrice)}',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: pastel.ink),
+                          ),
                           onPressed: () => _addToCart(prod, v),
                         );
                       }).toList(),
@@ -235,32 +262,36 @@ class _PosScreenState extends State<PosScreen> with SingleTickerProviderStateMix
         // Cart Drawer
         if (_cart.isNotEmpty)
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
             decoration: const BoxDecoration(
               color: AppTheme.surface,
-              border: Border(top: BorderSide(color: AppTheme.border)),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              boxShadow: AppTheme.barShadow,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    const Text('Giỏ hàng tạm tính: ', style: TextStyle(fontWeight: FontWeight.w600)),
-                    const Spacer(),
-                    Text(_currency.format(_cartTotal), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.primary)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _isCheckingOut ? null : _handleCheckout,
-                    child: _isCheckingOut
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : Text('Thanh toán ${_cart.length} món (${_currency.format(_cartTotal)})'),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const Text('Giỏ hàng tạm tính:', style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.muted)),
+                      const Spacer(),
+                      Text(_currency.format(_cartTotal), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppTheme.accent)),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: CoralPillButton(
+                      label: 'Thanh toán ${_cart.length} món (${_currency.format(_cartTotal)})',
+                      icon: Icons.check_circle_outline_rounded,
+                      isLoading: _isCheckingOut,
+                      onPressed: _isCheckingOut ? null : _handleCheckout,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
       ],
@@ -278,28 +309,24 @@ class _PosScreenState extends State<PosScreen> with SingleTickerProviderStateMix
       separatorBuilder: (ctx, idx) => const SizedBox(height: 8),
       itemBuilder: (context, idx) {
         final ord = _orders[idx];
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppTheme.border),
-          ),
+        return SoftSurfaceCard(
+          elevated: true,
+          padding: const EdgeInsets.all(14),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Mã đơn: #${ord.code}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                    const SizedBox(height: 2),
-                    Text('${ord.itemCount} món • ${ord.status}', style: const TextStyle(fontSize: 11.5, color: AppTheme.muted)),
+                    Text('Mã đơn: #${ord.code}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    const SizedBox(height: 3),
+                    Text('${ord.itemCount} món • ${ord.status}', style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
                   ],
                 ),
               ),
               Text(
                 _currency.format(ord.finalAmount),
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppTheme.primary),
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppTheme.accent),
               ),
             ],
           ),

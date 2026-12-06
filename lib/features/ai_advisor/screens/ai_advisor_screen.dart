@@ -52,7 +52,7 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        title: const Text('AI Business Advisor (MOB-07)'),
+        title: const Text('AI Business Copilot'),
       ),
       body: Column(
         children: [
@@ -70,9 +70,15 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
                     constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: msg.isUser ? AppTheme.primary : AppTheme.surface,
-                      borderRadius: BorderRadius.circular(12),
+                      color: msg.isUser ? AppTheme.accent : AppTheme.surface,
+                      borderRadius: BorderRadius.only(
+                        topLeft: const Radius.circular(20),
+                        topRight: const Radius.circular(20),
+                        bottomLeft: Radius.circular(msg.isUser ? 20 : 6),
+                        bottomRight: Radius.circular(msg.isUser ? 6 : 20),
+                      ),
                       border: msg.isUser ? null : Border.all(color: AppTheme.border),
+                      boxShadow: msg.isUser ? AppTheme.coralShadow : AppTheme.softShadow,
                     ),
                     child: Text(
                       msg.text,
@@ -123,9 +129,21 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
                     child: TextField(
                       controller: _textController,
                       style: const TextStyle(fontSize: 13.5),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'Hỏi AI về kinh doanh, tồn kho...',
-                        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                          borderSide: const BorderSide(color: AppTheme.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                          borderSide: const BorderSide(color: AppTheme.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                          borderSide: const BorderSide(color: AppTheme.accent, width: 1.5),
+                        ),
                       ),
                       onSubmitted: _sendMessage,
                     ),
@@ -134,7 +152,7 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
                   IconButton.filled(
                     onPressed: () => _sendMessage(_textController.text),
                     icon: const Icon(Icons.send_rounded, size: 18),
-                    style: IconButton.styleFrom(backgroundColor: AppTheme.primary),
+                    style: IconButton.styleFrom(backgroundColor: AppTheme.accent),
                   ),
                 ],
               ),
@@ -147,9 +165,19 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
 
   Widget _buildQuickChip(String label) {
     return Padding(
-      padding: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.only(right: 8),
       child: ActionChip(
-        label: Text(label, style: const TextStyle(fontSize: 11.5)),
+        backgroundColor: AppTheme.pastelLavender,
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        label: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.pastelLavenderInk,
+          ),
+        ),
         onPressed: () => _sendMessage(label),
       ),
     );

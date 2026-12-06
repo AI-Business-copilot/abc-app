@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/features/products/models/product_model.dart';
 import 'package:abc_app/features/products/services/products_service.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
@@ -55,9 +56,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
   // 'default' | 'stock_asc' | 'stock_desc' | 'price_desc'
   String _sortMode = 'default';
 
-  static const Color _bgCream = Color(0xFFFDFBF7);
-  static const Color _brandRed = Color(0xFFB91C1C);
-  static const Color _cardBorder = Color(0xFFEFECE6);
+  static const Color _bgCream = AppTheme.background;
+  static const Color _brandRed = AppTheme.accent;
+  static const Color _cardBorder = AppTheme.border;
 
   @override
   void initState() {
@@ -187,7 +188,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
             children: [
               const Text(
                 'Tùy chọn & Bộ lọc nâng cao',
-                style: TextStyle(fontFamily: 'PlayfairDisplay', fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.primary),
               ),
               const SizedBox(height: 14),
               ListTile(
@@ -258,7 +259,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
             children: [
               Text(
                 item.displayName,
-                style: const TextStyle(fontFamily: 'PlayfairDisplay', fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.primary),
               ),
               Text('SKU: ${item.variant.sku}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
               const Divider(height: 20),
@@ -335,12 +336,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: const [
                         Text(
-                          'Danh Sách Hàng Hóa',
+                          'Danh sách hàng hóa',
                           style: TextStyle(
-                            fontFamily: 'PlayfairDisplay',
-                            fontSize: 25,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A),
+                            fontSize: 23,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primary,
                             letterSpacing: -0.4,
                           ),
                         ),
@@ -348,9 +348,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         Text(
                           'Quản lý và tra cứu tất cả sản phẩm trong cửa hàng',
                           style: TextStyle(
-                            fontFamily: 'PlayfairDisplay',
                             fontSize: 12.5,
-                            color: Color(0xFF64748B),
+                            color: AppTheme.muted,
                           ),
                         ),
                       ],
@@ -368,10 +367,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           Text(
                             'Bộ lọc',
                             style: TextStyle(
-                              fontFamily: 'PlayfairDisplay',
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.primary,
                             ),
                           ),
                         ],
@@ -392,19 +390,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       height: 46,
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                         border: Border.all(color: _cardBorder),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x06000000), blurRadius: 6, offset: Offset(0, 2)),
-                        ],
+                        boxShadow: AppTheme.softShadow,
                       ),
                       child: TextField(
                         controller: _searchController,
-                        style: const TextStyle(fontFamily: 'PlayfairDisplay', fontSize: 13.5, color: Color(0xFF0F172A)),
+                        style: const TextStyle(fontSize: 13.5, color: AppTheme.primary),
                         decoration: InputDecoration(
                           hintText: 'Tìm kiếm sản phẩm, mã SKU, barcode...',
-                          hintStyle: const TextStyle(fontFamily: 'PlayfairDisplay', fontSize: 13, color: Color(0xFF94A3B8)),
+                          hintStyle: const TextStyle(fontSize: 13, color: AppTheme.subtle),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           contentPadding: const EdgeInsets.symmetric(vertical: 13),
                           prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
                           suffixIcon: Row(
@@ -478,10 +476,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
               child: Text(
                 'Hiển thị ${displayList.length} / ${all.length} biến thể',
                 style: const TextStyle(
-                  fontFamily: 'PlayfairDisplay',
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF475569),
+                  color: AppTheme.muted,
                 ),
               ),
             ),
@@ -567,10 +564,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
           child: Text(
             label,
             style: TextStyle(
-              fontFamily: 'PlayfairDisplay',
               fontSize: 12,
-              fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-              color: active ? Colors.white : (textColor ?? const Color(0xFF334155)),
+              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+              color: active ? Colors.white : (textColor ?? AppTheme.primary),
             ),
           ),
         ),
@@ -588,11 +584,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
       padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
           border: Border.all(color: _cardBorder, width: 1.0),
-          boxShadow: const [
-            BoxShadow(color: Color(0x07000000), blurRadius: 10, offset: Offset(0, 3)),
-          ],
+          boxShadow: AppTheme.softShadow,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
