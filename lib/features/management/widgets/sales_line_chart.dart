@@ -8,13 +8,36 @@ import '../models/report_models.dart';
 
 /// Biểu đồ đường 3 chỉ số doanh thu / giá vốn / lợi nhuận.
 /// Vẽ bằng CustomPaint để không thêm dependency biểu đồ cho app.
-class SalesLineChart extends StatelessWidget {
+///
+/// Nhãn ngày bên dưới đặt đúng theo toạ độ của từng chấm. Người dùng chạm
+/// hoặc trỏ vào một mốc để xem số tiền cụ thể của ngày đó.
+class SalesLineChart extends StatefulWidget {
   final List<SalesPoint> points;
 
   const SalesLineChart({super.key, required this.points});
 
   @override
+  State<SalesLineChart> createState() => _SalesLineChartState();
+}
+
+class _SalesLineChartState extends State<SalesLineChart> {
+  static const _chartHeight = 170.0;
+  static final _dateTooltipFmt = DateFormat('dd/MM/yyyy');
+  static final _dateAxisFmt = DateFormat('dd/MM');
+
+  int? _activeIndex;
+
+  @override
+  void didUpdateWidget(covariant SalesLineChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.points, widget.points)) {
+      _activeIndex = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final points = widget.points;
     if (points.isEmpty) {
       return Container(
         height: 180,
@@ -31,8 +54,11 @@ class SalesLineChart extends StatelessWidget {
       );
     }
 
-    final dateFmt = DateFormat('dd/MM');
     final axis = _SalesAxis.fromPoints(points);
+    final active = _activeIndex != null && _activeIndex! < points.length
+        ? _activeIndex
+        : null;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       decoration: BoxDecoration(
@@ -44,15 +70,45 @@ class SalesLineChart extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Số tiền (VND)',
-            style: TextStyle(fontSize: 10, color: AppTheme.subtle),
+          Row(
+            children: [
+              const Text(
+                'Số tiền (VND)',
+                style: TextStyle(fontSize: 10, color: AppTheme.subtle),
+              ),
+              const Spacer(),
+              if (active != null)
+                Text(
+                  _dateTooltipFmt.format(points[active].date),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.primary,
+                  ),
+                ),
+            ],
           ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 52,
+            child: active == null
+                ? const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Chạm vào một điểm để xem số tiền.',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, color: AppTheme.subtle),
+                    ),
+                  )
+                : _buildReadout(points[active]),
+          ),
+          const SizedBox(height: 2),
           Row(
             children: [
               SizedBox(
                 width: 48,
-                height: 170,
+                height: _chartHeight,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Column(
@@ -78,32 +134,49 @@ class SalesLineChart extends StatelessWidget {
               ),
               Expanded(
                 child: SizedBox(
-                  height: 170,
-                  child: CustomPaint(painter: _SalesLinePainter(points, axis)),
+                  height: _chartHeight,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      return MouseRegion(
+                        cursor: SystemMouseCursors.precise,
+                        onHover: (event) =>
+                            _updateActive(event.localPosition.dx, width),
+                        onExit: (_) => _clearActive(),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapUp: (details) =>
+                              _updateActive(details.localPosition.dx, width),
+                          child: CustomPaint(
+                            key: const ValueKey('sales-line-chart-canvas'),
+                            size: Size(width, _chartHeight),
+                            painter: _SalesLinePainter(
+                              points,
+                              axis,
+                              activeIndex: active,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                dateFmt.format(points.first.date),
-                style: const TextStyle(fontSize: 10, color: AppTheme.subtle),
-              ),
-              if (points.length > 2)
-                Text(
-                  dateFmt.format(points[points.length ~/ 2].date),
-                  style: const TextStyle(fontSize: 10, color: AppTheme.subtle),
+              const SizedBox(width: 48),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) =>
+                      _buildDateAxis(points, constraints.maxWidth),
                 ),
-              Text(
-                dateFmt.format(points.last.date),
-                style: const TextStyle(fontSize: 10, color: AppTheme.subtle),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 14,
             children: [
@@ -115,6 +188,104 @@ class SalesLineChart extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  void _updateActive(double dx, double width) {
+    if (widget.points.length <= 1) {
+      if (_activeIndex != 0) setState(() => _activeIndex = 0);
+      return;
+    }
+    final usable = width - 8;
+    final ratio = usable <= 0 ? 0.5 : ((dx - 4) / usable).clamp(0.0, 1.0);
+    final index = (ratio * (widget.points.length - 1)).round();
+    if (index != _activeIndex) setState(() => _activeIndex = index);
+  }
+
+  void _clearActive() {
+    if (_activeIndex != null) setState(() => _activeIndex = null);
+  }
+
+  Widget _buildReadout(SalesPoint point) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 1,
+          children: [
+            _readoutValue(
+              'Doanh thu',
+              point.revenueCents,
+              AppTheme.pastelMintInk,
+            ),
+            _readoutValue('Giá vốn', point.cogsCents, AppTheme.pastelCreamInk),
+            _readoutValue(
+              'Lợi nhuận',
+              point.profitCents,
+              AppTheme.pastelLavenderInk,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _readoutValue(String label, int cents, Color color) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$label ',
+            style: const TextStyle(fontSize: 9, color: AppTheme.muted),
+          ),
+          TextSpan(
+            text: formatDecimalMoney(centsToDecimalMoney(cents)),
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDateAxis(List<SalesPoint> points, double width) {
+    final indices = <int>{
+      0,
+      if (points.length > 2) points.length ~/ 2,
+      points.length - 1,
+    };
+    return SizedBox(
+      height: 15,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final index in indices)
+            Positioned(
+              left: _xAt(index, points.length, width),
+              top: 0,
+              child: FractionalTranslation(
+                translation: Offset(_labelAnchor(index, points.length), 0),
+                child: Text(
+                  _dateAxisFmt.format(points[index].date),
+                  style: const TextStyle(fontSize: 10, color: AppTheme.subtle),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Nhãn đầu/cuối bám mép chấm, nhãn giữa canh tâm đúng chấm.
+  double _labelAnchor(int index, int count) {
+    if (count <= 1) return -0.5;
+    if (index == 0) return 0;
+    if (index == count - 1) return -1;
+    return -0.5;
   }
 
   Widget _legend(String label, Color color) {
@@ -132,10 +303,29 @@ class SalesLineChart extends StatelessWidget {
   }
 }
 
+/// Toạ độ X của chấm thứ [index] trong vùng vẽ.
+double _xAt(int index, int count, double width) {
+  const inset = 4.0;
+  if (count <= 1) return width / 2;
+  return inset + (width - inset * 2) * index / (count - 1);
+}
+
+/// Toạ độ Y của một giá trị, khớp với 5 đường lưới của biểu đồ.
+double _yAt(int value, double height, _SalesAxis axis) {
+  const top = 8.0;
+  final bottom = height - 8;
+  if (axis.maxValue <= axis.minValue) return bottom;
+  return bottom -
+      (bottom - top) *
+          (value - axis.minValue) /
+          (axis.maxValue - axis.minValue);
+}
+
 class _SalesLinePainter extends CustomPainter {
   final List<SalesPoint> points;
   final _SalesAxis axis;
-  _SalesLinePainter(this.points, this.axis);
+  final int? activeIndex;
+  _SalesLinePainter(this.points, this.axis, {this.activeIndex});
 
   static const revenueColor = AppTheme.pastelMintInk;
   static const cogsColor = AppTheme.pastelCreamInk;
@@ -143,28 +333,33 @@ class _SalesLinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final left = 4.0;
+    const left = 4.0;
     final right = size.width - 4;
-    final top = 8.0;
+    const top = 8.0;
     final bottom = size.height - 8;
-    final width = right - left;
-    final height = bottom - top;
 
     final gridPaint = Paint()
       ..color = AppTheme.border
       ..strokeWidth = 1;
     for (var i = 0; i <= 4; i++) {
-      final y = top + height * i / 4;
+      final y = top + (bottom - top) * i / 4;
       canvas.drawLine(Offset(left, y), Offset(right, y), gridPaint);
     }
     if (axis.maxValue <= axis.minValue) return;
 
-    double xAt(int index) => points.length == 1
-        ? left + width / 2
-        : left + width * index / (points.length - 1);
-    double yAt(int value) =>
-        bottom -
-        height * (value - axis.minValue) / (axis.maxValue - axis.minValue);
+    double xAt(int index) => _xAt(index, points.length, size.width);
+    double yAt(int value) => _yAt(value, size.height, axis);
+
+    if (activeIndex != null) {
+      final x = xAt(activeIndex!);
+      canvas.drawLine(
+        Offset(x, top),
+        Offset(x, bottom),
+        Paint()
+          ..color = AppTheme.subtle.withValues(alpha: 0.35)
+          ..strokeWidth = 1,
+      );
+    }
 
     _drawSeries(
       canvas,
@@ -187,6 +382,31 @@ class _SalesLinePainter extends CustomPainter {
       xAt,
       yAt,
     );
+
+    if (activeIndex != null) {
+      final index = activeIndex!;
+      final point = points[index];
+      _drawActiveDot(
+        canvas,
+        Offset(xAt(index), yAt(point.revenueCents)),
+        revenueColor,
+      );
+      _drawActiveDot(
+        canvas,
+        Offset(xAt(index), yAt(point.cogsCents)),
+        cogsColor,
+      );
+      _drawActiveDot(
+        canvas,
+        Offset(xAt(index), yAt(point.profitCents)),
+        profitColor,
+      );
+    }
+  }
+
+  void _drawActiveDot(Canvas canvas, Offset center, Color color) {
+    canvas.drawCircle(center, 5.5, Paint()..color = AppTheme.surface);
+    canvas.drawCircle(center, 3.5, Paint()..color = color);
   }
 
   void _drawSeries(
@@ -226,7 +446,8 @@ class _SalesLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _SalesLinePainter oldDelegate) =>
       oldDelegate.points != points ||
       oldDelegate.axis.minValue != axis.minValue ||
-      oldDelegate.axis.maxValue != axis.maxValue;
+      oldDelegate.axis.maxValue != axis.maxValue ||
+      oldDelegate.activeIndex != activeIndex;
 }
 
 class _SalesAxis {

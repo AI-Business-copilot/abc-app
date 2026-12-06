@@ -54,7 +54,8 @@ class CashbookDataService {
     final transactions = <CashTransactionItem>[];
     for (final shift in shifts) {
       for (var txPage = 1; txPage <= maxTxPagesPerShift; txPage++) {
-        final result = await _service.getTransactions(shift.id, page: txPage, pageSize: 100);
+        // Backend /cash-shifts giới hạn pageSize tối đa 50; gửi 100 sẽ bị 400.
+        final result = await _service.getTransactions(shift.id, page: txPage, pageSize: 50);
         for (final tx in result.items) {
           final created = DateTime.tryParse(tx.createdAt);
           if (created != null && !range.containsDate(created)) continue;
