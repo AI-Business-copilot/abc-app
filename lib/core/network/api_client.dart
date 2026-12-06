@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../config/app_config.dart';
 import '../config/server_address_store.dart';
 
 class ApiClient {
@@ -18,8 +22,8 @@ class ApiClient {
     dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 10),
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 25),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -49,7 +53,21 @@ class ApiClient {
 
           return handler.next(options);
         },
-        onError: (DioException error, handler) {
+        onError: (DioException error, handler) async {
+          if (!kIsWeb &&
+              Platform.isAndroid &&
+              error.requestOptions.baseUrl == AppConfig.apiBaseUrlEmulator &&
+              (error.type == DioExceptionType.connectionTimeout ||
+                  error.type == DioExceptionType.connectionError)) {
+            try {
+              final newOptions = error.requestOptions;
+              newOptions.baseUrl = AppConfig.apiBaseUrlLan;
+              final response = await dio.fetch(newOptions);
+              return handler.resolve(response);
+            } catch (_) {
+              // Ignore a failed fallback and surface the original request error.
+            }
+          }
           return handler.next(error);
         },
       ),

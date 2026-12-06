@@ -43,11 +43,15 @@ class ProductItem {
   final String id;
   final String code;
   final String name;
+  final String? description;
+  final String? imageUrl;
+  final String? categoryId;
   final String? categoryPath;
   final String? categoryName;
   final int totalStock;
   final double retailValue;
   final double avgPrice;
+  final String unitOfMeasure;
   final List<ProductVariant> variants;
   /// True when the product tracks lots (cosmetics). Clothes have no lot and no expiry.
   final bool hasLotTracking;
@@ -56,11 +60,15 @@ class ProductItem {
     required this.id,
     required this.code,
     required this.name,
+    this.description,
+    this.imageUrl,
+    this.categoryId,
     this.categoryPath,
     this.categoryName,
     required this.totalStock,
     required this.retailValue,
     required this.avgPrice,
+    this.unitOfMeasure = 'cái',
     required this.variants,
     this.hasLotTracking = false,
   });
@@ -75,11 +83,17 @@ class ProductItem {
       id: json['id'] ?? '',
       code: json['code'] ?? '',
       name: json['name'] ?? '',
+      description: json['description'],
+      imageUrl: json['imageUrl'],
+      categoryId: json['categoryId'],
       categoryPath: json['categoryPath'],
       categoryName: json['categoryName'],
       totalStock: (json['stockQty'] as num? ?? 0).toInt(),
       retailValue: (json['retailValue'] as num? ?? 0).toDouble(),
       avgPrice: (json['avgPrice'] as num? ?? 0).toDouble(),
+      unitOfMeasure: (json['unitOfMeasure'] as String?)?.trim().isNotEmpty == true
+          ? json['unitOfMeasure'] as String
+          : 'cái',
       variants: variantsList,
       hasLotTracking: json['hasLotTracking'] == true,
     );

@@ -62,10 +62,7 @@ class AuthService {
   static String? get userId => _userId;
   static List<String> get permissions => _permissions;
   static bool get isOwner => _role == 'OWNER';
-
-  /// An employee of the business. Since the business custom RBAC each business has its own
-  /// staff role, whose code is `BIZ_<uuid>` and not the global `STAFF` template, so the staff
-  /// are everyone in the business who is not the Owner.
+  /// Business-specific staff roles may use custom codes rather than `STAFF`.
   static bool get isStaff => _role != null && _role != 'OWNER';
 
   static bool hasPermission(String code) => _permissions.contains(code);
@@ -80,6 +77,31 @@ class AuthService {
     );
   }
 
+  /// Đăng ký tài khoản mới bằng Email và Mật khẩu.
+  Future<AuthResponse> signUpWithEmail({
+    required String email,
+    required String password,
+    String? fullName,
+  }) async {
+    return await _supabase.auth.signUp(
+      email: email.trim(),
+      password: password,
+      data: fullName != null && fullName.trim().isNotEmpty
+          ? {'full_name': fullName.trim()}
+          : null,
+    );
+  }
+
+  /// Gửi liên kết đặt lại mật khẩu về email.
+  Future<void> sendPasswordResetEmail({
+    required String email,
+  }) async {
+    await _supabase.auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: AppConfig.oauthRedirectUrl,
+    );
+  }
+
   /// Đăng nhập bằng Google thông qua OAuth của Supabase.
   ///
   /// Mở trình duyệt hệ thống, sau đó Supabase trả kết quả về app qua deep link
@@ -89,8 +111,6 @@ class AuthService {
     return await _supabase.auth.signInWithOAuth(
       OAuthProvider.google,
       redirectTo: AppConfig.oauthRedirectUrl,
-      // Google rejects embedded webviews (SFSafariViewController / Custom Tabs).
-      // supabase_flutter forces this on Android only; iOS needs it explicitly.
       authScreenLaunchMode: LaunchMode.externalApplication,
       queryParams: const {'access_type': 'offline', 'prompt': 'consent'},
     );
@@ -103,8 +123,8 @@ class AuthService {
     final Map<String, dynamic> meData;
     try {
       meData = await fetchCurrentUserAndBusinesses();
-    } catch (_) {
-      return 'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin kết nối.';
+    } catch (e) {
+      return 'Lỗi gọi API backend: $e';
     }
 
     final business = meData['business'];
@@ -134,6 +154,12 @@ class AuthService {
       switch (error.code) {
         case 'email_not_confirmed':
           return 'Email chưa được xác nhận. Hãy mở email xác nhận tài khoản rồi thử đăng nhập lại.';
+        case 'user_already_exists':
+          return 'Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác.';
+        case 'weak_password':
+          return 'Mật khẩu phải có ít nhất 6 ký tự.';
+        case 'over_email_send_rate_limit':
+          return 'Hệ thống đang bận hoặc gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.';
         case 'invalid_credentials':
           return 'Email hoặc mật khẩu không đúng.';
         case 'user_not_found':

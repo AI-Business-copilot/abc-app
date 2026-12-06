@@ -2,6 +2,32 @@
 // The shapes mirror `abc-frontend/src/types/audit.ts` and the `formatAuditItem`
 // payload of `abc-backend/src/modules/inventory/services/audit.service.ts`.
 
+enum AuditType {
+  newLots,
+  reAudit;
+
+  static AuditType fromCode(String? code) {
+    return (code ?? '').toUpperCase() == 'RE_AUDIT'
+        ? AuditType.reAudit
+        : AuditType.newLots;
+  }
+
+  String get code => this == AuditType.reAudit ? 'RE_AUDIT' : 'NEW_LOTS';
+}
+
+enum LotMode {
+  existing,
+  newLot;
+
+  static LotMode fromCode(String? code) {
+    return (code ?? '').toUpperCase() == 'NEW'
+        ? LotMode.newLot
+        : LotMode.existing;
+  }
+
+  String get code => this == LotMode.existing ? 'EXISTING' : 'NEW';
+}
+
 enum AuditStatus {
   /// The owner is still preparing it: nothing is locked and it can be deleted.
   draft,
@@ -803,6 +829,7 @@ class ScannedLotItem {
 class StockAudit {
   final String id;
   final String auditCode;
+  final AuditType auditType;
   /// What the audit covers. The scope decided which rows the audit got.
   final AuditScopeType scopeType;
   final AuditStatus status;
@@ -825,6 +852,7 @@ class StockAudit {
   const StockAudit({
     required this.id,
     required this.auditCode,
+    this.auditType = AuditType.newLots,
     required this.scopeType,
     required this.status,
     required this.isLockedForAudit,
@@ -847,6 +875,7 @@ class StockAudit {
     return StockAudit(
       id: json['id']?.toString() ?? '',
       auditCode: json['auditCode']?.toString() ?? '',
+      auditType: AuditType.fromCode(json['auditType']?.toString()),
       scopeType: AuditScopeType.fromCode(json['scopeType']?.toString()),
       status: AuditStatus.fromCode(json['status']?.toString()),
       isLockedForAudit: json['isLockedForAudit'] == true,
@@ -881,6 +910,8 @@ class StockAuditItem {
   final String? lotId;
   final String? lotItemId;
   final String? lotNumber;
+  final LotMode lotMode;
+  final bool isNewLot;
   final DateTime? expirationDate;
   final DateTime? manufacturingDate;
   final DateTime? lotExpirationDate;
@@ -929,6 +960,8 @@ class StockAuditItem {
     this.lotId,
     this.lotItemId,
     this.lotNumber,
+    this.lotMode = LotMode.existing,
+    this.isNewLot = false,
     this.expirationDate,
     this.manufacturingDate,
     this.lotExpirationDate,
@@ -980,6 +1013,8 @@ class StockAuditItem {
       lotId: json['lotId']?.toString(),
       lotItemId: json['lotItemId']?.toString(),
       lotNumber: json['lotNumber']?.toString(),
+      lotMode: LotMode.fromCode(json['lotMode']?.toString()),
+      isNewLot: json['isNewLot'] == true,
       expirationDate: _toDate(json['expirationDate']),
       manufacturingDate: _toDate(json['manufacturingDate']),
       lotExpirationDate: _toDate(json['lotExpirationDate']),
