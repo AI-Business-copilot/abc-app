@@ -39,6 +39,14 @@ dependencies:
   shared_preferences: ^2.5.6
   intl: ^0.20.3
   mobile_scanner: ^7.5.0
+  image_picker: ^1.1.2
+  # Deep linking for the Supabase OAuth (PKCE) callback.
+  app_links: ^7.0.0
+  url_launcher: ^6.3.2
+  # F08: disposal dossier PDF + lot label printing.
+  pdf: ^3.11.1
+  printing: ^5.13.0
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +69,19 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # The dossier PDF and the lot labels are built offline, so the Noto Sans faces are bundled.
+  # They cover the Vietnamese diacritics, which otherwise print as empty boxes.
+  assets:
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
+
+  fonts:
+    - family: NotoSans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
+        - asset: assets/fonts/NotoSans-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:
