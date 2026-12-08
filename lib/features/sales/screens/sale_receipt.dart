@@ -99,7 +99,7 @@ class SaleReceipt {
           ),
           row('TỔNG THANH TOÁN', moneyLabel(order['totalNetAmount'])),
           pw.Divider(),
-          for (final payment in records(order['orderPayments']))
+          for (final payment in records(order['orderPayments'])) ...[
             row(
               payment['paymentMethod'] == 'CASH'
                   ? 'Tiền mặt'
@@ -108,6 +108,13 @@ class SaleReceipt {
                   : 'Chuyển khoản',
               moneyLabel(payment['amount']),
             ),
+            if (payment['paymentMethod'] == 'CASH' &&
+                payment['cashReceived'] != null &&
+                payment['changeAmount'] != null) ...[
+              row('Tiền khách đưa', moneyLabel(payment['cashReceived'])),
+              row('Tiền thối lại', moneyLabel(payment['changeAmount'])),
+            ],
+          ],
           pw.Center(child: pw.Text('Cảm ơn quý khách!')),
         ],
       ),

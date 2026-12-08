@@ -112,7 +112,7 @@ class FakeSales extends SalesService {
   Completer<void>? pendingPreview;
   bool disconnect = false;
   Completer<void>? pendingPayment;
-  String? method, reference;
+  String? method, reference, cashReceived;
   Json? paidSnapshot;
   Json? createdPayload;
   @override
@@ -165,10 +165,12 @@ class FakeSales extends SalesService {
     Json order, {
     required String method,
     String reference = '',
+    String? cashReceived,
   }) async {
     payCalls++;
     this.method = method;
     this.reference = reference;
+    this.cashReceived = cashReceived;
     paidSnapshot = {...order};
     if (pendingPayment != null) await pendingPayment!.future;
     if (disconnect) {
@@ -177,7 +179,22 @@ class FakeSales extends SalesService {
         type: DioExceptionType.connectionError,
       );
     }
-    current = {...current, 'status': 'COMPLETED'};
+    current = {
+      ...current,
+      'status': 'COMPLETED',
+      'orderPayments': [
+        {
+          'paymentMethod': method,
+          'amount': order['totalNetAmount'],
+          'cashReceived': cashReceived,
+          'changeAmount': cashReceived == null
+              ? null
+              : (Money.parse(cashReceived) -
+                        Money.parse(order['totalNetAmount']))
+                    .toString(),
+        },
+      ],
+    };
     return current;
   }
 }
@@ -425,6 +442,23 @@ void main() {
       purchases = PurchasesService(dio: dio);
       sales = SalesService(dio: dio);
     });
+    test(
+      'POS only requests priced SKUs while purchasing still finds unpriced SKUs',
+      () async {
+        for (final search in ['', 'Nước', '8931234567890']) {
+          await sales.variants(search, categoryId: 'drinks');
+          expect(adapter.requests.last.uri.path, '/api/inventory/variants');
+          expect(adapter.requests.last.queryParameters['pricedOnly'], true);
+          expect(adapter.requests.last.queryParameters['search'], search);
+          expect(adapter.requests.last.queryParameters['categoryId'], 'drinks');
+        }
+        await purchases.variants('NEW');
+        expect(
+          adapter.requests.last.queryParameters.containsKey('pricedOnly'),
+          false,
+        );
+      },
+    );
     test('supplier catalog uses PUT and retirement uses DELETE', () async {
       await purchases.saveProduct('s1', {
         'variantId': 'v1',
@@ -544,6 +578,27 @@ void main() {
         });
       },
     );
+    test(
+      'cash payment sends tender separately and never submits client-calculated change',
+      () async {
+        await sales.pay(saleOrder(), method: 'CASH', cashReceived: '200000.00');
+        expect(adapter.requests.last.data, {
+          'confirmed': true,
+          'paymentMethod': 'CASH',
+          'amount': '150000.00',
+          'cashReceived': '200000.00',
+        });
+        await sales.pay(
+          saleOrder(),
+          method: 'BANK_TRANSFER',
+          cashReceived: '200000.00',
+        );
+        expect(
+          (adapter.requests.last.data as Json).containsKey('cashReceived'),
+          false,
+        );
+      },
+    );
     test('list queries preserve server pagination and filters', () async {
       adapter.result = {
         'items': [],
@@ -560,6 +615,18 @@ void main() {
       expect(result.total, 123);
       expect(adapter.requests.single.queryParameters['supplierId'], 's1');
     });
+    test(
+      'paid invoice reads use compact lists and omit stock ledger',
+      () async {
+        await sales.orders({'status': 'COMPLETED', 'page': 2});
+        expect(adapter.requests.last.queryParameters['compact'], true);
+        expect(adapter.requests.last.queryParameters['status'], 'COMPLETED');
+        expect(adapter.requests.last.queryParameters['page'], 2);
+        await sales.order('paid');
+        expect(adapter.requests.last.uri.path, '/api/sales/orders/paid');
+        expect(adapter.requests.last.queryParameters['includeLedger'], false);
+      },
+    );
   });
 
   group('Receipt preferences', () {
@@ -704,7 +771,7 @@ void main() {
       },
     );
     testWidgets(
-      'cash checkout requires tender and explicit confirmation; sends total only',
+      'cash checkout saves tender and shows saved change after completing payment',
       (tester) async {
         final api = FakeSales();
         await showScreen(tester, SaleDetailScreen(api: api, id: 'sale-1'));
@@ -720,7 +787,14 @@ void main() {
         await tapVisible(tester, pay);
         expect(api.payCalls, 1);
         expect(api.method, 'CASH');
+        expect(api.cashReceived, '200000.00');
         expect(api.paidSnapshot!['totalNetAmount'], '150000.00');
+        await tapVisible(tester, find.text('Lịch sử thanh toán'));
+        expect(
+          find.textContaining('Tiền khách đưa: 200.000 đ'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Tiền thối lại: 50.000 đ'), findsOneWidget);
         expect(
           find.text('Đã ghi nhận thanh toán và xuất kho.'),
           findsOneWidget,

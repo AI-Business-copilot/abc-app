@@ -76,7 +76,9 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
   @override
   void initState() {
     super.initState();
-    _shift = widget.api.shift('sales');
+    _shift = widget.order['status'] == 'DRAFT'
+        ? widget.api.shift('sales')
+        : Future.value(null);
     if (widget.automaticPrint && widget.order['status'] == 'COMPLETED') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -96,7 +98,9 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
     if (oldWidget.order != widget.order) {
       _confirmed = false;
       _uncertain = false;
-      _shift = widget.api.shift('sales');
+      _shift = widget.order['status'] == 'DRAFT'
+          ? widget.api.shift('sales')
+          : Future.value(null);
     }
   }
 
@@ -289,7 +293,7 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
                                 : moneyLabel(change),
                           ),
                           const Text(
-                            'Hệ thống chỉ ghi nhận đúng tổng đơn; tiền khách đưa và tiền thừa dùng để tính tại quầy.',
+                            'Tiền khách đưa và tiền thối lại được lưu cùng đơn và in trên bill.',
                           ),
                         ] else ...[
                           CommerceField(
@@ -331,6 +335,9 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
                                     reference: _method == 'BANK_TRANSFER'
                                         ? _reference.text
                                         : '',
+                                    cashReceived: !free && _method == 'CASH'
+                                        ? Money.parse(_received.text).toString()
+                                        : null,
                                   );
                                 } catch (_) {
                                   if (mounted) {
@@ -401,7 +408,15 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
                       : 'Chuyển khoản'} · ${moneyLabel(p['amount'])}',
                 ),
                 subtitle: Text(
-                  '${p['createdAt']} · ${p['paymentReference'] ?? ''}',
+                  [
+                    '${p['createdAt']} · ${p['paymentReference'] ?? ''}',
+                    if (p['paymentMethod'] == 'CASH' &&
+                        p['cashReceived'] != null &&
+                        p['changeAmount'] != null) ...[
+                      'Tiền khách đưa: ${moneyLabel(p['cashReceived'])}',
+                      'Tiền thối lại: ${moneyLabel(p['changeAmount'])}',
+                    ],
+                  ].join('\n'),
                 ),
               ),
             ),
