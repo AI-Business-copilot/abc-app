@@ -10,7 +10,7 @@ import 'app_config.dart';
 /// Thứ tự ưu tiên:
 ///   1. Giá trị đã lưu (người dùng nhập trong màn hình Cài đặt)
 ///   2. `--dart-define=API_BASE_URL=...`
-///   3. Mặc định theo nền tảng (Android -> IP LAN, còn lại -> localhost)
+///   3. Mặc định theo nền tảng (Android -> emulator, còn lại -> localhost)
 class ServerAddressStore {
   static const String _kKey = 'api_base_url';
 
@@ -49,14 +49,14 @@ class ServerAddressStore {
 
   /// Mặc định theo nền tảng:
   /// - có `--dart-define=API_BASE_URL` thì dùng giá trị đó
-  /// - Android -> IP LAN của máy tính chạy backend
+  /// - Android -> máy ảo Android
   /// - còn lại -> localhost
   static String get defaultBaseUrl {
     if (AppConfig.apiBaseUrlOverride.isNotEmpty) {
       return AppConfig.apiBaseUrlOverride;
     }
     if (!kIsWeb && Platform.isAndroid) {
-      return AppConfig.apiBaseUrlLan;
+      return AppConfig.apiBaseUrlEmulator;
     }
     return AppConfig.apiBaseUrlLocal;
   }

@@ -12,6 +12,7 @@ class ApiClient {
   factory ApiClient() => _instance;
 
   late final Dio dio;
+  String? _emulatorFallbackBaseUrl;
 
   ApiClient._internal() {
     // Địa chỉ backend mặc định lúc khởi động.
@@ -36,7 +37,14 @@ class ApiClient {
         onRequest: (options, handler) async {
           // Địa chỉ backend được xác định lại ở mỗi request để người dùng
           // đổi được trong màn hình Cài đặt mà không cần build lại app.
-          options.baseUrl = await ServerAddressStore.effective();
+          final configuredBaseUrl = await ServerAddressStore.effective();
+          if (options.extra['abcLanFallback'] != true) {
+            options.baseUrl =
+                configuredBaseUrl == AppConfig.apiBaseUrlEmulator &&
+                    AppConfig.apiBaseUrlOverride.isEmpty
+                ? _emulatorFallbackBaseUrl ?? configuredBaseUrl
+                : configuredBaseUrl;
+          }
 
           // Gắn Supabase Access Token nếu user đã login
           final session = Supabase.instance.client.auth.currentSession;
@@ -56,13 +64,19 @@ class ApiClient {
         onError: (DioException error, handler) async {
           if (!kIsWeb &&
               Platform.isAndroid &&
+              AppConfig.apiBaseUrlOverride.isEmpty &&
+              error.requestOptions.method == 'GET' &&
               error.requestOptions.baseUrl == AppConfig.apiBaseUrlEmulator &&
               (error.type == DioExceptionType.connectionTimeout ||
                   error.type == DioExceptionType.connectionError)) {
             try {
               final newOptions = error.requestOptions;
               newOptions.baseUrl = AppConfig.apiBaseUrlLan;
+              newOptions.extra['abcLanFallback'] = true;
               final response = await dio.fetch(newOptions);
+              // Keep subsequent writes on the reachable host without retrying them.
+              _emulatorFallbackBaseUrl = AppConfig.apiBaseUrlLan;
+              dio.options.baseUrl = AppConfig.apiBaseUrlLan;
               return handler.resolve(response);
             } catch (_) {
               // Ignore a failed fallback and surface the original request error.
