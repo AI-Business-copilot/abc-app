@@ -64,6 +64,7 @@ class ServerAddressStore {
   /// Các địa chỉ gợi ý nhanh trong màn hình Cài đặt.
   static List<({String label, String url})> get suggestions {
     return [
+      (label: 'API chính thức', url: 'https://api.abccopilot.id.vn/api'),
       (label: 'Máy ảo Android', url: AppConfig.apiBaseUrlEmulator),
       (label: 'USB / adb reverse', url: 'http://localhost:5000/api'),
       (label: 'Máy tính (LAN)', url: AppConfig.apiBaseUrlLan),

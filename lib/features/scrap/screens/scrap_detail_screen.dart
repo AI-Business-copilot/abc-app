@@ -389,10 +389,13 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
             // order is about the lot standing in front of them.
             if (order.scannedBarcode != null && order.scannedBarcode!.isNotEmpty)
               _Row(label: 'Tem đã quét', value: order.scannedBarcode!),
+            _Row(label: 'Phạm vi hủy', value: order.scrapScope.label),
             _Row(label: 'Số lượng hủy', value: '${order.scrapQty}'),
             _Row(label: 'Nguồn tồn kho', value: order.scrapSource.label),
             _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
             _Row(label: 'Lý do hủy', value: order.causeCode?.label ?? order.scrapReason),
+            if (order.causeDetail != null && order.causeDetail!.isNotEmpty)
+              _Row(label: 'Chi tiết hư hỏng', value: order.causeDetail!),
             if (order.disposalMethod != null)
               _Row(label: 'Phương thức tiêu hủy', value: order.disposalMethod!.label),
             if (order.disposalLocation != null && order.disposalLocation!.isNotEmpty)

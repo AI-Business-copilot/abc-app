@@ -125,6 +125,10 @@ class DisposalDossierDocument {
         _table([
           _field('Mã số thuế doanh nghiệp', report.taxFields.businessTaxCode),
           _field('Tổng giá trị tổn thất', _formatMoney(report.taxFields.totalLossValue)),
+          _field('Đã được bồi thường', _formatMoney(report.taxFields.compensatedAmount)),
+          _field('Đã trích lập dự phòng', _formatMoney(report.taxFields.provisionAmount)),
+          _field('Tổn thất được trừ', _formatMoney(report.taxFields.deductibleLoss)),
+          _field('Căn cứ pháp lý', report.taxFields.taxLegislation),
         ]),
 
         pw.SizedBox(height: 22),
@@ -226,5 +230,6 @@ String _formatMoney(num value) => '${NumberFormat('#,##0', 'vi_VN').format(value
 /// The condition of the goods, as the lot status. An unrecorded condition says so.
 String _lotStatusText(String condition) {
   if (condition.isEmpty || condition == 'UNRECORDED') return 'Chưa ghi nhận';
+  if (condition == 'DEFECTIVE') return 'Hư hỏng';
   return LotStatus.fromCode(condition).label;
 }

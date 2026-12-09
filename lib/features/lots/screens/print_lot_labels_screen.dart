@@ -29,12 +29,15 @@ class PrintLotLabelsScreen extends StatefulWidget {
 
 /// The size of one label.
 enum _LabelSize {
+  receipt80,
   roll50x30,
   roll35x22,
   a4;
 
   String get label {
     switch (this) {
+      case _LabelSize.receipt80:
+        return 'Hóa đơn receipt 80 mm';
       case _LabelSize.roll50x30:
         return 'Decal cuộn 50 × 30 mm';
       case _LabelSize.roll35x22:
@@ -46,6 +49,8 @@ enum _LabelSize {
 
   String get hint {
     switch (this) {
+      case _LabelSize.receipt80:
+        return 'Máy in hóa đơn nhiệt khổ 80 mm';
       case _LabelSize.roll50x30:
         return 'Máy in nhiệt Xprinter / Bixolon 1 hàng';
       case _LabelSize.roll35x22:
@@ -71,6 +76,7 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
   };
 
   _LabelSize _labelSize = _LabelSize.roll50x30;
+  // Receipt 80 is supported by the page-format switch and the print builder.
   _A4Orientation _orientation = _A4Orientation.landscape;
   bool _isPrinting = false;
   String? _error;
@@ -136,6 +142,8 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
   /// The page format the print dialog opens with.
   PdfPageFormat get _pageFormat {
     switch (_labelSize) {
+      case _LabelSize.receipt80:
+        return PdfPageFormat(80 * PdfPageFormat.mm, 150 * PdfPageFormat.mm);
       case _LabelSize.roll50x30:
         return PdfPageFormat(50 * PdfPageFormat.mm, 30 * PdfPageFormat.mm);
       case _LabelSize.roll35x22:
@@ -292,13 +300,13 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
               _shopName.toUpperCase(),
               maxLines: 1,
               overflow: pw.TextOverflow.clip,
-              style: const pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold),
+              style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold),
             ),
             pw.Text(
               lot.variant.productName,
               maxLines: 1,
               overflow: pw.TextOverflow.clip,
-              style: const pw.TextStyle(fontSize: 7.2, fontWeight: pw.FontWeight.bold),
+              style: pw.TextStyle(fontSize: 7.2, fontWeight: pw.FontWeight.bold),
             ),
           ],
         ),
@@ -317,7 +325,7 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                 lot.barcode ?? lot.variant.sku,
                 maxLines: 1,
                 overflow: pw.TextOverflow.clip,
-                style: const pw.TextStyle(fontSize: 6.2, fontWeight: pw.FontWeight.bold),
+                style: pw.TextStyle(fontSize: 6.2, fontWeight: pw.FontWeight.bold),
               ),
             ),
             pw.Text('Lô ${lot.lotNumber}', style: const pw.TextStyle(fontSize: 6.2)),
@@ -474,7 +482,7 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                               ),
                               onChanged: (value) {
                                 final qty = int.tryParse(value) ?? 0;
-                                setState(() => _quantities[lot.id] = qty < 0 ? 0 : qty);
+                                setState(() => _quantities[lot.id] = qty.clamp(0, 500));
                               },
                             ),
                           ),

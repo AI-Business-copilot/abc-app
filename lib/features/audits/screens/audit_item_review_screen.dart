@@ -67,7 +67,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       final item = await _service.getAuditItem(widget.auditId, widget.itemId);
       List<StaffMember> members = const [];
       List<AuditItemHistory> histories = const [];
-      if (AuthService.hasPermission(AppPermissions.auditCreate)) {
+      if (AuthService.hasPermission(AppPermissions.auditApproveItem)) {
         try {
           members = (await _service.getMembers()).where((m) => m.isAssignable).toList();
         } catch (_) {
@@ -126,6 +126,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       setState(() => _error = 'Vui lòng nhập lý do để nhân viên biết cần đếm lại gì.');
       return;
     }
+    if (reason.length > 1000) {
+      setState(() => _error = 'Lý do không được dài quá 1000 ký tự.');
+      return;
+    }
     setState(() {
       _isActing = true;
       _error = null;
@@ -150,6 +154,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
     final reason = _recountReasonController.text.trim();
     if (reason.isEmpty) {
       setState(() => _error = 'Vui lòng nhập lý do để cả hai người kiểm kê biết cần đếm lại gì.');
+      return;
+    }
+    if (reason.length > 1000) {
+      setState(() => _error = 'Lý do không được dài quá 1000 ký tự.');
       return;
     }
     setState(() {
@@ -254,7 +262,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                         _buildReviewCard(),
                       if (audit?.status == AuditStatus.inProgress &&
                           item.countAgreement == CountAgreement.conflict &&
-                          AuthService.hasPermission(AppPermissions.auditCreate))
+                          AuthService.hasPermission(AppPermissions.auditApproveItem))
                         _buildRecountCard(),
                       if ((audit?.status == AuditStatus.inProgress ||
                               audit?.status == AuditStatus.draft) &&

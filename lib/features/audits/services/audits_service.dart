@@ -87,6 +87,9 @@ class AuditsService {
     AuditScopeType scopeType = AuditScopeType.fullStore,
     String? categoryId,
     String? shelfCellId,
+    List<String> productIds = const [],
+    List<String> variantIds = const [],
+    List<String> lotItemIds = const [],
     List<AuditItemAssignment> items = const [],
   }) async {
     final response = await _dio.post(
@@ -98,6 +101,11 @@ class AuditsService {
           'categoryId': categoryId,
         if (scopeType == AuditScopeType.shelf && shelfCellId != null)
           'shelfCellId': shelfCellId,
+        if (scopeType == AuditScopeType.manual) ...{
+          'productIds': productIds,
+          'variantIds': variantIds,
+          'lotItemIds': lotItemIds,
+        },
         if (items.isNotEmpty)
           'items': items.map((item) => item.toJson()).toList(),
       },

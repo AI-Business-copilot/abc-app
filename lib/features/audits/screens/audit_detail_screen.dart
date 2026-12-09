@@ -656,8 +656,10 @@ class _AuditItemCard extends StatelessWidget {
           };
 
     // The owner never counts: the two counters count, the owner reviews and resolves.
+    final ownCount = item.counts.where((count) => count.counterUserId == AuthService.userId).firstOrNull;
     final canCount = audit.status == AuditStatus.inProgress &&
         item.itemStatus == AuditItemStatus.inProgress &&
+        ownCount?.isSubmitted != true &&
         AuthService.hasPermission(AppPermissions.auditCount) &&
         !AuthService.isOwner &&
         (item.assignedTo?.id == AuthService.userId ||

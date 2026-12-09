@@ -23,7 +23,9 @@ class _LotsScreenState extends State<LotsScreen> {
   final _service = LotsService();
 
   ExpiringLotsResult _result = const ExpiringLotsResult();
-  LotStatus? _status;
+  LotStatus? _status = LotStatus.healthy;
+  static const _pageSize = 20;
+  int _page = 0;
   bool _isLoading = false;
   String? _error;
   RealtimeHandle? _realtime;
@@ -79,7 +81,7 @@ class _LotsScreenState extends State<LotsScreen> {
       });
     }
     try {
-      final result = await _service.getExpiringProducts(status: _status, take: 100);
+      final result = await _service.getExpiringProducts(status: _status, skip: _page * _pageSize, take: _pageSize);
       if (!mounted) return;
       setState(() {
         _result = result;
@@ -190,6 +192,9 @@ class _LotsScreenState extends State<LotsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!AuthService.hasPermission(AppPermissions.lotRead)) {
+      return const Center(child: MessageBanner(message: 'Bạn không có quyền xem lô hàng.', isError: true));
+    }
     final summary = _result.summary;
     final products = _visibleProducts;
     return Scaffold(
@@ -283,7 +288,7 @@ class _LotsScreenState extends State<LotsScreen> {
                 }
               },
               onSelected: (value) {
-                setState(() => _status = value);
+                setState(() { _status = value; _page = 0; });
                 _load();
               },
             ),

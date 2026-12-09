@@ -90,7 +90,8 @@ enum AuditScopeType {
   /// The lots of one category, together with its children.
   category,
   /// The lots that sit on one shelf position.
-  shelf;
+  shelf,
+  manual;
 
   static AuditScopeType fromCode(String? code) {
     switch ((code ?? '').toUpperCase()) {
@@ -98,6 +99,8 @@ enum AuditScopeType {
         return AuditScopeType.category;
       case 'SHELF':
         return AuditScopeType.shelf;
+      case 'MANUAL':
+        return AuditScopeType.manual;
       default:
         return AuditScopeType.fullStore;
     }
@@ -111,6 +114,8 @@ enum AuditScopeType {
         return 'CATEGORY';
       case AuditScopeType.shelf:
         return 'SHELF';
+      case AuditScopeType.manual:
+        return 'MANUAL';
     }
   }
 
@@ -122,6 +127,8 @@ enum AuditScopeType {
         return 'Theo danh mục';
       case AuditScopeType.shelf:
         return 'Theo kệ';
+      case AuditScopeType.manual:
+        return 'Tự chọn dòng kiểm kê';
     }
   }
 
@@ -134,6 +141,8 @@ enum AuditScopeType {
         return 'Tự sinh dòng cho mọi lô hàng của danh mục (kèm danh mục con), bỏ qua lô đã hủy hàng và lô đang cách ly.';
       case AuditScopeType.shelf:
         return 'Tự sinh dòng cho mọi lô hàng đang nằm trong ô kệ đã chọn, bỏ qua lô đã hủy hàng và lô đang cách ly.';
+      case AuditScopeType.manual:
+        return 'Bạn tự chọn mặt hàng, SKU và lô cần kiểm kê. Chọn mặt hàng mà không chọn SKU thì lấy hết SKU và lô của mặt hàng đó.';
     }
   }
 }

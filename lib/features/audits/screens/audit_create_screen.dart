@@ -8,6 +8,7 @@ import 'package:abc_app/features/audits/screens/audit_detail_screen.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
 import 'package:abc_app/features/audits/services/categories_service.dart';
 import 'package:abc_app/features/audits/services/shelves_service.dart';
+import 'package:abc_app/features/audits/widgets/audit_manual_scope_picker.dart';
 
 /// F07 — the owner creates a stock audit. The scope decides which rows the audit gets.
 class AuditCreateScreen extends StatefulWidget {
@@ -32,6 +33,8 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
   List<({String id, String name})> _categories = [];
   List<({ShelfCell cell, Shelf shelf})> _positions = [];
   bool _isLoadingScope = false;
+  bool _manualBusy = false;
+  AuditManualSelection _manualSelection = (productIds: const [], variantIds: const [], lotItemIds: const []);
 
   @override
   void dispose() {
@@ -89,6 +92,14 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
       setState(() => _error = 'Hãy chọn danh mục cần kiểm kê.');
       return;
     }
+    if (_scopeType == AuditScopeType.manual && _manualSelection.productIds.isEmpty && _manualSelection.variantIds.isEmpty && _manualSelection.lotItemIds.isEmpty) {
+      setState(() => _error = 'Hãy chọn ít nhất một mặt hàng cần kiểm kê.');
+      return;
+    }
+    if (_scopeType == AuditScopeType.manual && _manualBusy) {
+      setState(() => _error = 'Đang tải SKU và lô, vui lòng chờ.');
+      return;
+    }
     if (_scopeType == AuditScopeType.shelf && (_shelfCellId == null || _shelfCellId!.isEmpty)) {
       setState(() => _error = 'Hãy chọn ô kệ cần kiểm kê.');
       return;
@@ -104,6 +115,9 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
         scopeType: _scopeType,
         categoryId: _categoryId,
         shelfCellId: _shelfCellId,
+        productIds: _manualSelection.productIds,
+        variantIds: _manualSelection.variantIds,
+        lotItemIds: _manualSelection.lotItemIds,
       );
       if (!mounted) return;
       // The owner lands on the audit itself, not back on the list: the rows are already there,
@@ -213,6 +227,10 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
                     onChanged: (value) => setState(() => _categoryId = value),
                   ),
               ],
+              if (_scopeType == AuditScopeType.manual) ...[
+                const SizedBox(height: 16),
+                AuditManualScopePicker(onChanged: (value) => setState(() => _manualSelection = value), onBusyChanged: (busy) => setState(() => _manualBusy = busy), disabled: _isSaving),
+              ],
               if (_scopeType == AuditScopeType.shelf) ...[
                 const SizedBox(height: 16),
                 const Text(
@@ -263,6 +281,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
               TextField(
                 controller: _noteController,
                 maxLines: 3,
+                maxLength: 1000,
                 style: const TextStyle(fontSize: 14),
                 decoration: const InputDecoration(
                   hintText: 'Ví dụ: kiểm kê kho trước giờ đóng cửa',

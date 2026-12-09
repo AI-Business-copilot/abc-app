@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:abc_app/features/lots/models/lot_handling.dart';
 import 'package:abc_app/core/network/api_client.dart';
 // The lot label lookup is shared with F07, so the scanned lot item comes from the same model.
 // `ShelfCellLocation` is hidden here: the lot models define their own one.
@@ -22,7 +23,7 @@ class LotsService {
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
-        'shelfCellId': ?shelfCellId,
+        if (shelfCellId != null) 'shelfCellId': shelfCellId,
         'skip': skip,
         'take': take,
       },
@@ -43,7 +44,7 @@ class LotsService {
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
-        'shelfCellId': ?shelfCellId,
+        if (shelfCellId != null) 'shelfCellId': shelfCellId,
         'groupBy': 'lot',
         'skip': skip,
         'take': take,
@@ -65,7 +66,7 @@ class LotsService {
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
-        'shelfCellId': ?shelfCellId,
+        if (shelfCellId != null) 'shelfCellId': shelfCellId,
         'groupBy': 'product',
         'skip': skip,
         'take': take,
@@ -96,6 +97,54 @@ class LotsService {
   /// so any employee may file the order again.
   Future<void> unassignScrapTask(String lotId, String lotItemId) async {
     await _dio.delete('/inventory/lots/$lotId/items/$lotItemId/scrap-task');
+  }
+
+  Future<LotHandling?> getLotHandling(String lotId, String lotItemId) async {
+    final response = await _dio.get('/inventory/lots/$lotId/items/$lotItemId/handling');
+    final data = (response.data as Map<String, dynamic>?) ?? const {};
+    final handling = data['handling'];
+    return handling is Map<String, dynamic> ? LotHandling.fromJson(handling) : null;
+  }
+
+  Future<List<LotHistoryEvent>> getLotHandlingHistory(String lotId, String lotItemId) async {
+    final response = await _dio.get('/inventory/lots/$lotId/items/$lotItemId/quarantine');
+    final data = (response.data as Map<String, dynamic>?) ?? const {};
+    final events = <LotHistoryEvent>[];
+    for (final item in (data['items'] as List? ?? const [])) {
+      if (item is Map<String, dynamic>) events.add(LotHistoryEvent.fromJson(item, isReturn: false));
+    }
+    for (final item in (data['returns'] as List? ?? const [])) {
+      if (item is Map<String, dynamic>) events.add(LotHistoryEvent.fromJson(item, isReturn: true));
+    }
+    events.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    return events;
+  }
+
+  Future<Map<String, dynamic>> quarantineLot(String lotId, String lotItemId, {
+    required int quantity, required QuarantineReason reason, String? note,
+  }) async {
+    final response = await _dio.post('/inventory/lots/$lotId/items/$lotItemId/quarantine', data: {
+      'quantity': quantity, 'reason': reason.code, if (note?.trim().isNotEmpty == true) 'note': note!.trim(),
+    });
+    return (response.data as Map<String, dynamic>?) ?? const {};
+  }
+
+  Future<LotHandling?> getLotItemHandling(String lotItemId) async {
+    final response = await _dio.get('/inventory/lot-items/handling', queryParameters: {'ids': lotItemId});
+    final data = (response.data as Map<String, dynamic>?) ?? const {};
+    final handling = (data['handling'] as Map?)?[lotItemId];
+    return handling is Map<String, dynamic> ? LotHandling.fromJson(handling) : null;
+  }
+
+  Future<Map<String, dynamic>?> quarantineVariant(String variantId, {required int quantity, String? note}) async {
+    final response = await _dio.post('/inventory/variants/$variantId/quarantine', data: {
+      'quantity': quantity, if (note?.trim().isNotEmpty == true) 'note': note!.trim(),
+    });
+    return (response.data as Map<String, dynamic>?) ?? const {};
+  }
+
+  Future<void> releaseVariantQuarantine(String variantId) async {
+    await _dio.delete('/inventory/variants/$variantId/quarantine');
   }
 
   /// `GET /inventory/lots/:id` — one batch with its variant items.

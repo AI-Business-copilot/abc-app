@@ -17,9 +17,16 @@ import 'package:abc_app/features/scrap/widgets/disposal_fields.dart';
 /// The evidence photos (1 to 10) are sent with the create request and cannot be added
 /// or removed afterwards.
 class CreateScrapOrderScreen extends StatefulWidget {
-  const CreateScrapOrderScreen({super.key, required this.lotItem});
+  const CreateScrapOrderScreen({
+    super.key,
+    required this.lotItem,
+    this.scope,
+    this.quantity,
+  });
 
   final LotItem lotItem;
+  final ScrapScope? scope;
+  final int? quantity;
 
   @override
   State<CreateScrapOrderScreen> createState() => _CreateScrapOrderScreenState();
@@ -33,6 +40,8 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   ScrapCauseCode? _causeCode;
   DisposalMethod? _disposalMethod;
   String _disposalLocation = '';
+  String _causeDetail = '';
+  final _quantityController = TextEditingController();
   final List<XFile> _photos = [];
   bool _isSaving = false;
   String? _error;
@@ -43,7 +52,14 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   bool _isCheckingScan = false;
 
   @override
+  void initState() {
+    super.initState();
+    _quantityController.text = widget.quantity?.toString() ?? '';
+  }
+
+  @override
   void dispose() {
+    _quantityController.dispose();
     super.dispose();
   }
 
@@ -60,7 +76,13 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       );
       if (picked == null || !mounted) return;
 
-      final size = await File(picked.path).length();
+      final bytes = await File(picked.path).readAsBytes();
+      final validSignature = _hasSupportedSignature(bytes);
+      if (!validSignature) {
+        setState(() => _error = 'Ảnh không hợp lệ. Chỉ chấp nhận JPEG, PNG hoặc WebP.');
+        return;
+      }
+      final size = bytes.length;
       if (size > maxScrapImageBytes) {
         setState(() => _error = 'Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.');
         return;
@@ -74,6 +96,13 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       if (!mounted) return;
       setState(() => _error = 'Không mở được máy ảnh hoặc thư viện ảnh.');
     }
+  }
+
+  bool _hasSupportedSignature(List<int> bytes) {
+    final jpeg = bytes.length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
+    final png = bytes.length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e && bytes[3] == 0x47 && bytes[4] == 0x0d && bytes[5] == 0x0a && bytes[6] == 0x1a && bytes[7] == 0x0a;
+    final webp = bytes.length >= 12 && String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' && String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
+    return jpeg || png || webp;
   }
 
   void _showPhotoOptions() {
@@ -151,6 +180,11 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   }
 
   Future<void> _submit() async {
+    final lot = widget.lotItem;
+    if (lot.scrapOrderBlocksNew || lot.totalStock <= 0 || lot.dbStatus == 'SCRAPPED') {
+      setState(() => _error = 'Lô không còn tồn kho hoặc đang có phiếu chờ duyệt.');
+      return;
+    }
     final disposal = DisposalValidation(
       causeCode: _causeCode,
       disposalMethod: _disposalMethod,
@@ -159,6 +193,23 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
     final disposalError = disposal.error;
     if (disposalError != null) {
       setState(() => _error = disposalError);
+      return;
+    }
+    if (_causeCode?.needsDetail == true && _causeDetail.trim().isEmpty) {
+      setState(() => _error = 'Vui lòng nhập chi tiết lý do hư hỏng.');
+      return;
+    }
+    final expired = widget.lotItem.isExpired;
+    final scope = widget.scope ?? (expired ? ScrapScope.lotExpired :
+        (_causeCode == ScrapCauseCode.oldStock ? ScrapScope.sellableUnits : ScrapScope.defectiveUnits));
+    final parsedQuantity = int.tryParse(_quantityController.text.trim());
+    if (!expired && (parsedQuantity == null || parsedQuantity <= 0)) {
+      setState(() => _error = 'Số lượng hủy phải là số nguyên lớn hơn 0.');
+      return;
+    }
+    final pool = _causeCode == ScrapCauseCode.oldStock ? lot.onHand : lot.totalStock;
+    if (!expired && parsedQuantity! > pool) {
+      setState(() => _error = 'Số lượng hủy không được vượt quá $pool đơn vị.');
       return;
     }
     if (_photos.isEmpty) {
@@ -181,6 +232,9 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
         disposalMethod: _disposalMethod!,
         disposalLocation: _disposalLocation.trim(),
         scannedBarcode: _scannedCode,
+        scope: scope,
+        quantity: expired ? null : parsedQuantity,
+        causeDetail: _causeDetail,
         images: _photos.map((photo) => File(photo.path)).toList(),
       );
       if (!mounted) return;
@@ -231,8 +285,8 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
               style: const TextStyle(fontSize: 13, color: AppTheme.muted),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Lô hàng sẽ được cách ly toàn bộ ngay khi tạo phiếu.',
+            Text(
+              lot.isExpired ? 'Lô hết hạn sẽ được cách ly toàn bộ.' : 'Chỉ số lượng trên phiếu được giữ lại; phần còn lại vẫn bán được.',
               style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
             ),
             const SizedBox(height: 14),
@@ -313,8 +367,9 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Toàn bộ tồn của lô (${widget.lotItem.totalStock}). Lô hết hạn nên không chia được, '
-                    'mọi đơn vị còn trong lô đều bị hủy.',
+                    lot.isExpired
+                        ? 'Toàn bộ tồn của lô (${lot.totalStock}) đã hết hạn.'
+                        : 'Hàng lỗi: tối đa ${lot.totalStock} đơn vị (gồm ${lot.damaged} hàng lỗi và ${lot.onHand} trên kệ). Hàng tồn lâu ngày: tối đa ${lot.onHand} đơn vị đang bán được.',
                     style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                   ),
                 ],
@@ -323,12 +378,28 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
             const SizedBox(height: 14),
             DisposalFields(
               causeCode: _causeCode,
+              allowedCauseCodes: lot.isExpired
+                  ? ScrapScope.lotExpired.causes
+                  : widget.scope?.causes.where((cause) => cause != ScrapCauseCode.expired && (cause != ScrapCauseCode.oldStock || lot.onHand > 0)).toList() ?? [ScrapCauseCode.damaged, ScrapCauseCode.qualityFail, if (lot.onHand > 0) ScrapCauseCode.oldStock],
               disposalMethod: _disposalMethod,
               disposalLocation: _disposalLocation,
               onCauseCodeChanged: (value) => setState(() => _causeCode = value),
               onDisposalMethodChanged: (value) => setState(() => _disposalMethod = value),
               onDisposalLocationChanged: (value) => setState(() => _disposalLocation = value),
+              causeDetail: _causeDetail,
+              onCauseDetailChanged: (value) => setState(() => _causeDetail = value),
             ),
+            if (!widget.lotItem.isExpired) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _quantityController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Số lượng hủy *',
+                  hintText: 'Tối đa ${widget.lotItem.totalStock}',
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

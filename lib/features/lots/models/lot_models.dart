@@ -145,6 +145,7 @@ class LotItem {
   final LotStatus effectiveStatus;
   final int daysUntilExpiry;
   final int? quarantineQty;
+  final int? quarantineDefectiveQty;
   final DateTime? quarantinedAt;
   final LotVariant variant;
   final int onHand;
@@ -168,6 +169,7 @@ class LotItem {
     required this.effectiveStatus,
     required this.daysUntilExpiry,
     this.quarantineQty,
+    this.quarantineDefectiveQty,
     this.quarantinedAt,
     required this.variant,
     required this.onHand,
@@ -195,6 +197,7 @@ class LotItem {
       effectiveStatus: LotStatus.fromCode(json['effectiveStatus']?.toString()),
       daysUntilExpiry: _toInt(json['daysUntilExpiry']),
       quarantineQty: json['quarantineQty'] == null ? null : _toInt(json['quarantineQty']),
+      quarantineDefectiveQty: json['quarantineDefectiveQty'] == null ? null : _toInt(json['quarantineDefectiveQty']),
       quarantinedAt: _toDate(json['quarantinedAt']),
       variant: LotVariant.fromJson(variant),
       onHand: _toInt(json['onHand']),
