@@ -20,8 +20,9 @@ class AppConfig {
   ///
   /// Khi không truyền `--dart-define`, giá trị này rỗng và các nhánh
   /// mặc định bên dưới được giữ nguyên (web vẫn dùng localhost).
-  static const String apiBaseUrlOverride =
-      String.fromEnvironment('API_BASE_URL');
+  static const String apiBaseUrlOverride = String.fromEnvironment(
+    'API_BASE_URL',
+  );
 
   /// Custom URL scheme dùng cho OAuth callback trên Android / iOS.
   /// Phải khớp với `intent-filter` trong AndroidManifest.xml và
