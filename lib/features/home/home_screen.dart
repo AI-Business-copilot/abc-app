@@ -12,9 +12,6 @@ import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart
 import 'package:abc_app/features/management/screens/management_hub_screen.dart';
 import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
 
-import 'package:abc_app/features/purchases/screens/purchases_screen.dart';
-import 'package:abc_app/features/sales/screens/sales_screen.dart';
-
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -26,18 +23,15 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   String _businessName = 'Cửa hàng';
   final _authService = AuthService();
-  final Set<int> _visited = {0};
 
   final List<Widget> _screens = [
-    const ProductCatalogTab(), // Sản phẩm: Danh sách hàng hóa (theo sku.png)
+    const ProductCatalogTab(),    // Sản phẩm: Danh sách hàng hóa (theo sku.png)
     const PurchaseReceiptsScreen(), // Đặt hàng: phiếu nhập hàng (receipt)
-    const AuditsListScreen(), // MOB-04 / F07: Kiểm kho
-    const LotsAndScrapScreen(), // F08: Lô & Hủy hàng
-    const AlertsScreen(), // Thông báo: hạn dùng & tồn thấp
-    const InvoicesScreen(), // Tra cứu hóa đơn bán lẻ (/sales/orders)
-    const ManagementHubScreen(), // Quản lý: khách hàng, NCC, sổ quỹ, báo cáo
-    const PurchasesScreen(), // F03: mua hang va thanh toan NCC
-    const SalesScreen(), // F04: ban hang tai quay
+    const AuditsListScreen(),     // MOB-04 / F07: Kiểm kho
+    const LotsAndScrapScreen(),   // F08: Lô & Hủy hàng
+    const AlertsScreen(),         // Thông báo: hạn dùng & tồn thấp
+    const InvoicesScreen(),       // Tra cứu hóa đơn bán lẻ (/sales/orders)
+    const ManagementHubScreen(),  // Quản lý: khách hàng, NCC, sổ quỹ, báo cáo
   ];
 
   @override
@@ -60,13 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text(
-          'Đăng xuất',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-        ),
-        content: const Text(
-          'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản này?',
-        ),
+        title: const Text('Đăng xuất', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        content: const Text('Bạn có chắc chắn muốn đăng xuất khỏi tài khoản này?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -87,9 +76,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (confirmed == true) {
       await _authService.signOut();
       if (!mounted) return;
-      Navigator.of(
-        context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
     }
   }
 
@@ -104,7 +93,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   const AbcLogo(size: 20),
                   const SizedBox(width: 12),
-                  Container(width: 1, height: 24, color: AppTheme.border),
+                  Container(
+                    width: 1,
+                    height: 24,
+                    color: AppTheme.border,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -136,11 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               actions: [
                 IconButton(
-                  icon: const Icon(
-                    Icons.settings_outlined,
-                    size: 20,
-                    color: AppTheme.muted,
-                  ),
+                  icon: const Icon(Icons.settings_outlined, size: 20, color: AppTheme.muted),
                   tooltip: 'Cài đặt máy chủ',
                   onPressed: () {
                     Navigator.of(context).push(
@@ -151,24 +140,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   },
                 ),
                 IconButton(
-                  icon: const Icon(
-                    Icons.logout_rounded,
-                    size: 20,
-                    color: AppTheme.muted,
-                  ),
+                  icon: const Icon(Icons.logout_rounded, size: 20, color: AppTheme.muted),
                   tooltip: 'Đăng xuất',
                   onPressed: _handleSignOut,
                 ),
                 const SizedBox(width: 4),
               ],
             ),
-      body: IndexedStack(
-        index: _currentIndex,
-        children: [
-          for (var i = 0; i < _screens.length; i++)
-            _visited.contains(i) ? _screens[i] : const SizedBox.shrink(),
-        ],
-      ),
+      body: _screens[_currentIndex],
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
@@ -178,22 +157,13 @@ class _HomeScreenState extends State<HomeScreen> {
           type: BottomNavigationBarType.fixed,
           selectedItemColor: const Color(0xFF065F46),
           unselectedItemColor: const Color(0xFF64748B),
-          selectedLabelStyle: const TextStyle(
-            fontFamily: 'serif',
-            fontWeight: FontWeight.w800,
-            fontSize: 10,
-          ),
-          unselectedLabelStyle: const TextStyle(
-            fontFamily: 'serif',
-            fontWeight: FontWeight.w500,
-            fontSize: 9.5,
-          ),
+          selectedLabelStyle: const TextStyle(fontFamily: 'serif', fontWeight: FontWeight.w800, fontSize: 10),
+          unselectedLabelStyle: const TextStyle(fontFamily: 'serif', fontWeight: FontWeight.w500, fontSize: 9.5),
           elevation: 0,
           currentIndex: _currentIndex,
           onTap: (idx) {
             setState(() {
               _currentIndex = idx;
-              _visited.add(idx);
             });
           },
           items: const [
@@ -231,16 +201,6 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icon(Icons.grid_view_rounded, size: 19),
               activeIcon: Icon(Icons.grid_view_rounded, size: 19),
               label: 'Quản lý',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.local_shipping_outlined, size: 19),
-              activeIcon: Icon(Icons.local_shipping, size: 19),
-              label: 'Mua hàng',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.point_of_sale_outlined, size: 19),
-              activeIcon: Icon(Icons.point_of_sale, size: 19),
-              label: 'Bán hàng',
             ),
           ],
         ),
