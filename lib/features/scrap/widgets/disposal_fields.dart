@@ -18,6 +18,9 @@ class DisposalFields extends StatefulWidget {
     required this.onCauseCodeChanged,
     required this.onDisposalMethodChanged,
     required this.onDisposalLocationChanged,
+    this.causeDetail = '',
+    this.onCauseDetailChanged,
+    this.allowedCauseCodes = ScrapCauseCode.selectable,
   });
 
   final ScrapCauseCode? causeCode;
@@ -26,6 +29,9 @@ class DisposalFields extends StatefulWidget {
   final ValueChanged<ScrapCauseCode?> onCauseCodeChanged;
   final ValueChanged<DisposalMethod?> onDisposalMethodChanged;
   final ValueChanged<String> onDisposalLocationChanged;
+  final String causeDetail;
+  final ValueChanged<String>? onCauseDetailChanged;
+  final List<ScrapCauseCode> allowedCauseCodes;
 
   @override
   State<DisposalFields> createState() => _DisposalFieldsState();
@@ -64,7 +70,7 @@ class _DisposalFieldsState extends State<DisposalFields> {
           initialValue: widget.causeCode,
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Nguyên nhân *'),
-          items: ScrapCauseCode.values
+            items: widget.allowedCauseCodes
               .map(
                 (value) => DropdownMenuItem(
                   value: value,
@@ -74,6 +80,15 @@ class _DisposalFieldsState extends State<DisposalFields> {
               .toList(),
           onChanged: widget.onCauseCodeChanged,
         ),
+        if (widget.causeCode?.needsDetail == true) ...[
+          const SizedBox(height: 12),
+          TextFormField(
+            initialValue: widget.causeDetail,
+            maxLength: 500,
+            decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng *'),
+            onChanged: widget.onCauseDetailChanged,
+          ),
+        ],
         const SizedBox(height: 12),
         DropdownButtonFormField<DisposalMethod>(
           initialValue: widget.disposalMethod,

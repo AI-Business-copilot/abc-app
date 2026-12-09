@@ -113,7 +113,12 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
       );
       return;
     }
-    final complete = _rows.where((row) => row.isComplete).toList();
+    final incompleteIndex = _rows.indexWhere((row) => !row.isComplete || row.lotItemId.isEmpty || row.secondCounterUserId.isEmpty);
+    if (incompleteIndex >= 0) {
+      setState(() => _error = 'Dòng ${incompleteIndex + 1}: cần chọn nhân viên, người kiểm kê thứ hai, SKU và lô.');
+      return;
+    }
+    final complete = List<AuditRowDraft>.from(_rows);
     if (complete.isEmpty) {
       setState(() => _error = 'Cần ít nhất một dòng có nhân viên và SKU.');
       return;
@@ -171,7 +176,10 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
+      final message = apiErrorStatus(e) == 409
+          ? 'Dòng SKU và lô này đã tồn tại hoặc đang bị khóa trong đợt kiểm kê.'
+          : apiErrorMessage(e);
+      setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

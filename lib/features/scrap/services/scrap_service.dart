@@ -55,15 +55,17 @@ class ScrapService {
   /// `PATCH /inventory/scrap-orders/:id` — only the creator can change a pending order.
   ///
   /// The server writes the plain-text reason from the cause code, so the reason is never sent.
-  /// The quantity cannot be changed: the order always covers the whole stock of the lot item.
+  /// Quantities are fixed at creation for both whole-lot and partial orders.
   Future<ScrapOrder> updateScrapOrder(
     String id, {
     ScrapCauseCode? causeCode,
+    String? causeDetail,
   }) async {
     final response = await _dio.patch(
       '/inventory/scrap-orders/$id',
       data: {
-        'causeCode': ?causeCode?.code,
+        if (causeCode != null) 'causeCode': causeCode.code,
+        if (causeDetail != null) 'causeDetail': causeDetail.trim(),
       },
     );
     return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
@@ -90,10 +92,10 @@ class ScrapService {
         if (disposalMethod != null) 'disposalMethod': disposalMethod.code,
         if (disposalLocation != null) 'disposalLocation': disposalLocation.trim(),
         if (disposalDate != null) 'disposalDate': disposalDate.toIso8601String(),
-        'compensatedAmount': ?compensatedAmount,
+        if (compensatedAmount != null) 'compensatedAmount': compensatedAmount,
         if (witnessNames != null && witnessNames.trim().isNotEmpty)
           'witnessNames': witnessNames.trim(),
-        'provisionAmount': ?provisionAmount,
+        if (provisionAmount != null) 'provisionAmount': provisionAmount,
       },
     );
     return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});

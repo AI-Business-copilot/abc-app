@@ -21,6 +21,9 @@ class ScrapUploadService {
     /// The code of the lot label the staff scanned. The server checks that it points at the lot
     /// item of the order.
     String? scannedBarcode,
+    ScrapScope? scope,
+    int? quantity,
+    String? causeDetail,
     required List<File> images,
   }) async {
     final form = FormData();
@@ -29,6 +32,10 @@ class ScrapUploadService {
     form.fields.add(MapEntry('causeCode', causeCode.code));
     form.fields.add(MapEntry('disposalMethod', disposalMethod.code));
     form.fields.add(MapEntry('disposalLocation', disposalLocation.trim()));
+    if (quantity != null) form.fields.add(MapEntry('quantity', quantity.toString()));
+    if (causeDetail != null && causeDetail.trim().isNotEmpty) {
+      form.fields.add(MapEntry('causeDetail', causeDetail.trim()));
+    }
     // No quantity is sent: the order always covers the whole stock of the lot item, and the
     // server reads the balance to know how much that is.
     if (scannedBarcode != null && scannedBarcode.trim().isNotEmpty) {

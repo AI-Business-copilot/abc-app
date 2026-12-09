@@ -135,7 +135,22 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       );
       if (picked == null || !mounted) return;
 
-      final size = await File(picked.path).length();
+      final bytes = await File(picked.path).readAsBytes();
+      final isJpeg = bytes.length >= 3 &&
+          bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
+      final isPng = bytes.length >= 8 &&
+          bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e &&
+          bytes[3] == 0x47 && bytes[4] == 0x0d && bytes[5] == 0x0a &&
+          bytes[6] == 0x1a && bytes[7] == 0x0a;
+      final isWebp = bytes.length >= 12 &&
+          String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+          String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
+      if (!isJpeg && !isPng && !isWebp) {
+        setState(() => _error = 'Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.');
+        return;
+      }
+
+      final size = bytes.length;
       if (size > maxAuditImageBytes) {
         setState(() => _error = 'Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.');
         return;
@@ -417,7 +432,10 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
+      final message = apiErrorStatus(e) == 409
+          ? 'Không thể gửi: lô đã bị khóa, hủy, cách ly hoặc có phiếu hủy đang mở.'
+          : apiErrorMessage(e);
+      setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

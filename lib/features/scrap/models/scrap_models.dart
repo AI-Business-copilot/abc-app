@@ -48,6 +48,36 @@ enum ScrapStatus {
   }
 }
 
+enum ScrapScope {
+  lotExpired,
+  defectiveUnits,
+  sellableUnits;
+
+  String get code => switch (this) {
+    lotExpired => 'LOT_EXPIRED',
+    defectiveUnits => 'DEFECTIVE_UNITS',
+    sellableUnits => 'SELLABLE_UNITS',
+  };
+
+  String get label => switch (this) {
+    lotExpired => 'Toàn bộ lô hết hạn',
+    defectiveUnits => 'Hàng lỗi',
+    sellableUnits => 'Hàng tồn lâu ngày',
+  };
+
+  static ScrapScope fromCode(String? code) => switch (code) {
+    'DEFECTIVE_UNITS' => defectiveUnits,
+    'SELLABLE_UNITS' => sellableUnits,
+    _ => lotExpired,
+  };
+
+  List<ScrapCauseCode> get causes => switch (this) {
+    lotExpired => [ScrapCauseCode.expired],
+    defectiveUnits => [ScrapCauseCode.damaged, ScrapCauseCode.qualityFail],
+    sellableUnits => [ScrapCauseCode.oldStock],
+  };
+}
+
 /// Which pool of stock the scrap comes from.
 enum ScrapSource {
   damagedStock,
@@ -130,14 +160,21 @@ enum RejectionReasonCode {
 /// The cause of the loss, as stated in the disposal dossier (Nghị định 320/2025/NĐ-CP).
 enum ScrapCauseCode {
   expired,
+  damaged,
   damagedTransit,
   qualityFail,
   oldStock;
+
+  static const selectable = [expired, oldStock, damaged, qualityFail];
+
+  bool get needsDetail => this == damaged || this == qualityFail;
 
   static ScrapCauseCode? fromCode(String? code) {
     switch ((code ?? '').toUpperCase()) {
       case 'EXPIRED':
         return ScrapCauseCode.expired;
+      case 'DAMAGED':
+        return ScrapCauseCode.damaged;
       case 'DAMAGED_TRANSIT':
         return ScrapCauseCode.damagedTransit;
       case 'QUALITY_FAIL':
@@ -153,6 +190,8 @@ enum ScrapCauseCode {
     switch (this) {
       case ScrapCauseCode.expired:
         return 'EXPIRED';
+      case ScrapCauseCode.damaged:
+        return 'DAMAGED';
       case ScrapCauseCode.damagedTransit:
         return 'DAMAGED_TRANSIT';
       case ScrapCauseCode.qualityFail:
@@ -166,6 +205,8 @@ enum ScrapCauseCode {
     switch (this) {
       case ScrapCauseCode.expired:
         return 'Hết hạn sử dụng';
+      case ScrapCauseCode.damaged:
+        return 'Hư hỏng';
       case ScrapCauseCode.damagedTransit:
         return 'Hư hỏng trong vận chuyển';
       case ScrapCauseCode.qualityFail:
@@ -345,6 +386,8 @@ class ScrapOrder {
   final int scrapQty;
   final double unitCost;
   final ScrapSource scrapSource;
+  final ScrapScope scrapScope;
+  final String? causeDetail;
 
   /// The plain-text reason of the loss. The server writes it from the cause code, so staff never
   /// state it themselves.
@@ -401,6 +444,8 @@ class ScrapOrder {
     required this.scrapQty,
     required this.unitCost,
     required this.scrapSource,
+    this.scrapScope = ScrapScope.lotExpired,
+    this.causeDetail,
     required this.scrapReason,
     this.causeCode,
     this.disposalMethod,
@@ -446,6 +491,8 @@ class ScrapOrder {
       scrapQty: _toInt(json['scrapQty']),
       unitCost: _toDouble(json['unitCost']),
       scrapSource: ScrapSource.fromCode(json['scrapSource']?.toString()),
+      scrapScope: ScrapScope.fromCode(json['scrapScope']?.toString()),
+      causeDetail: json['causeDetail']?.toString(),
       scrapReason: json['scrapReason']?.toString() ?? '',
       causeCode: ScrapCauseCode.fromCode(json['causeCode']?.toString()),
       disposalMethod: DisposalMethod.fromCode(
@@ -545,6 +592,8 @@ class ScrapOrderDetail extends ScrapOrder {
     required super.scrapQty,
     required super.unitCost,
     required super.scrapSource,
+    super.scrapScope,
+    super.causeDetail,
     required super.scrapReason,
     super.causeCode,
     super.disposalMethod,
@@ -585,6 +634,8 @@ class ScrapOrderDetail extends ScrapOrder {
       scrapQty: base.scrapQty,
       unitCost: base.unitCost,
       scrapSource: base.scrapSource,
+      scrapScope: base.scrapScope,
+      causeDetail: base.causeDetail,
       scrapReason: base.scrapReason,
       causeCode: base.causeCode,
       disposalMethod: base.disposalMethod,

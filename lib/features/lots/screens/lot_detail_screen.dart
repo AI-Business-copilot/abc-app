@@ -4,6 +4,7 @@ import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
 import 'package:abc_app/features/lots/screens/assign_scrap_task_screen.dart';
+import 'package:abc_app/features/lots/screens/lot_handling_panel.dart';
 import 'package:abc_app/features/lots/screens/assign_shelf_screen.dart';
 import 'package:abc_app/features/lots/services/lots_service.dart';
 import 'package:abc_app/features/scrap/screens/create_scrap_order_screen.dart';
@@ -173,6 +174,8 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+            LotHandlingPanel(lot: lot, onCreateScrap: canCreateScrap ? _createScrapOrder : null),
             if (lot.scrapOrder != null) ...[
               const SizedBox(height: 12),
               Container(
