@@ -1,10 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 class AppConfig {
-  /// Set for a physical device or a hosted backend, including the /api suffix.
-  static const String apiBaseUrlOverride = String.fromEnvironment(
-    'API_BASE_URL',
-  );
   static const String supabaseUrl = 'https://vhivkicmqwjiypvbssbv.supabase.co';
   static const String supabaseAnonKey =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZoaXZraWNtcXdqaXlwdmJzc2J2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIzODM2MTUsImV4cCI6MjEwNzk1OTYxNX0.HubY19CKmXVkWdac0Ngs989MAZZ0azfrA1P_OmBEmhc';
@@ -18,6 +14,15 @@ class AppConfig {
 
   // 3. IP dành cho Windows Desktop / iOS Simulator
   static const String apiBaseUrlLocal = 'http://localhost:5000/api';
+
+  /// Ghi đè URL backend khi chạy trên thiết bị thật.
+  /// Ví dụ: flutter run --dart-define=API_BASE_URL=http://192.168.100.195:5000/api
+  ///
+  /// Khi không truyền `--dart-define`, giá trị này rỗng và các nhánh
+  /// mặc định bên dưới được giữ nguyên (web vẫn dùng localhost).
+  static const String apiBaseUrlOverride = String.fromEnvironment(
+    'API_BASE_URL',
+  );
 
   /// Custom URL scheme dùng cho OAuth callback trên Android / iOS.
   /// Phải khớp với `intent-filter` trong AndroidManifest.xml và

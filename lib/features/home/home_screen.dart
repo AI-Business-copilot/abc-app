@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/features/auth/screens/login_screen.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
-import 'package:abc_app/features/products/screens/products_screen.dart';
+import 'package:abc_app/features/auth/widgets/abc_logo.dart';
+import 'package:abc_app/features/products/screens/product_catalog_tab.dart';
 import 'package:abc_app/features/alerts/screens/alerts_screen.dart';
 import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
+import 'package:abc_app/features/invoices/screens/invoices_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
+import 'package:abc_app/features/management/screens/management_hub_screen.dart';
+import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
+
 import 'package:abc_app/features/purchases/screens/purchases_screen.dart';
 import 'package:abc_app/features/sales/screens/sales_screen.dart';
 
@@ -23,12 +29,15 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<int> _visited = {0};
 
   final List<Widget> _screens = [
-    const ProductsScreen(), // MOB-02
-    const SalesScreen(), // F04
-    const PurchasesScreen(), // F03
-    const AlertsScreen(), // MOB-05
-    const AuditsListScreen(), // F07
-    const LotsAndScrapScreen(), // F08
+    const ProductCatalogTab(), // Sản phẩm: Danh sách hàng hóa (theo sku.png)
+    const PurchaseReceiptsScreen(), // Đặt hàng: phiếu nhập hàng (receipt)
+    const AuditsListScreen(), // MOB-04 / F07: Kiểm kho
+    const LotsAndScrapScreen(), // F08: Lô & Hủy hàng
+    const AlertsScreen(), // Thông báo: hạn dùng & tồn thấp
+    const InvoicesScreen(), // Tra cứu hóa đơn bán lẻ (/sales/orders)
+    const ManagementHubScreen(), // Quản lý: khách hàng, NCC, sổ quỹ, báo cáo
+    const PurchasesScreen(), // F03: mua hang va thanh toan NCC
+    const SalesScreen(), // F04: ban hang tai quay
   ];
 
   @override
@@ -87,43 +96,72 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'ABC COPILOT',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
-                color: AppTheme.muted,
+      appBar: _currentIndex == 6
+          ? null
+          : AppBar(
+              titleSpacing: 14,
+              title: Row(
+                children: [
+                  const AbcLogo(size: 20),
+                  const SizedBox(width: 12),
+                  Container(width: 1, height: 24, color: AppTheme.border),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _businessName,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primary,
+                            letterSpacing: -0.2,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const Text(
+                          'Không gian vận hành ABC Mobile',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w400,
+                            color: AppTheme.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
+              actions: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    size: 20,
+                    color: AppTheme.muted,
+                  ),
+                  tooltip: 'Cài đặt máy chủ',
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ServerSettingsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.logout_rounded,
+                    size: 20,
+                    color: AppTheme.muted,
+                  ),
+                  tooltip: 'Đăng xuất',
+                  onPressed: _handleSignOut,
+                ),
+                const SizedBox(width: 4),
+              ],
             ),
-            Text(
-              _businessName,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.primary,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.logout_rounded,
-              size: 20,
-              color: AppTheme.muted,
-            ),
-            tooltip: 'Đăng xuất',
-            onPressed: _handleSignOut,
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
       body: IndexedStack(
         index: _currentIndex,
         children: [
@@ -136,17 +174,19 @@ class _HomeScreenState extends State<HomeScreen> {
           border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
         ),
         child: BottomNavigationBar(
-          type: BottomNavigationBarType.fixed,
           backgroundColor: AppTheme.surface,
-          selectedItemColor: AppTheme.primary,
-          unselectedItemColor: AppTheme.muted,
+          type: BottomNavigationBarType.fixed,
+          selectedItemColor: const Color(0xFF065F46),
+          unselectedItemColor: const Color(0xFF64748B),
           selectedLabelStyle: const TextStyle(
-            fontWeight: FontWeight.w700,
+            fontFamily: 'serif',
+            fontWeight: FontWeight.w800,
             fontSize: 10,
           ),
           unselectedLabelStyle: const TextStyle(
+            fontFamily: 'serif',
             fontWeight: FontWeight.w500,
-            fontSize: 10,
+            fontSize: 9.5,
           ),
           elevation: 0,
           currentIndex: _currentIndex,
@@ -158,34 +198,49 @@ class _HomeScreenState extends State<HomeScreen> {
           },
           items: const [
             BottomNavigationBarItem(
-              icon: Icon(Icons.inventory_2_outlined, size: 20),
-              activeIcon: Icon(Icons.inventory_2, size: 20),
-              label: 'Kho',
+              icon: Icon(Icons.inventory_2_outlined, size: 19),
+              activeIcon: Icon(Icons.inventory_2, size: 19),
+              label: 'Sản phẩm',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.point_of_sale_outlined, size: 20),
-              activeIcon: Icon(Icons.point_of_sale, size: 20),
-              label: 'Bán hàng',
+              icon: Icon(Icons.shopping_cart_outlined, size: 19),
+              activeIcon: Icon(Icons.shopping_cart_rounded, size: 19),
+              label: 'Đặt hàng',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.local_shipping_outlined, size: 20),
-              activeIcon: Icon(Icons.local_shipping, size: 20),
-              label: 'Mua hàng',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.notifications_active_outlined, size: 20),
-              activeIcon: Icon(Icons.notifications_active, size: 20),
-              label: 'Cảnh báo',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.fact_check_outlined, size: 20),
-              activeIcon: Icon(Icons.fact_check, size: 20),
+              icon: Icon(Icons.fact_check_outlined, size: 19),
+              activeIcon: Icon(Icons.fact_check, size: 19),
               label: 'Kiểm kê',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.delete_sweep_outlined, size: 20),
-              activeIcon: Icon(Icons.delete_sweep, size: 20),
+              icon: Icon(Icons.qr_code_2_outlined, size: 19),
+              activeIcon: Icon(Icons.qr_code_2, size: 19),
               label: 'Lô & Hủy',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.notifications_none_rounded, size: 19),
+              activeIcon: Icon(Icons.notifications_rounded, size: 19),
+              label: 'Thông báo',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.receipt_long_outlined, size: 19),
+              activeIcon: Icon(Icons.receipt_long, size: 19),
+              label: 'Hóa đơn',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.grid_view_rounded, size: 19),
+              activeIcon: Icon(Icons.grid_view_rounded, size: 19),
+              label: 'Quản lý',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.local_shipping_outlined, size: 19),
+              activeIcon: Icon(Icons.local_shipping, size: 19),
+              label: 'Mua hàng',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.point_of_sale_outlined, size: 19),
+              activeIcon: Icon(Icons.point_of_sale, size: 19),
+              label: 'Bán hàng',
             ),
           ],
         ),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
+import 'package:abc_app/core/realtime/realtime_service.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/screens/scrap_detail_screen.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
@@ -22,20 +24,59 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
   ScrapStatus _status = ScrapStatus.pending;
   bool _isLoading = false;
   String? _error;
+  RealtimeHandle? _realtime;
+
+  /// The keyword the staff types, filtering the orders of the current page.
+  final _searchController = TextEditingController();
+  String _keyword = '';
+
+  /// The page of the list, counted from 1.
+  int _page = 1;
+  static const int _pageSize = 20;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _watchRealtime();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  /// Phiếu hủy mới hoặc trạng thái đổi (duyệt, từ chối, huỷ) thì danh sách tự cập nhật.
+  Future<void> _watchRealtime() async {
+    final businessId = await AuthService.getActiveBusinessId();
+    if (!mounted || businessId == null) return;
+    _realtime = RealtimeService.instance.subscribe(
+      subscriptions: [
+        RealtimeSubscription(
+          table: 'scrap_orders',
+          filterColumn: 'business_id',
+          filterValue: businessId,
+        ),
+      ],
+      onChange: () => _load(silent: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _realtime?.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
-      final orders = await _service.listScrapOrders(status: _status, take: 100);
+      final orders = await _service.listScrapOrders(
+        status: _status,
+        skip: (_page - 1) * _pageSize,
+        take: _pageSize,
+      );
       ScrapStatistics statistics = const ScrapStatistics();
       try {
         statistics = await _service.getStatistics();
@@ -46,13 +87,83 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
       setState(() {
         _orders = orders.orders;
         _statistics = statistics;
+        if (silent) _error = null;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = apiErrorMessage(e));
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !silent) setState(() => _isLoading = false);
     }
+  }
+
+  /// How many pages the current tab holds.
+  int get _totalPages {
+    final count = _statistics.countOf(_status);
+    if (count <= 0) return 1;
+    return (count / _pageSize).ceil();
+  }
+
+  /// The orders of the current page that match the keyword.
+  List<ScrapOrder> get _visibleOrders {
+    final needle = _keyword.trim().toLowerCase();
+    if (needle.isEmpty) return _orders;
+    return _orders.where((order) {
+      final haystack =
+          '${order.scrapCode} ${order.variant.productName} ${order.variant.sku} '
+          '${order.lotItem?.lotNumber ?? ''}'.toLowerCase();
+      return haystack.contains(needle);
+    }).toList();
+  }
+
+  /// The pager under the list, so the staff can walk the pages of the current tab.
+  Widget _buildPager() {
+    final total = _statistics.countOf(_status);
+    if (_totalPages <= 1) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          '$total phiếu',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _page <= 1
+                  ? null
+                  : () {
+                      setState(() => _page -= 1);
+                      _load();
+                    },
+              child: const Text('Trước', style: TextStyle(fontSize: 12.5)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Trang $_page/$_totalPages',
+            style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _page >= _totalPages
+                  ? null
+                  : () {
+                      setState(() => _page += 1);
+                      _load();
+                    },
+              child: const Text('Sau', style: TextStyle(fontSize: 12.5)),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -84,12 +195,18 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
                     value: _statistics.rejectedCount,
                     color: AppTheme.danger,
                   ),
+                  const SizedBox(width: 8),
+                  _CountCard(
+                    label: 'Đã hủy bỏ',
+                    value: _statistics.cancelledCount,
+                    color: AppTheme.muted,
+                  ),
                 ],
               ),
             ),
             Container(
               color: AppTheme.surface,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Row(
                 children: [
                   const Icon(Icons.trending_down_rounded, size: 16, color: AppTheme.muted),
@@ -106,12 +223,58 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
                 ],
               ),
             ),
+            Container(
+              color: AppTheme.surface,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.inventory_2_outlined, size: 15, color: AppTheme.muted),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Hư hỏng: ${_statistics.damagedStockCount}',
+                    style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                  ),
+                  const SizedBox(width: 10),
+                  const Icon(Icons.sell_outlined, size: 15, color: AppTheme.muted),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Có thể bán: ${_statistics.sellableStockCount}',
+                    style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _keyword = value),
+                style: const TextStyle(fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Tìm theo mã phiếu, tên sản phẩm, SKU hoặc số lô',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  isDense: true,
+                  suffixIcon: _keyword.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _keyword = '');
+                          },
+                        ),
+                ),
+              ),
+            ),
             FilterChipBar<ScrapStatus>(
               options: ScrapStatus.values,
               selected: _status,
               labelOf: (value) => value.label,
               onSelected: (value) {
-                setState(() => _status = value);
+                setState(() {
+                  _status = value;
+                  _page = 1;
+                });
                 _load();
               },
             ),
@@ -135,7 +298,7 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
                               MessageBanner(message: _error!, isError: true),
                             ],
                           )
-                        : _orders.isEmpty
+                        : _visibleOrders.isEmpty
                             ? ListView(
                                 children: const [
                                   SizedBox(height: 40),
@@ -148,10 +311,14 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
                               )
                             : ListView.separated(
                                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                                itemCount: _orders.length,
+                                itemCount: _visibleOrders.length + 1,
                                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                                 itemBuilder: (context, index) {
-                                  final order = _orders[index];
+                                  // The last row is the pager, so the staff can walk the pages.
+                                  if (index == _visibleOrders.length) {
+                                    return _buildPager();
+                                  }
+                                  final order = _visibleOrders[index];
                                   return _ScrapOrderCard(
                                     order: order,
                                     onTap: () async {

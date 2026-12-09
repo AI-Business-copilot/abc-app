@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/core/widgets/image_viewer.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
+import 'package:abc_app/features/scrap/screens/scrap_dossier_screen.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
 
 /// F08 — one scrap order with its evidence photos.
@@ -23,11 +25,11 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   bool _isLoading = true;
   bool _isActing = false;
   bool _isEditing = false;
+  bool _isCancelling = false;
   String? _error;
   String? _notice;
 
-  final _editQtyController = TextEditingController();
-  final _editReasonController = TextEditingController();
+  ScrapCauseCode? _editCauseCode;
   RejectionReasonCode? _reasonCode;
   final _rejectNoteController = TextEditingController();
   final _cancelNoteController = TextEditingController();
@@ -40,8 +42,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
 
   @override
   void dispose() {
-    _editQtyController.dispose();
-    _editReasonController.dispose();
     _rejectNoteController.dispose();
     _cancelNoteController.dispose();
     super.dispose();
@@ -167,13 +167,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   }
 
   Future<void> _saveEdit() async {
-    final quantity = int.tryParse(_editQtyController.text.trim());
-    if (quantity == null || quantity <= 0) {
-      setState(() => _error = 'Số lượng phải là số nguyên lớn hơn 0.');
-      return;
-    }
-    if (_editReasonController.text.trim().isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do hủy hàng.');
+    if (_editCauseCode == null) {
+      setState(() => _error = 'Vui lòng chọn nguyên nhân hủy hàng.');
       return;
     }
     setState(() {
@@ -183,8 +178,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
     try {
       await _service.updateScrapOrder(
         widget.scrapOrderId,
-        scrapQty: quantity,
-        scrapReason: _editReasonController.text,
+        causeCode: _editCauseCode,
       );
       await _load();
       if (!mounted) return;
@@ -279,6 +273,10 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
                       _buildInfoCard(order),
                       const SizedBox(height: 12),
                       _buildGallery(order),
+                      if (order.status == ScrapStatus.completed) ...[
+                        const SizedBox(height: 12),
+                        _buildDossierCard(order),
+                      ],
                       if (_canEdit(order)) ...[
                         const SizedBox(height: 12),
                         _buildEditActions(),
@@ -349,19 +347,19 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_isEditing) ...[
-            TextField(
-              controller: _editQtyController,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              decoration: const InputDecoration(labelText: 'Số lượng hủy'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _editReasonController,
-              maxLines: 2,
-              maxLength: 255,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(labelText: 'Lý do hủy'),
+            DropdownButtonFormField<ScrapCauseCode>(
+              initialValue: _editCauseCode,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Nguyên nhân hủy'),
+              items: ScrapCauseCode.values
+                  .map(
+                    (value) => DropdownMenuItem(
+                      value: value,
+                      child: Text(value.label, style: const TextStyle(fontSize: 14)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => _editCauseCode = value),
             ),
             const SizedBox(height: 8),
             Row(
@@ -387,10 +385,18 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
             _Row(label: 'Sản phẩm', value: '${order.variant.productName} (${order.variant.sku})'),
             _Row(label: 'Số lô', value: order.lotItem?.lotNumber ?? '—'),
             _Row(label: 'Hạn sử dụng', value: formatDay(order.lotItem?.expirationDate)),
+            // The code of the label the staff scanned when the order was raised: it proves the
+            // order is about the lot standing in front of them.
+            if (order.scannedBarcode != null && order.scannedBarcode!.isNotEmpty)
+              _Row(label: 'Tem đã quét', value: order.scannedBarcode!),
             _Row(label: 'Số lượng hủy', value: '${order.scrapQty}'),
             _Row(label: 'Nguồn tồn kho', value: order.scrapSource.label),
             _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
-            _Row(label: 'Lý do hủy', value: order.scrapReason),
+            _Row(label: 'Lý do hủy', value: order.causeCode?.label ?? order.scrapReason),
+            if (order.disposalMethod != null)
+              _Row(label: 'Phương thức tiêu hủy', value: order.disposalMethod!.label),
+            if (order.disposalLocation != null && order.disposalLocation!.isNotEmpty)
+              _Row(label: 'Địa điểm tiêu hủy', value: order.disposalLocation!),
             _Row(
               label: 'Tạo bởi',
               value:
@@ -473,23 +479,75 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
 
   void _openImage(BuildContext context, ScrapImage image) {
     if (image.url == null) return;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.black,
-        insetPadding: EdgeInsets.zero,
-        child: InteractiveViewer(
-          child: Center(
-            child: Image.network(
-              image.url!,
-              errorBuilder: (_, _, _) => const Icon(
-                Icons.broken_image_outlined,
-                size: 40,
-                color: Colors.white,
+    final images = _order?.images ?? <ScrapImage>[];
+    final index = images.indexWhere((item) => item.id == image.id);
+    ImageViewer.show(
+      context,
+      images: images
+          .map((item) => ViewerImage(
+                id: item.id,
+                url: item.url,
+                caption: item.uploadedByName,
+              ))
+          .toList(),
+      index: index < 0 ? 0 : index,
+    );
+  }
+
+  /// The disposal dossier only exists for an approved order, because the tax record follows the
+  /// decision.
+  Widget _buildDossierCard(ScrapOrderDetail order) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.accent.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.description_outlined, size: 18, color: AppTheme.accent),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Hồ sơ tiêu hủy',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.accent,
+                  ),
+                ),
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Biên bản tiêu hủy theo Nghị định 320/2025/NĐ-CP và Thông tư 173/2013/TT-BTC.',
+            style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ScrapDossierScreen(scrapOrderId: widget.scrapOrderId),
+                  ),
+                );
+                await _load();
+              },
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+              label: const Text('Xem & tải hồ sơ tiêu hủy', style: TextStyle(fontSize: 13)),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -502,8 +560,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
             onPressed: _isActing
                 ? null
                 : () => setState(() {
-                      _editQtyController.text = '${_order!.scrapQty}';
-                      _editReasonController.text = _order!.scrapReason;
+                      _editCauseCode = _order!.causeCode;
                       _isEditing = true;
                     }),
             child: const Text('Sửa phiếu'),
@@ -595,13 +652,38 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _isActing ? null : _cancel,
+                  onPressed: _isActing
+                      ? null
+                      : () => setState(() => _isCancelling = !_isCancelling),
                   style: OutlinedButton.styleFrom(foregroundColor: AppTheme.danger),
                   child: const Text('Hủy phiếu', style: TextStyle(fontSize: 12.5)),
                 ),
               ),
             ],
           ),
+          // Cancelling closes the order without a decision, so the note explains why. The note
+          // was collected but never rendered, so the server always received an empty one.
+          if (_isCancelling) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _cancelNoteController,
+              maxLines: 3,
+              maxLength: 500,
+              style: const TextStyle(fontSize: 14),
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú (không bắt buộc, tối đa 500 ký tự)',
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isActing ? null : _cancel,
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+                child: const Text('Xác nhận hủy phiếu'),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           const Text(
             'Từ chối là quyết độc. Lô hàng vẫn đang cách ly và không thể tạo phiếu hủy mới cho lô này.',
