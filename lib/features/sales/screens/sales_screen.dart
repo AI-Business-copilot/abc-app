@@ -11,6 +11,7 @@ import '../../auth/services/auth_service.dart';
 import 'sale_detail_screen.dart';
 import 'sale_editor_screen.dart';
 import 'sale_receipt.dart';
+import '../../payments/bank_settings_screen.dart';
 
 class SalesScreen extends StatefulWidget {
   const SalesScreen({super.key});
@@ -30,6 +31,16 @@ class _SalesScreenState extends State<SalesScreen> {
     }
     return Column(
       children: [
+        if (AuthService.isOwner)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () =>
+                  openCommerce(context, BankSettingsScreen(api: api)),
+              icon: const Icon(Icons.account_balance_outlined, size: 18),
+              label: const Text('Ngân hàng nhận tiền'),
+            ),
+          ),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(

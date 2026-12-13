@@ -14,6 +14,7 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/utils/money_format.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/purchases/models/purchase_models.dart';
+import 'purchase_decision_dialog.dart';
 
 class PurchaseOrderDetail extends StatelessWidget {
   const PurchaseOrderDetail({super.key, required this.api, required this.id});
@@ -43,9 +44,14 @@ class _OrderView extends StatefulWidget {
 
 class _OrderViewState extends State<_OrderView> with CommerceActions {
   Future<void> operation(String action, String title, String message) async {
-    if (!await confirmCommerce(context, title, message)) return;
+    final payload = await showDialog<Json>(
+      context: context,
+      builder: (_) =>
+          PurchaseDecisionDialog(order: widget.order, action: action),
+    );
+    if (payload == null) return;
     await act(() async {
-      await widget.api.orderAction(textOf(widget.order['id']), action);
+      await widget.api.orderAction(textOf(widget.order['id']), action, payload);
       if (mounted) widget.reload();
     });
   }
@@ -63,6 +69,10 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
           children: [
             InfoRow('Nhà cung cấp', object(o['supplier'])['name']),
             InfoRow('Trạng thái', statusLabel(status)),
+            if (o['paymentTerms'] != null)
+              InfoRow('Thỏa thuận thanh toán', o['paymentTerms']),
+            if (o['paymentDueDate'] != null)
+              InfoRow('Hạn thanh toán', dayOf(o['paymentDueDate'])),
             InfoRow(
               'Ngày đặt / giao dự kiến',
               '${dayOf(o['orderDate'])} / ${dayOf(o['expectedDeliveryDate'])}',
@@ -81,7 +91,14 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
           ],
         ),
         if (canPurchaseWrite) ...[
-          if (status == 'DRAFT')
+          if (status == 'DRAFT' && !AuthService.isOwner)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'Đề nghị mua đang chờ chủ cửa hàng duyệt. Chỉ nhận hàng sau khi được duyệt.',
+              ),
+            ),
+          if (status == 'DRAFT' && AuthService.isOwner)
             FilledButton(
               onPressed: busy
                   ? null
@@ -90,7 +107,7 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
                       'Xác nhận đặt mua?',
                       'Chuyển đơn nháp thành đơn đặt mua chính thức sau khi đã kiểm tra SKU, số lượng và giá.',
                     ),
-              child: const Text('Xác nhận đặt hàng'),
+              child: const Text('Duyệt đặt hàng'),
             ),
           if (['ORDERED', 'PARTIALLY_RECEIVED'].contains(status))
             FilledButton(
@@ -105,7 +122,9 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
                     },
               child: const Text('Nhận hàng'),
             ),
-          if (['DRAFT', 'ORDERED'].contains(status) && receipts.isEmpty)
+          if (['DRAFT', 'ORDERED'].contains(status) &&
+              receipts.isEmpty &&
+              (status == 'DRAFT' || AuthService.isOwner))
             TextButton(
               onPressed: busy
                   ? null
@@ -116,8 +135,32 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
                     ),
               child: const Text('Hủy đơn'),
             ),
+          if (status == 'PARTIALLY_RECEIVED' && AuthService.isOwner)
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => operation(
+                      'close',
+                      'Đóng phần thiếu?',
+                      'Giữ nguyên hàng đã nhận.',
+                    ),
+              child: const Text('Đóng phần chưa nhận'),
+            ),
         ],
         ErrorNotice(actionError),
+        if (records(o['lifecycleHistory']).isNotEmpty)
+          ExpansionTile(
+            title: const Text('Lịch sử xử lý'),
+            children: [
+              for (final event in records(o['lifecycleHistory']))
+                ListTile(
+                  title: Text(textOf(event['action'])),
+                  subtitle: Text(
+                    '${event['at'] ?? ''} · ${event['userName'] ?? ''}\n${[event['reason'], event['supplierReference'], event['paymentTerms'], event['paymentDueDate']].where((v) => v != null).join(' · ')}',
+                  ),
+                ),
+            ],
+          ),
         CommerceCard(
           title: 'Hàng đặt mua',
           children: records(o['purchaseOrderItems'])

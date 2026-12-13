@@ -18,6 +18,7 @@ import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/purchases/models/purchase_models.dart'
     show formatPurchaseDate;
 import 'package:abc_app/features/purchases/models/purchase_receipt_models.dart';
+import '../widgets/receipt_photos.dart';
 
 class PurchaseReceiptDetail extends StatelessWidget {
   const PurchaseReceiptDetail({super.key, required this.api, required this.id});
@@ -38,7 +39,25 @@ class PurchaseReceiptDetail extends StatelessWidget {
             InfoRow('Trạng thái', statusLabel(r['status'])),
             InfoRow('Tổng tiền hàng', moneyLabel(r['totalAmount'])),
             InfoRow('Đã trả NCC', moneyLabel(r['paidAmount'])),
-            InfoRow('Còn nợ', moneyLabel(r['debtAmount'])),
+            OutlinedButton.icon(
+              onPressed: () => openCommerce(
+                context,
+                PurchaseReceiptDetailScreen(
+                  id: id,
+                  code: textOf(r['receiptCode']),
+                ),
+              ),
+              icon: const Icon(Icons.print_outlined),
+              label: const Text('Xem & in phiếu nhận'),
+            ),
+            InfoRow(
+              'Còn phải trả sau giảm trừ',
+              moneyLabel(r['payableAmount'] ?? r['debtAmount']),
+            ),
+            if (textOf(r['deliveryReference']).isNotEmpty)
+              InfoRow('Mã phiếu / Người giao', r['deliveryReference']),
+            if (r['deliveryNote'] != null)
+              InfoRow('Ghi chú giao nhận', r['deliveryNote']),
             if (r['poId'] != null)
               TextButton(
                 onPressed: () => openCommerce(
@@ -47,9 +66,11 @@ class PurchaseReceiptDetail extends StatelessWidget {
                 ),
                 child: Text('Đơn mua ${object(r['po'])['poCode'] ?? ''}'),
               ),
-            if (canPurchaseWrite && r['status'] == 'RECEIVED') ...[
+            if (canPurchaseWrite &&
+                AuthService.isOwner &&
+                r['status'] == 'RECEIVED') ...[
               if (Money.parse(
-                    r['debtAmount'],
+                    r['payableAmount'] ?? r['debtAmount'],
                     wholeDigits: 12,
                   ).compareTo(Money.zero) >
                   0)
@@ -86,7 +107,7 @@ class PurchaseReceiptDetail extends StatelessWidget {
                         ListTile(
                           title: Text(moneyLabel(item['amount'])),
                           subtitle: Text(
-                            '${item['createdAt']} · ${object(item['createdByUser'])['fullName'] ?? ''}',
+                            '${item['paidAt'] ?? item['createdAt']} · ${object(item['createdByUser'])['fullName'] ?? ''}\n${item['paymentReference'] ?? ''}',
                           ),
                         ),
                     ],
@@ -97,6 +118,7 @@ class PurchaseReceiptDetail extends StatelessWidget {
             ),
           ],
         ),
+        ReceiptPhotoGallery(api: api, receiptId: id),
         CommerceCard(
           title: 'Hàng thực nhận',
           children: records(r['purchaseReceiptItems'])
@@ -298,7 +320,7 @@ class _PurchaseReceiptDetailScreenState
                   ),
                   _pdfRow(
                     'Cần trả NCC',
-                    formatDecimalMoney(receipt.debtAmount),
+                    formatDecimalMoney(receipt.outstandingAmount),
                     bold,
                     regular,
                     width: 70 * PdfPageFormat.mm,
@@ -448,6 +470,8 @@ class _PurchaseReceiptDetailScreenState
           _buildItems(receipt),
           const SizedBox(height: 10),
           _buildTotals(receipt),
+          const SizedBox(height: 10),
+          ReceiptPhotoGallery(api: _service, receiptId: widget.id),
         ],
       ),
     );
@@ -691,8 +715,8 @@ class _PurchaseReceiptDetailScreenState
             const SizedBox(height: 7),
             _totalRow(
               'Cần trả NCC',
-              formatDecimalMoney(r.debtAmount),
-              color: r.debtAmount == '0.00'
+              formatDecimalMoney(r.outstandingAmount),
+              color: r.outstandingAmount == '0.00'
                   ? AppTheme.accent
                   : AppTheme.primary,
               bold: true,

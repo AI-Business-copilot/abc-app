@@ -14,6 +14,7 @@ import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
 
 import 'package:abc_app/features/purchases/screens/purchases_screen.dart';
 import 'package:abc_app/features/sales/screens/sales_screen.dart';
+import 'package:abc_app/features/notifications/notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -135,6 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               actions: [
+                const NotificationButton(),
                 IconButton(
                   icon: const Icon(
                     Icons.settings_outlined,

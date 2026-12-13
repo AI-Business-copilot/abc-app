@@ -71,6 +71,7 @@ class SupplierEditor extends StatefulWidget {
 }
 
 class _SupplierEditorState extends State<SupplierEditor> with CommerceActions {
+  final _terms = TextEditingController(), _dueDays = TextEditingController();
   final _form = GlobalKey<FormState>();
   late final Map<String, TextEditingController> fields;
   late bool _active;
@@ -97,6 +98,8 @@ class _SupplierEditorState extends State<SupplierEditor> with CommerceActions {
   @override
   void initState() {
     super.initState();
+    _terms.text = textOf(widget.supplier?['paymentTerms']);
+    _dueDays.text = textOf(widget.supplier?['paymentDueDays']);
     fields = {
       for (final key in labels.keys)
         key: TextEditingController(text: textOf(widget.supplier?[key])),
@@ -107,6 +110,8 @@ class _SupplierEditorState extends State<SupplierEditor> with CommerceActions {
 
   @override
   void dispose() {
+    _terms.dispose();
+    _dueDays.dispose();
     for (final c in fields.values) {
       c.dispose();
     }
@@ -165,6 +170,24 @@ class _SupplierEditorState extends State<SupplierEditor> with CommerceActions {
                   ),
               ],
               if (_lookupInfo != null) Text(_lookupInfo!),
+              if (AuthService.isOwner) ...[
+                CommerceField(
+                  _terms,
+                  'Thỏa thuận thanh toán mặc định',
+                  maxLength: 1000,
+                ),
+                CommerceField(
+                  _dueDays,
+                  'Số ngày đến hạn thanh toán',
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return null;
+                    final n = int.tryParse(v.trim());
+                    return n == null || n < 0 || n > 3650
+                        ? 'Nhập số ngày từ 0 đến 3650.'
+                        : null;
+                  },
+                ),
+              ],
               SwitchListTile(
                 title: const Text('Đang hợp tác'),
                 subtitle: const Text(
@@ -183,6 +206,14 @@ class _SupplierEditorState extends State<SupplierEditor> with CommerceActions {
                           ? null
                           : e.value.text.trim(),
                     'isActive': _active,
+                    if (AuthService.isOwner) ...{
+                      'paymentTerms': _terms.text.trim().isEmpty
+                          ? null
+                          : _terms.text.trim(),
+                      'paymentDueDays': _dueDays.text.trim().isEmpty
+                          ? null
+                          : int.parse(_dueDays.text.trim()),
+                    },
                     if (widget.supplier == null) 'supplierCode': _code,
                   };
                   final saved = await widget.api.saveSupplier(

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import '../models/purchase_models.dart';
 import '../models/purchase_receipt_models.dart';
+import '../models/receipt_evidence_photo.dart';
 
 class PurchasesService extends CommerceService {
   PurchasesService({super.dio});
@@ -51,29 +52,82 @@ class PurchasesService extends CommerceService {
     payload,
     id == null ? 'POST' : 'PATCH',
   );
-  Future<Json> orderAction(String id, String action) {
+  Future<Json> orderAction(
+    String id,
+    String action, [
+    Json payload = const {},
+  ]) {
     if (!['confirm', 'cancel', 'close'].contains(action)) {
       throw ArgumentError.value(action);
     }
-    return write('/purchases/orders/$id/$action');
+    return write('/purchases/orders/$id/$action', payload);
   }
 
   Future<Json> receive(String id, Json payload) =>
       write('/purchases/orders/$id/receipts', payload);
   Future<Json> previewReceipt(String id, Json payload) =>
       write('/purchases/orders/$id/receipt-drafts', payload);
-  Future<Json> confirmReceipt(String id, String token) => write(
-    '/purchases/orders/$id/receipt-drafts/confirm',
-    {'draftToken': token},
-  );
+  Future<Json> confirmReceipt(
+    String id,
+    String token, {
+    List<ReceiptEvidencePhoto> photos = const [],
+  }) async {
+    if (photos.isEmpty) {
+      return write('/purchases/orders/$id/receipt-drafts/confirm', {
+        'draftToken': token,
+      });
+    }
+    if (photos.length > maxReceiptPhotos) {
+      throw const FormatException(
+        'Mỗi phiếu nhận được đính kèm tối đa 10 ảnh.',
+      );
+    }
+    final form = FormData.fromMap({'draftToken': token});
+    for (final photo in photos) {
+      form.files.add(
+        MapEntry(
+          'files',
+          MultipartFile.fromBytes(
+            photo.bytes,
+            filename: photo.name,
+            contentType: DioMediaType.parse(photo.mimeType),
+          ),
+        ),
+      );
+    }
+    return object(
+      (await dio.post(
+        '/purchases/orders/$id/receipt-drafts/confirm',
+        data: form,
+        options: Options(
+          contentType: 'multipart/form-data',
+          sendTimeout: const Duration(minutes: 2),
+          receiveTimeout: const Duration(minutes: 3),
+        ),
+      )).data,
+    );
+  }
+
   Future<CommercePage> receipts(Json query) =>
       page('/purchases/receipts', query);
   Future<Json> receipt(String id) => read('/purchases/receipts/$id');
-  Future<Json> pay(String id, String cumulativeTotal) => write(
-    '/purchases/receipts/$id/payment',
-    {'paidAmount': cumulativeTotal},
-    'PATCH',
-  );
+  Future<Json> receiptPhotos(String id) =>
+      read('/purchases/receipts/$id/photos');
+  Future<Json> pay(
+    String id,
+    String cumulativeTotal, {
+    required String expectedPaidAmount,
+    required String paymentRequestId,
+    required String paidAt,
+    String paymentReference = '',
+  }) => write('/purchases/receipts/$id/payment', {
+    'paidAmount': cumulativeTotal,
+    'expectedPaidAmount': expectedPaidAmount,
+    'paymentRequestId': paymentRequestId,
+    'paidAt': paidAt,
+    'paymentMethod': 'CASH',
+    'paymentReference': paymentReference.trim(),
+  }, 'PATCH');
   Future<Json> payments(String id) => read('/purchases/receipts/$id/payments');
   Future<Json> correct(Json receipt, List<Json> items) => write(
     '/purchases/receipts/${receipt['id']}/items',
@@ -240,6 +294,9 @@ class PurchasesService extends CommerceService {
     required String orderId,
     required String code,
     required String paidAmount,
+    required String deliveryReference,
+    required DateTime receivedAt,
+    String? deliveryNote,
     required List<Map<String, dynamic>> items,
   }) async {
     final response = await _dio.post(
@@ -247,6 +304,9 @@ class PurchasesService extends CommerceService {
       data: {
         'receiptCode': code.trim(),
         'paidAmount': paidAmount,
+        'deliveryReference': deliveryReference.trim(),
+        'receivedAt': receivedAt.toUtc().toIso8601String(),
+        if (deliveryNote != null) 'deliveryNote': deliveryNote.trim(),
         'items': items,
       },
     );
