@@ -23,13 +23,24 @@ class SalesService extends CommerceService {
     required String method,
     String reference = '',
     String? cashReceived,
-  }) => write('/sales/orders/${order['id']}/payments', {
-    'confirmed': true,
-    'paymentMethod': method,
-    'amount': order['totalNetAmount'],
-    if (reference.trim().isNotEmpty) 'paymentReference': reference.trim(),
-    if (method == 'CASH' && cashReceived != null) 'cashReceived': cashReceived,
-  });
+  }) {
+    if (method != 'CASH') {
+      throw ArgumentError(
+        'Chuyển khoản phải được hệ thống đối soát qua mã QR.',
+      );
+    }
+    return write('/sales/orders/${order['id']}/payments', {
+      'confirmed': true,
+      'paymentMethod': method,
+      'amount': order['totalNetAmount'],
+      if (reference.trim().isNotEmpty) 'paymentReference': reference.trim(),
+      if (method == 'CASH' && cashReceived != null)
+        'cashReceived': cashReceived,
+    });
+  }
+
+  Future<Json> bankTransfer(String id, {bool check = false}) =>
+      write('/sales/orders/$id/bank-transfer${check ? '/check' : ''}');
   Future<Json> cancel(String id) => write('/sales/orders/$id/cancel');
   Future<CommercePage> customers(Json query) => page('/sales/customers', query);
   Future<Json> createCustomer(String name, String phone) =>

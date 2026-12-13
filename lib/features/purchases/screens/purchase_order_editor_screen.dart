@@ -122,7 +122,7 @@ class _PurchaseOrderEditorState extends State<PurchaseOrderEditor>
     child: Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.order == null ? 'Tạo đơn đặt mua' : 'Sửa đơn đặt mua',
+          widget.order == null ? 'Tạo đề nghị mua' : 'Sửa đề nghị mua',
         ),
       ),
       body: Form(
@@ -235,7 +235,9 @@ class _PurchaseOrderEditorState extends State<PurchaseOrderEditor>
                   ],
                 ),
               InfoRow('Tổng đặt mua', moneyLabel(sum.toString())),
-              const Text('Đặt mua chưa làm tăng tồn kho hoặc công nợ.'),
+              const Text(
+                'Đề nghị mua cần chủ cửa hàng duyệt trước khi nhận hàng. Chưa tăng tồn kho hoặc công nợ.',
+              ),
               ErrorNotice(actionError),
               if (actionError != null)
                 Text(
@@ -290,7 +292,7 @@ class _PurchaseOrderEditorState extends State<PurchaseOrderEditor>
                   }, id: widget.order?['id']);
                   if (mounted) Navigator.pop(context, textOf(saved['id']));
                 }),
-                child: Text(busy ? 'Đang lưu…' : 'Lưu đơn đặt mua'),
+                child: Text(busy ? 'Đang lưu…' : 'Lưu đề nghị mua'),
               ),
             ],
           ),

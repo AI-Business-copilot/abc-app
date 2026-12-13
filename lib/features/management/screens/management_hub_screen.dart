@@ -5,6 +5,9 @@ import 'customers_screen.dart';
 import 'suppliers_screen.dart';
 import 'cashbook_screen.dart';
 import 'reports_screen.dart';
+import '../../auth/services/auth_service.dart';
+import '../../payments/bank_settings_screen.dart';
+import '../../notifications/notifications_screen.dart';
 
 /// Hub "Quản lý" — gom các nghiệp vụ phụ: khách hàng, NCC, sổ quỹ, báo cáo.
 class ManagementHubScreen extends StatelessWidget {
@@ -16,18 +19,31 @@ class ManagementHubScreen extends StatelessWidget {
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         title: const Text('Quản lý'),
+        actions: const [NotificationButton()],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
+          if (AuthService.isOwner) ...[
+            _HubCard(
+              icon: Icons.account_balance_outlined,
+              color: const Color(0xFF0F766E),
+              title: 'Ngân hàng nhận tiền',
+              subtitle: 'Tài khoản nhận thanh toán chuyển khoản của cửa hàng.',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BankSettingsScreen()),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           _HubCard(
             icon: Icons.people_alt_outlined,
             color: const Color(0xFF2563EB),
             title: 'Khách hàng',
             subtitle: 'Xem danh sách, tìm kiếm và thêm khách hàng.',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const CustomersScreen()),
-            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const CustomersScreen())),
           ),
           const SizedBox(height: 10),
           _HubCard(
@@ -35,9 +51,9 @@ class ManagementHubScreen extends StatelessWidget {
             color: const Color(0xFF059669),
             title: 'Nhà cung cấp',
             subtitle: 'Quản lý thông tin NCC, liên hệ và trạng thái hợp tác.',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SuppliersScreen()),
-            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SuppliersScreen())),
           ),
           const SizedBox(height: 10),
           _HubCard(
@@ -45,19 +61,20 @@ class ManagementHubScreen extends StatelessWidget {
             color: const Color(0xFFD97706),
             title: 'Sổ quỹ',
             subtitle: 'Theo dõi ca tiền mặt, thu chi và đóng ca.',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const CashbookScreen()),
-            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const CashbookScreen())),
           ),
           const SizedBox(height: 10),
           _HubCard(
             icon: Icons.bar_chart_rounded,
             color: const Color(0xFF7C3AED),
             title: 'Báo cáo',
-            subtitle: 'Cuối ngày và báo cáo bán hàng theo thời gian, lợi nhuận, top nhân viên.',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ReportsScreen()),
-            ),
+            subtitle:
+                'Cuối ngày và báo cáo bán hàng theo thời gian, lợi nhuận, top nhân viên.',
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const ReportsScreen())),
           ),
           const SizedBox(height: 10),
           _HubCard(

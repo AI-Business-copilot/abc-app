@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 
 import '../../auth/services/auth_service.dart';
 import 'sale_receipt.dart';
+import 'bank_transfer_screen.dart';
+import 'sale_editor_screen.dart';
 
 class SaleDetailScreen extends StatefulWidget {
   const SaleDetailScreen({
@@ -32,18 +34,21 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
   Widget build(BuildContext viewContext) => RemoteDetail(
     title: 'Chi tiết đơn bán',
     load: () => widget.api.order(widget.id),
-    builder: (order, reload) => _SaleView(
-      key: ValueKey('${order['id']}:${order['status']}'),
-      api: widget.api,
-      order: order,
-      reload: reload,
-      notice: widget.notice,
-      automaticPrint: autoPrintRequested,
-      onPaid: () {
-        setState(() => autoPrintRequested = true);
-        reload();
-      },
-    ),
+    builder: (order, reload) {
+      if (order['status'] == 'DRAFT') autoPrintRequested = true;
+      return _SaleView(
+        key: ValueKey('${order['id']}:${order['status']}'),
+        api: widget.api,
+        order: order,
+        reload: reload,
+        notice: widget.notice,
+        automaticPrint: autoPrintRequested,
+        onPaid: () {
+          setState(() => autoPrintRequested = true);
+          reload();
+        },
+      );
+    },
   );
 }
 
@@ -68,14 +73,17 @@ class _SaleView extends StatefulWidget {
 
 class _SaleViewState extends State<_SaleView> with CommerceActions {
   String _method = 'CASH';
-  final _received = TextEditingController(),
-      _reference = TextEditingController();
+  final _received = TextEditingController();
   bool _confirmed = false, _uncertain = false;
   String? _printInfo;
   late Future<Json?> _shift;
   @override
   void initState() {
     super.initState();
+    if (widget.order['payosOrderCode'] != null ||
+        widget.order['bankTransferQr'] != null) {
+      _method = 'BANK_TRANSFER';
+    }
     _shift = widget.order['status'] == 'DRAFT'
         ? widget.api.shift('sales')
         : Future.value(null);
@@ -107,7 +115,6 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
   @override
   void dispose() {
     _received.dispose();
-    _reference.dispose();
     super.dispose();
   }
 
@@ -167,16 +174,35 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
           ],
         ),
         if (!completed && widget.notice != null) ErrorNotice(widget.notice),
+        if (!completed && o['paymentAttentionAt'] != null)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text(
+              'Tiền chuyển khoản đã được xác minh nhưng đơn cần xử lý. Kiểm tra ca bán, tồn kho và khuyến mãi; không thu tiền khách thêm.',
+            ),
+          ),
         if (completed) ...[
           Text(
             free
                 ? 'Đơn đã hoàn tất bằng khuyến mãi 100%; đã xuất kho.'
                 : 'Đã ghi nhận thanh toán và xuất kho.',
           ),
-          FilledButton.tonalIcon(
+          OutlinedButton.icon(
             onPressed: busy ? null : () => act(printReceipt),
             icon: const Icon(Icons.print_outlined),
             label: const Text('In hóa đơn / In lại'),
+          ),
+          FilledButton.icon(
+            onPressed: busy || !canSaleWrite
+                ? null
+                : () => Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SaleEditorScreen(api: widget.api),
+                    ),
+                  ),
+            icon: const Icon(Icons.add),
+            label: const Text('Đơn mới'),
           ),
           if (_printInfo != null) Text(_printInfo!),
         ],
@@ -240,7 +266,11 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
                             ),
                           ],
                           selected: {_method},
-                          onSelectionChanged: busy || _uncertain
+                          onSelectionChanged:
+                              busy ||
+                                  _uncertain ||
+                                  o['payosOrderCode'] != null ||
+                                  o['bankTransferQr'] != null
                               ? null
                               : (v) => setState(() {
                                   _method = v.first;
@@ -295,69 +325,85 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
                           const Text(
                             'Tiền khách đưa và tiền thối lại được lưu cùng đơn và in trên bill.',
                           ),
-                        ] else ...[
-                          CommerceField(
-                            _reference,
-                            'Mã giao dịch (tùy chọn)',
-                            maxLength: 100,
-                            readOnly: busy || _uncertain,
-                            onChanged: (_) =>
-                                setState(() => _confirmed = false),
-                          ),
-                          const Text(
-                            'Kiểm tra tiền thực tế đã vào tài khoản trước khi xác nhận.',
-                          ),
                         ],
                       ],
-                      CheckboxListTile(
-                        value: _confirmed,
-                        onChanged: busy || _uncertain
-                            ? null
-                            : (v) => setState(() => _confirmed = v == true),
-                        title: Text(
-                          free
-                              ? 'Tôi xác nhận hoàn tất đơn giảm 100%.'
-                              : 'Tôi đã kiểm tra và nhận đủ ${moneyLabel(o['totalNetAmount'])}.',
+                      if (!free && _method == 'BANK_TRANSFER')
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: FilledButton.icon(
+                            onPressed: busy || _uncertain
+                                ? null
+                                : () async {
+                                    final paid = await Navigator.push<bool>(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => BankTransferScreen(
+                                          api: widget.api,
+                                          order: o,
+                                        ),
+                                      ),
+                                    );
+                                    if (!mounted) return;
+                                    if (paid == true) {
+                                      widget.onPaid();
+                                    } else {
+                                      widget.reload();
+                                    }
+                                  },
+                            icon: const Icon(Icons.qr_code_2),
+                            label: const Text('Hiển thị mã QR thanh toán'),
+                          ),
                         ),
-                      ),
-                      FilledButton(
-                        onPressed:
-                            busy ||
-                                _uncertain ||
-                                !_confirmed ||
-                                (!free && _method == 'CASH' && change == null)
-                            ? null
-                            : () => act(() async {
-                                try {
-                                  await widget.api.pay(
-                                    o,
-                                    method: _method,
-                                    reference: _method == 'BANK_TRANSFER'
-                                        ? _reference.text
-                                        : '',
-                                    cashReceived: !free && _method == 'CASH'
-                                        ? Money.parse(_received.text).toString()
-                                        : null,
-                                  );
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(() {
-                                      _uncertain = true;
-                                      _confirmed = false;
-                                    });
+                      if (free || _method == 'CASH') ...[
+                        CheckboxListTile(
+                          value: _confirmed,
+                          onChanged: busy || _uncertain
+                              ? null
+                              : (v) => setState(() => _confirmed = v == true),
+                          title: Text(
+                            free
+                                ? 'Tôi xác nhận hoàn tất đơn giảm 100%.'
+                                : 'Tôi đã kiểm tra và nhận đủ ${moneyLabel(o['totalNetAmount'])}.',
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed:
+                              busy ||
+                                  _uncertain ||
+                                  !_confirmed ||
+                                  (!free && _method == 'CASH' && change == null)
+                              ? null
+                              : () => act(() async {
+                                  try {
+                                    await widget.api.pay(
+                                      o,
+                                      method: 'CASH',
+                                      cashReceived: !free && _method == 'CASH'
+                                          ? Money.parse(
+                                              _received.text,
+                                            ).toString()
+                                          : null,
+                                    );
+                                  } catch (_) {
+                                    if (mounted) {
+                                      setState(() {
+                                        _uncertain = true;
+                                        _confirmed = false;
+                                      });
+                                    }
+                                    rethrow;
                                   }
-                                  rethrow;
-                                }
-                                if (mounted) widget.onPaid();
-                              }),
-                        child: Text(
-                          busy
-                              ? 'Đang xử lý…'
-                              : free
-                              ? 'Hoàn tất & xuất kho'
-                              : 'Xác nhận thanh toán & xuất kho',
+                                  if (mounted) widget.onPaid();
+                                }),
+                          child: Text(
+                            busy
+                                ? 'Đang xử lý…'
+                                : free
+                                ? 'Hoàn tất & xuất kho'
+                                : 'Xác nhận thanh toán & xuất kho',
+                          ),
                         ),
-                      ),
+                      ],
                       TextButton(
                         onPressed: busy || _uncertain
                             ? null

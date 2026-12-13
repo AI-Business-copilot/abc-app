@@ -98,11 +98,17 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     int spent(String id) => _spend[id]?.amountCents ?? 0;
     switch (_sort) {
       case SupplierSort.nameAsc:
-        items.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        items.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
       case SupplierSort.nameDesc:
-        items.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+        items.sort(
+          (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+        );
       case SupplierSort.codeAsc:
-        items.sort((a, b) => a.code.toLowerCase().compareTo(b.code.toLowerCase()));
+        items.sort(
+          (a, b) => a.code.toLowerCase().compareTo(b.code.toLowerCase()),
+        );
       case SupplierSort.purchasedDesc:
         items.sort((a, b) => spent(b.id).compareTo(spent(a.id)));
       case SupplierSort.purchasedAsc:
@@ -148,6 +154,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final address = TextEditingController(text: item?.address ?? '');
     final taxCode = TextEditingController(text: item?.taxCode ?? '');
     final note = TextEditingController(text: item?.note ?? '');
+    final terms = TextEditingController(text: item?.paymentTerms ?? '');
+    final dueDays = TextEditingController(
+      text: item?.paymentDueDays?.toString() ?? '',
+    );
     final formKey = GlobalKey<FormState>();
     var active = item?.isActive ?? true;
     var saving = false;
@@ -168,59 +178,123 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   TextFormField(
                     controller: name,
                     autofocus: true,
-                    decoration: const InputDecoration(labelText: 'Tên NCC *', isDense: true),
-                    validator: (v) =>
-                        v != null && v.trim().isNotEmpty ? null : 'Nhập tên NCC.',
+                    decoration: const InputDecoration(
+                      labelText: 'Tên NCC *',
+                      isDense: true,
+                    ),
+                    validator: (v) => v != null && v.trim().isNotEmpty
+                        ? null
+                        : 'Nhập tên NCC.',
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
-                      controller: code,
-                      decoration: const InputDecoration(labelText: 'Mã NCC', isDense: true)),
+                    controller: code,
+                    decoration: const InputDecoration(
+                      labelText: 'Mã NCC',
+                      isDense: true,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   TextFormField(
-                      controller: phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(labelText: 'Điện thoại', isDense: true)),
+                    controller: phone,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Điện thoại',
+                      isDense: true,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   TextFormField(
-                      controller: contact,
-                      decoration: const InputDecoration(labelText: 'Người liên hệ', isDense: true)),
+                    controller: contact,
+                    decoration: const InputDecoration(
+                      labelText: 'Người liên hệ',
+                      isDense: true,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   TextFormField(
-                      controller: email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Email', isDense: true)),
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      isDense: true,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   TextFormField(
-                      controller: address,
-                      decoration: const InputDecoration(labelText: 'Địa chỉ', isDense: true)),
+                    controller: address,
+                    decoration: const InputDecoration(
+                      labelText: 'Địa chỉ',
+                      isDense: true,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   TextFormField(
-                      controller: taxCode,
-                      decoration: const InputDecoration(labelText: 'Mã số thuế', isDense: true)),
+                    controller: taxCode,
+                    decoration: const InputDecoration(
+                      labelText: 'Mã số thuế',
+                      isDense: true,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   TextFormField(
-                      controller: note,
-                      maxLines: 2,
-                      decoration: const InputDecoration(labelText: 'Ghi chú', isDense: true)),
+                    controller: note,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Ghi chú',
+                      isDense: true,
+                    ),
+                  ),
                   const SizedBox(height: 8),
+                  if (AuthService.isOwner) ...[
+                    TextFormField(
+                      controller: terms,
+                      maxLength: 1000,
+                      decoration: const InputDecoration(
+                        labelText: 'Thỏa thuận thanh toán mặc định',
+                      ),
+                    ),
+                    TextFormField(
+                      controller: dueDays,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Số ngày đến hạn thanh toán',
+                      ),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return null;
+                        final n = int.tryParse(v.trim());
+                        return n == null || n < 0 || n > 3650
+                            ? 'Nhập số ngày từ 0 đến 3650.'
+                            : null;
+                      },
+                    ),
+                  ],
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: active,
-                    title: const Text('Đang hợp tác', style: TextStyle(fontSize: 13)),
+                    title: const Text(
+                      'Đang hợp tác',
+                      style: TextStyle(fontSize: 13),
+                    ),
                     onChanged: (v) => setDialogState(() => active = v),
                   ),
                   if (dialogError != null)
-                    Text(dialogError!,
-                        style: const TextStyle(fontSize: 12, color: AppTheme.danger)),
+                    Text(
+                      dialogError!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.danger,
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
           actions: [
             TextButton(
-                onPressed: saving ? null : () => Navigator.of(ctx).pop(false),
-                child: const Text('Hủy')),
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(false),
+              child: const Text('Hủy'),
+            ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppTheme.accent),
               onPressed: saving
@@ -241,6 +315,14 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         'taxCode': taxCode.text.trim(),
                         'note': note.text.trim(),
                         'isActive': active,
+                        if (AuthService.isOwner) ...{
+                          'paymentTerms': terms.text.trim().isEmpty
+                              ? null
+                              : terms.text.trim(),
+                          'paymentDueDays': dueDays.text.trim().isEmpty
+                              ? null
+                              : int.parse(dueDays.text.trim()),
+                        },
                       };
                       try {
                         if (item == null) {
@@ -271,7 +353,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     );
 
     if (ok == true && mounted) {
-      _message(item == null ? 'Đã thêm nhà cung cấp.' : 'Đã cập nhật nhà cung cấp.');
+      _message(
+        item == null ? 'Đã thêm nhà cung cấp.' : 'Đã cập nhật nhà cung cấp.',
+      );
       await _load();
     }
   }
@@ -288,7 +372,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       return const Scaffold(
         backgroundColor: AppTheme.background,
         body: PermissionDeniedView(
-            message: 'Bạn cần quyền inventory.read + finance.read để xem NCC.'),
+          message: 'Bạn cần quyền inventory.read + finance.read để xem NCC.',
+        ),
       );
     }
 
@@ -298,9 +383,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         title: const Text('Nhà cung cấp'),
         actions: [
           IconButton(
-              tooltip: 'Tải lại',
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: _loading ? null : _load),
+            tooltip: 'Tải lại',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
+          ),
         ],
       ),
       floatingActionButton: _canWrite
@@ -367,20 +453,24 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   Widget _buildSummary() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      child: ManagementStatRow(cards: [
-        ManagementStatCard(
-          label: 'Số NCC',
-          value: '${_suppliers.length}',
-          icon: Icons.business_outlined,
-          note: _truncated ? 'Đã giới hạn 1000 bản ghi' : null,
-        ),
-        ManagementStatCard(
-          label: 'Tổng đã mua',
-          value: formatDecimalMoney(centsToDecimalMoney(_totalPurchasedCents)),
-          note: 'Theo kỳ: ${_range.label}',
-          icon: Icons.shopping_cart_outlined,
-        ),
-      ]),
+      child: ManagementStatRow(
+        cards: [
+          ManagementStatCard(
+            label: 'Số NCC',
+            value: '${_suppliers.length}',
+            icon: Icons.business_outlined,
+            note: _truncated ? 'Đã giới hạn 1000 bản ghi' : null,
+          ),
+          ManagementStatCard(
+            label: 'Tổng đã mua',
+            value: formatDecimalMoney(
+              centsToDecimalMoney(_totalPurchasedCents),
+            ),
+            note: 'Theo kỳ: ${_range.label}',
+            icon: Icons.shopping_cart_outlined,
+          ),
+        ],
+      ),
     );
   }
 
@@ -389,8 +479,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
         children: [
-          const Text('Sắp xếp: ',
-              style: TextStyle(fontSize: 12, color: AppTheme.muted)),
+          const Text(
+            'Sắp xếp: ',
+            style: TextStyle(fontSize: 12, color: AppTheme.muted),
+          ),
           InkWell(
             onTap: _pickSort,
             child: Container(
@@ -403,10 +495,19 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(_sort.label,
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.accent)),
-                  const Icon(Icons.expand_more_rounded, size: 15, color: AppTheme.accent),
+                  Text(
+                    _sort.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.accent,
+                    ),
+                  ),
+                  const Icon(
+                    Icons.expand_more_rounded,
+                    size: 15,
+                    color: AppTheme.accent,
+                  ),
                 ],
               ),
             ),
@@ -415,7 +516,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           InkWell(
             onTap: () {
               setState(() {
-                _isActive = _isActive == null ? true : (_isActive! ? false : null);
+                _isActive = _isActive == null
+                    ? true
+                    : (_isActive! ? false : null);
               });
               _load();
             },
@@ -425,14 +528,18 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                 color: _isActive == null ? AppTheme.surface : AppTheme.accentBg,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                    color: _isActive == null ? AppTheme.border : AppTheme.accent),
+                  color: _isActive == null ? AppTheme.border : AppTheme.accent,
+                ),
               ),
               child: Text(
-                _isActive == null ? 'Tất cả' : (_isActive! ? 'Đang hợp tác' : 'Ngừng'),
+                _isActive == null
+                    ? 'Tất cả'
+                    : (_isActive! ? 'Đang hợp tác' : 'Ngừng'),
                 style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: _isActive == null ? AppTheme.muted : AppTheme.accent),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: _isActive == null ? AppTheme.muted : AppTheme.accent,
+                ),
               ),
             ),
           ),
@@ -444,7 +551,11 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   Widget _buildList() {
     if (_loading && _suppliers.isEmpty) {
       return const Center(
-          child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent));
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: AppTheme.accent,
+        ),
+      );
     }
     if (_error != null && _suppliers.isEmpty) {
       return Center(
@@ -453,11 +564,17 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off_rounded, size: 38, color: AppTheme.subtle),
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 38,
+                color: AppTheme.subtle,
+              ),
               const SizedBox(height: 10),
-              Text(_error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppTheme.muted)),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppTheme.muted),
+              ),
               const SizedBox(height: 12),
               OutlinedButton(onPressed: _load, child: const Text('Thử lại')),
             ],
@@ -468,7 +585,11 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final items = _sortedSuppliers;
     if (items.isEmpty) {
       return const Center(
-          child: Text('Chưa có nhà cung cấp', style: TextStyle(color: AppTheme.muted)));
+        child: Text(
+          'Chưa có nhà cung cấp',
+          style: TextStyle(color: AppTheme.muted),
+        ),
+      );
     }
 
     return RefreshIndicator(
@@ -488,26 +609,37 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               side: const BorderSide(color: AppTheme.border),
             ),
             child: ListTile(
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => SupplierDetailScreen(
-                  supplier: item,
-                  range: _range,
-                  rangeType: _rangeType,
-                  spend: _spend[item.id] ??
-                      SupplierSpend(supplierId: item.id),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SupplierDetailScreen(
+                    supplier: item,
+                    range: _range,
+                    rangeType: _rangeType,
+                    spend:
+                        _spend[item.id] ?? SupplierSpend(supplierId: item.id),
+                  ),
                 ),
-              )),
+              ),
               onLongPress: _canWrite ? () => _openForm(item: item) : null,
               leading: CircleAvatar(
                 backgroundColor: AppTheme.accent.withValues(alpha: 0.12),
                 child: Text(
-                  item.name.isEmpty ? '?' : item.name.characters.first.toUpperCase(),
+                  item.name.isEmpty
+                      ? '?'
+                      : item.name.characters.first.toUpperCase(),
                   style: const TextStyle(
-                      color: AppTheme.accent, fontWeight: FontWeight.w800),
+                    color: AppTheme.accent,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-              title: Text(item.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              title: Text(
+                item.name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
+              ),
               subtitle: Text(
                 [
                   if (item.code.isNotEmpty) item.code,
@@ -523,10 +655,15 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   Text(
                     formatDecimalMoney(centsToDecimalMoney(purchased)),
                     style: const TextStyle(
-                        fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.accent),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.accent,
+                    ),
                   ),
-                  const Text('đã mua',
-                      style: TextStyle(fontSize: 10, color: AppTheme.subtle)),
+                  const Text(
+                    'đã mua',
+                    style: TextStyle(fontSize: 10, color: AppTheme.subtle),
+                  ),
                 ],
               ),
             ),

@@ -9,6 +9,7 @@ import 'package:abc_app/features/commerce/widgets/commerce_list.dart';
 import 'package:abc_app/features/commerce/widgets/shift_panel.dart';
 import 'package:abc_app/features/purchases/screens/receive_order_screen.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
+import 'package:abc_app/features/purchases/models/receipt_evidence_photo.dart';
 import 'package:abc_app/features/sales/screens/sale_detail_screen.dart';
 import 'package:abc_app/features/sales/screens/sale_editor_screen.dart';
 import 'package:abc_app/features/sales/screens/sale_receipt.dart';
@@ -115,6 +116,25 @@ class FakeSales extends SalesService {
   String? method, reference, cashReceived;
   Json? paidSnapshot;
   Json? createdPayload;
+  Json transfer = {
+    'configured': true,
+    'status': 'PENDING',
+    'payment': {
+      'qrCode': 'test-qr',
+      'reference': 'DH123',
+      'amount': '150000.00',
+    },
+  };
+  int transferCalls = 0;
+  @override
+  Future<Json> bankTransfer(String id, {bool check = false}) async {
+    transferCalls++;
+    if (transfer['completed'] == true) {
+      current = {...current, 'status': 'COMPLETED'};
+    }
+    return transfer;
+  }
+
   @override
   Future<Json> variants(String search, {String categoryId = ''}) async => {
     'total': 1,
@@ -220,7 +240,11 @@ class FakePurchases extends PurchasesService {
 
   int confirmCalls = 0;
   @override
-  Future<Json> confirmReceipt(String id, String token) async {
+  Future<Json> confirmReceipt(
+    String id,
+    String token, {
+    List<ReceiptEvidencePhoto> photos = const [],
+  }) async {
     confirmCalls++;
     throw DioException(
       requestOptions: RequestOptions(
@@ -229,6 +253,9 @@ class FakePurchases extends PurchasesService {
       type: DioExceptionType.connectionError,
     );
   }
+
+  @override
+  Future<Json> receiptPhotos(String id) async => {'items': <Json>[]};
 }
 
 Future<void> session({List<String> grants = permissions}) async {
@@ -493,9 +520,23 @@ void main() {
     test(
       'payment sends cumulative amount while correction includes expected snapshot',
       () async {
-        await purchases.pay('r1', '150.10');
+        await purchases.pay(
+          'r1',
+          '150.10',
+          expectedPaidAmount: '100.00',
+          paymentRequestId: 'request-1',
+          paidAt: '2026-12-13T01:00:00Z',
+          paymentReference: 'PC-1',
+        );
         expect(adapter.requests.last.method, 'PATCH');
-        expect(adapter.requests.last.data, {'paidAmount': '150.10'});
+        expect(adapter.requests.last.data, {
+          'paidAmount': '150.10',
+          'expectedPaidAmount': '100.00',
+          'paymentRequestId': 'request-1',
+          'paidAt': '2026-12-13T01:00:00Z',
+          'paymentMethod': 'CASH',
+          'paymentReference': 'PC-1',
+        });
         final changes = [
           {
             'id': 'i1',
@@ -526,7 +567,14 @@ void main() {
     test('order lifecycle rejects unsupported actions locally', () async {
       expect(() => purchases.orderAction('p1', 'delete'), throwsArgumentError);
       expect(adapter.requests, isEmpty);
-      await purchases.orderAction('p1', 'confirm');
+      await purchases.orderAction('p1', 'confirm', {
+        'expectedOrderFingerprint': 'snapshot',
+        'paymentTerms': '30 ngày',
+      });
+      expect(adapter.requests.last.data, {
+        'expectedOrderFingerprint': 'snapshot',
+        'paymentTerms': '30 ngày',
+      });
       expect(
         adapter.requests.last.uri.path,
         '/api/purchases/orders/p1/confirm',
@@ -557,7 +605,7 @@ void main() {
       },
     );
     test(
-      'sale payment uses server total, confirmation and optional bank reference',
+      'cash uses server total while transfer uses verified QR endpoints',
       () async {
         await sales.pay(saleOrder(total: '0.00'), method: 'CASH');
         expect(adapter.requests.last.data, {
@@ -565,17 +613,21 @@ void main() {
           'paymentMethod': 'CASH',
           'amount': '0.00',
         });
-        await sales.pay(
-          saleOrder(),
-          method: 'BANK_TRANSFER',
-          reference: ' FT-001 ',
+        expect(
+          () => sales.pay(saleOrder(), method: 'BANK_TRANSFER'),
+          throwsArgumentError,
         );
-        expect(adapter.requests.last.data, {
-          'confirmed': true,
-          'paymentMethod': 'BANK_TRANSFER',
-          'amount': '150000.00',
-          'paymentReference': 'FT-001',
-        });
+        await sales.bankTransfer('sale-1');
+        expect(
+          adapter.requests.last.uri.path,
+          '/api/sales/orders/sale-1/bank-transfer',
+        );
+        await sales.bankTransfer('sale-1', check: true);
+        expect(
+          adapter.requests.last.uri.path,
+          '/api/sales/orders/sale-1/bank-transfer/check',
+        );
+        expect(adapter.requests.last.data, isEmpty);
       },
     );
     test(
@@ -588,14 +640,13 @@ void main() {
           'amount': '150000.00',
           'cashReceived': '200000.00',
         });
-        await sales.pay(
-          saleOrder(),
-          method: 'BANK_TRANSFER',
-          cashReceived: '200000.00',
-        );
         expect(
-          (adapter.requests.last.data as Json).containsKey('cashReceived'),
-          false,
+          () => sales.pay(
+            saleOrder(),
+            method: 'BANK_TRANSFER',
+            cashReceived: '200000.00',
+          ),
+          throwsArgumentError,
         );
       },
     );
@@ -802,21 +853,22 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
-    testWidgets('bank payment needs confirmation and includes reference', (
+    testWidgets('bank payment uses automatic QR with no manual confirmation', (
       tester,
     ) async {
       final api = FakeSales();
       await showScreen(tester, SaleDetailScreen(api: api, id: 'sale-1'));
       await tapVisible(tester, find.text('Chuyển khoản').first);
-      await tester.enterText(find.byType(TextFormField).first, 'FT-001');
-      await tapVisible(tester, find.byType(CheckboxListTile));
-      await tapVisible(
-        tester,
-        find.widgetWithText(FilledButton, 'Xác nhận thanh toán & xuất kho'),
-      );
-      expect(api.method, 'BANK_TRANSFER');
-      expect(api.reference, 'FT-001');
-      expect(api.payCalls, 1);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
+      await tapVisible(tester, find.text('Hiển thị mã QR thanh toán'));
+      expect(find.text('Khách quét mã và chuyển tiền'), findsOneWidget);
+      expect(api.transferCalls, 1);
+      expect(api.payCalls, 0);
+      api.transfer = {'configured': true, 'completed': true, 'status': 'PAID'};
+      await tapVisible(tester, find.text('Kiểm tra trạng thái'));
+      expect(find.text('Đã ghi nhận thanh toán và xuất kho.'), findsOneWidget);
+      expect(api.payCalls, 0);
     });
     testWidgets('free order completes without cash tender input', (
       tester,
@@ -910,6 +962,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ShiftPanel), findsNothing);
         await tapVisible(tester, find.text('Xem trước phiếu nhận'));
+        expect(api.previewPayload, isNull);
+        final delivery = find.widgetWithText(
+          TextFormField,
+          'Mã phiếu giao hàng / Người giao',
+        );
+        await tester.ensureVisible(delivery);
+        await tester.enterText(delivery, 'PG-1');
+        await tapVisible(tester, find.text('Xem trước phiếu nhận'));
         expect(records(api.previewPayload!['items']).single['receivedQty'], 5);
         expect(api.previewPayload!['paidAmount'], '0.00');
         expect(api.confirmCalls, 0);
@@ -934,16 +994,19 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.enterText(qty, '3');
+      final delivery = find.widgetWithText(
+        TextFormField,
+        'Mã phiếu giao hàng / Người giao',
+      );
+      await tester.ensureVisible(delivery);
+      await tester.enterText(delivery, 'PG-2');
       await tapVisible(tester, find.text('Xem trước phiếu nhận'));
-      await tapVisible(tester, find.text('Xác nhận nhập kho & thanh toán'));
+      await tapVisible(tester, find.text('Xác nhận nhập kho'));
       expect(api.confirmCalls, 1);
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(
-                FilledButton,
-                'Xác nhận nhập kho & thanh toán',
-              ),
+              find.widgetWithText(FilledButton, 'Xác nhận nhập kho'),
             )
             .onPressed,
         isNull,
