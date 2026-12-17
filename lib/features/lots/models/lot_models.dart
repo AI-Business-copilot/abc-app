@@ -2,6 +2,8 @@
 // The shapes mirror `abc-frontend/src/types/scrap.ts` and
 // `abc-backend/src/modules/inventory/services/lot.service.ts`.
 
+import 'package:abc_app/features/lots/models/lot_handling.dart';
+
 enum LotStatus {
   healthy,
   warning,
@@ -138,6 +140,8 @@ class LotItem {
   final String lotNumber;
   /// The code printed on the lot label and scanned by the staff.
   final String? barcode;
+  /// The attribute values of the variant, like "100ml · Đỏ", as the labels print them.
+  final String attributeText;
   final DateTime? manufacturingDate;
   final DateTime? expirationDate;
   final String dbStatus;
@@ -150,11 +154,25 @@ class LotItem {
   final LotVariant variant;
   final int onHand;
   final int damaged;
+  /// The part of [damaged] that an F07 stock audit counted as broken.
+  final int damagedFromAudit;
+  /// The broken units no approved scrap order covers yet, so they can still be scrapped.
+  final int damagedAvailable;
+  /// The broken units an F07 count found and no approved order covers yet.
+  final int damagedFromAuditAvailable;
+  /// The units waiting for a scrap decision: off the shelf but not lost yet.
+  final int held;
   /// Where the lot sits, or null when it has no location yet.
   final ShelfCellLocation? shelfCell;
   final ScrapOrderLink? scrapOrder;
+  /// The server's answer to whether the newest scrap order still blocks a new one. Null when an
+  /// older server does not send it, in which case [scrapOrderBlocksNew] falls back to the status.
+  final bool? _scrapOrderBlocksNew;
   /// The task the Owner put on this lot, or null when nobody was given the lot.
   final ScrapTask? scrapTask;
+
+  /// The lot's handling at its expiry mark: return terms, quarantine progress, next step.
+  final LotHandling? handling;
 
   const LotItem({
     required this.id,
@@ -162,6 +180,7 @@ class LotItem {
     required this.variantId,
     required this.lotNumber,
     this.barcode,
+    this.attributeText = '',
     this.manufacturingDate,
     this.expirationDate,
     required this.dbStatus,
@@ -174,10 +193,18 @@ class LotItem {
     required this.variant,
     required this.onHand,
     required this.damaged,
+    this.damagedFromAudit = 0,
+    int? damagedAvailable,
+    int? damagedFromAuditAvailable,
+    this.held = 0,
     this.shelfCell,
     this.scrapOrder,
+    bool? scrapOrderBlocksNew,
     this.scrapTask,
-  });
+    this.handling,
+  })  : _scrapOrderBlocksNew = scrapOrderBlocksNew,
+        damagedAvailable = damagedAvailable ?? damaged,
+        damagedFromAuditAvailable = damagedFromAuditAvailable ?? 0;
 
   factory LotItem.fromJson(Map<String, dynamic> json) {
     final variant = (json['variant'] as Map<String, dynamic>?) ?? const {};
@@ -190,6 +217,7 @@ class LotItem {
       variantId: json['variantId']?.toString() ?? '',
       lotNumber: json['lotNumber']?.toString() ?? '',
       barcode: json['barcode']?.toString(),
+      attributeText: json['attributeText']?.toString() ?? '',
       manufacturingDate: _toDate(json['manufacturingDate']),
       expirationDate: _toDate(json['expirationDate']),
       dbStatus: json['dbStatus']?.toString() ?? '',
@@ -202,10 +230,19 @@ class LotItem {
       variant: LotVariant.fromJson(variant),
       onHand: _toInt(json['onHand']),
       damaged: _toInt(json['damaged']),
+      damagedFromAudit: _toInt(json['damagedFromAudit']),
+      damagedAvailable: json['damagedAvailable'] == null ? null : _toInt(json['damagedAvailable']),
+      damagedFromAuditAvailable: json['damagedFromAuditAvailable'] == null ? null : _toInt(json['damagedFromAuditAvailable']),
+      held: _toInt(json['held']),
       shelfCell:
           shelfCell is Map<String, dynamic> ? ShelfCellLocation.fromJson(shelfCell) : null,
       scrapOrder: order is Map<String, dynamic> ? ScrapOrderLink.fromJson(order) : null,
+      scrapOrderBlocksNew:
+          json['scrapOrderBlocksNew'] is bool ? json['scrapOrderBlocksNew'] as bool : null,
       scrapTask: task is Map<String, dynamic> ? ScrapTask.fromJson(task) : null,
+      handling: json['handling'] is Map<String, dynamic>
+          ? LotHandling.fromJson(json['handling'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -216,9 +253,10 @@ class LotItem {
   /// scraps such a lot, and creating the order quarantines the lot on its own.
   bool get isExpired => LotStatus.fromCode(calculatedStatus) == LotStatus.unusable;
 
-  /// True when the newest scrap order still blocks a new one. Only a PENDING order does: a
-  /// rejected or cancelled order is settled, so any staff member can file a fresh order.
-  bool get scrapOrderBlocksNew => scrapOrder?.status == 'PENDING';
+  /// True when the newest scrap order still blocks a new one. The server decides, and only a
+  /// PENDING order blocks: a rejected or cancelled order is settled, so any staff member can
+  /// file a fresh order. Falls back to the status when the server does not send the flag.
+  bool get scrapOrderBlocksNew => _scrapOrderBlocksNew ?? (scrapOrder?.status == 'PENDING');
 }
 
 /// A link to the scrap order already raised for a lot item.

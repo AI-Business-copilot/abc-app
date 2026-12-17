@@ -688,6 +688,8 @@ class VariantLot {
   final int onHand;
   final bool hasOpenScrapOrder;
   final bool isScrapped;
+  /// Whether the lot is quarantined, as the server reports it.
+  final bool isQuarantined;
   /// The status the lot item carries in the database: HEALTHY, WARNING, UNUSABLE,
   /// QUARANTINED or SCRAPPED.
   final String dbStatus;
@@ -703,6 +705,7 @@ class VariantLot {
     required this.onHand,
     required this.hasOpenScrapOrder,
     required this.isScrapped,
+    this.isQuarantined = false,
     this.dbStatus = '',
     this.scrapOrder,
   });
@@ -719,13 +722,11 @@ class VariantLot {
       onHand: _toInt(json['onHand'] ?? json['quantityOnHand']),
       hasOpenScrapOrder: json['hasOpenScrapOrder'] == true,
       isScrapped: json['isScrapped'] == true,
+      isQuarantined: json['isQuarantined'] == true,
       dbStatus: json['status']?.toString() ?? '',
       scrapOrder: order is Map<String, dynamic> ? ScrapOrderRef.fromJson(order) : null,
     );
   }
-
-  /// A quarantined lot has been pulled off the shelf, so it is not there to be counted.
-  bool get isQuarantined => dbStatus.toUpperCase() == 'QUARANTINED';
 
   /// A lot that cannot be put into an audit: scrapped, quarantined, or waiting for a scrap decision.
   bool get isBlocked => hasOpenScrapOrder || isScrapped || isQuarantined;
@@ -956,6 +957,9 @@ class StockAuditItem {
   final String? rejectionReason;
   final UserRef? rejectedBy;
   final DateTime? rejectedAt;
+  /// Which counter's number the owner made official when the two counts disagreed:
+  /// `FIRST_COUNTER` or `SECOND_COUNTER`. Null while no choice was made.
+  final String? resolvedCountSource;
   /// The industry of the shop. It decides whether a lot needs an expiry date.
   final String? industryType;
 
@@ -999,6 +1003,7 @@ class StockAuditItem {
     this.rejectionReason,
     this.rejectedBy,
     this.rejectedAt,
+    this.resolvedCountSource,
     this.industryType,
   });
 
@@ -1063,6 +1068,7 @@ class StockAuditItem {
       rejectionReason: json['rejectionReason']?.toString(),
       rejectedBy: person('rejectedBy'),
       rejectedAt: _toDate(json['rejectedAt']),
+      resolvedCountSource: json['resolvedCountSource']?.toString(),
       industryType: json['industryType']?.toString(),
     );
   }

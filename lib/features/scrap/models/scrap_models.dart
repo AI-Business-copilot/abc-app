@@ -301,6 +301,24 @@ const List<String> allowedScrapImageTypes = [
   'image/webp',
 ];
 
+/// Checks the file header, not the extension, so a renamed file is still rejected.
+bool hasSupportedImageSignature(List<int> bytes) {
+  final jpeg = bytes.length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
+  final png = bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4e &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0d &&
+      bytes[5] == 0x0a &&
+      bytes[6] == 0x1a &&
+      bytes[7] == 0x0a;
+  final webp = bytes.length >= 12 &&
+      String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+      String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
+  return jpeg || png || webp;
+}
+
 /// A person attached to a scrap order.
 class ScrapUser {
   final String id;
@@ -383,7 +401,8 @@ class ScrapOrder {
   final String scrapCode;
   final String variantId;
   final String? lotItemId;
-  final int scrapQty;
+  /// Null when the viewer is not allowed to know it: the second counter counts blind.
+  final int? scrapQty;
   final double unitCost;
   final ScrapSource scrapSource;
   final ScrapScope scrapScope;
@@ -398,9 +417,6 @@ class ScrapOrder {
 
   /// How the goods are destroyed, as recorded in the disposal dossier.
   final DisposalMethod? disposalMethod;
-
-  /// Where the goods are destroyed.
-  final String? disposalLocation;
 
   /// The code of the lot label the staff scanned when the order was raised, like LI-2026-00001.
   /// Null for an order raised without a scan.
@@ -430,18 +446,35 @@ class ScrapOrder {
   final String? cancelledNote;
   final ScrapVariant variant;
   final ScrapLotItem? lotItem;
+  /// The industry of the business (COSMETICS, FASHION, ...), which decides which rows apply.
+  final String? businessIndustryType;
   final ScrapUser? createdByUser;
   final ScrapUser? approvedByUser;
   final ScrapUser? rejectedByUser;
   final ScrapUser? cancelledByUser;
   final int imageCount;
+  /// The employee the Owner assigned as the independent second counter.
+  final String? secondCounterUserId;
+  final ScrapUser? secondCounterUser;
+  /// PENDING (not answered yet), ACCEPTED or DECLINED.
+  final String? secondCounterStatus;
+  /// Why the second counter declined.
+  final String? secondCounterNote;
+  /// The counts sent so far. A staff member only ever receives their own count.
+  final List<ScrapOrderCount> counts;
+  /// SINGLE / NOT_STARTED / PENDING / AGREED / CONFLICT. Only the Owner receives it.
+  final String? countAgreement;
+  /// The most either counter may enter: the units the lot still holds.
+  final int? maxCountable;
+  /// The lot context shown to the second counter: sellable units and broken units waiting.
+  final ScrapCountHint? countHint;
 
   const ScrapOrder({
     required this.id,
     required this.scrapCode,
     required this.variantId,
     this.lotItemId,
-    required this.scrapQty,
+    this.scrapQty,
     required this.unitCost,
     required this.scrapSource,
     this.scrapScope = ScrapScope.lotExpired,
@@ -449,7 +482,6 @@ class ScrapOrder {
     required this.scrapReason,
     this.causeCode,
     this.disposalMethod,
-    this.disposalLocation,
     this.scannedBarcode,
     this.witnessNames,
     this.disposalDate,
@@ -467,11 +499,20 @@ class ScrapOrder {
     this.cancelledNote,
     required this.variant,
     this.lotItem,
+    this.businessIndustryType,
     this.createdByUser,
     this.approvedByUser,
     this.rejectedByUser,
     this.cancelledByUser,
     this.imageCount = 0,
+    this.secondCounterUserId,
+    this.secondCounterUser,
+    this.secondCounterStatus,
+    this.secondCounterNote,
+    this.counts = const [],
+    this.countAgreement,
+    this.maxCountable,
+    this.countHint,
   });
 
   factory ScrapOrder.fromJson(Map<String, dynamic> json) {
@@ -488,7 +529,7 @@ class ScrapOrder {
       scrapCode: json['scrapCode']?.toString() ?? '',
       variantId: json['variantId']?.toString() ?? '',
       lotItemId: json['lotItemId']?.toString(),
-      scrapQty: _toInt(json['scrapQty']),
+      scrapQty: json['scrapQty'] == null ? null : _toInt(json['scrapQty']),
       unitCost: _toDouble(json['unitCost']),
       scrapSource: ScrapSource.fromCode(json['scrapSource']?.toString()),
       scrapScope: ScrapScope.fromCode(json['scrapScope']?.toString()),
@@ -498,7 +539,6 @@ class ScrapOrder {
       disposalMethod: DisposalMethod.fromCode(
         json['disposalMethod']?.toString(),
       ),
-      disposalLocation: json['disposalLocation']?.toString(),
       scannedBarcode: json['scannedBarcode']?.toString(),
       witnessNames: json['witnessNames']?.toString(),
       disposalDate: _toDate(json['disposalDate']),
@@ -521,6 +561,7 @@ class ScrapOrder {
       cancelledAt: _toDate(json['cancelledAt']),
       cancelledNote: json['cancelledNote']?.toString(),
       variant: ScrapVariant.fromJson(variant),
+      businessIndustryType: (json['business'] as Map<String, dynamic>?)?['industryType']?.toString(),
       lotItem: lotItem is Map<String, dynamic>
           ? ScrapLotItem.fromJson(lotItem)
           : null,
@@ -532,6 +573,19 @@ class ScrapOrder {
       imageCount: count is Map<String, dynamic>
           ? _imageCount(count['images'])
           : 0,
+      secondCounterUserId: json['secondCounterUserId']?.toString(),
+      secondCounterUser: user('secondCounterUser'),
+      secondCounterStatus: json['secondCounterStatus']?.toString(),
+      secondCounterNote: json['secondCounterNote']?.toString(),
+      counts: ((json['counts'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ScrapOrderCount.fromJson)
+          .toList(),
+      countAgreement: json['countAgreement']?.toString(),
+      maxCountable: json['maxCountable'] == null ? null : _toInt(json['maxCountable']),
+      countHint: json['countHint'] is Map<String, dynamic>
+          ? ScrapCountHint.fromJson(json['countHint'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -541,7 +595,56 @@ class ScrapOrder {
     return 0;
   }
 
-  double get estimatedLoss => unitCost * scrapQty;
+  /// Null when the viewer may not know the quantity (the second counter counts blind).
+  double? get estimatedLoss => scrapQty == null ? null : unitCost * scrapQty!;
+}
+
+/// One counter's number on a scrap order.
+class ScrapOrderCount {
+  final String id;
+  final String counterUserId;
+  final ScrapUser? counterUser;
+  final int countedQty;
+  final String? note;
+  final DateTime? submittedAt;
+
+  const ScrapOrderCount({
+    required this.id,
+    required this.counterUserId,
+    this.counterUser,
+    required this.countedQty,
+    this.note,
+    this.submittedAt,
+  });
+
+  factory ScrapOrderCount.fromJson(Map<String, dynamic> json) {
+    final user = json['counterUser'];
+    return ScrapOrderCount(
+      id: json['id']?.toString() ?? '',
+      counterUserId: json['counterUserId']?.toString() ?? '',
+      counterUser: user is Map<String, dynamic> ? ScrapUser.fromJson(user) : null,
+      countedQty: _toInt(json['countedQty']),
+      note: json['note']?.toString(),
+      submittedAt: _toDate(json['submittedAt']),
+    );
+  }
+}
+
+/// The lot context the second counter is shown along with the count box.
+class ScrapCountHint {
+  /// The units currently sellable on the shelf.
+  final int maxSellable;
+  /// The broken units still waiting in the lot, not written off by this order.
+  final int damagedPending;
+
+  const ScrapCountHint({required this.maxSellable, required this.damagedPending});
+
+  factory ScrapCountHint.fromJson(Map<String, dynamic> json) {
+    return ScrapCountHint(
+      maxSellable: _toInt(json['maxSellable']),
+      damagedPending: _toInt(json['damagedPending']),
+    );
+  }
 }
 
 /// An evidence photo of a scrap order.
@@ -589,7 +692,7 @@ class ScrapOrderDetail extends ScrapOrder {
     required super.scrapCode,
     required super.variantId,
     super.lotItemId,
-    required super.scrapQty,
+    super.scrapQty,
     required super.unitCost,
     required super.scrapSource,
     super.scrapScope,
@@ -597,7 +700,6 @@ class ScrapOrderDetail extends ScrapOrder {
     required super.scrapReason,
     super.causeCode,
     super.disposalMethod,
-    super.disposalLocation,
     super.scannedBarcode,
     super.witnessNames,
     super.disposalDate,
@@ -613,13 +715,22 @@ class ScrapOrderDetail extends ScrapOrder {
     super.rejectionNote,
     super.cancelledAt,
     super.cancelledNote,
-    required super.variant,
+    required     super.variant,
     super.lotItem,
+    super.businessIndustryType,
     super.createdByUser,
     super.approvedByUser,
     super.rejectedByUser,
     super.cancelledByUser,
     super.imageCount,
+    super.secondCounterUserId,
+    super.secondCounterUser,
+    super.secondCounterStatus,
+    super.secondCounterNote,
+    super.counts,
+    super.countAgreement,
+    super.maxCountable,
+    super.countHint,
     required this.images,
   });
 
@@ -639,7 +750,6 @@ class ScrapOrderDetail extends ScrapOrder {
       scrapReason: base.scrapReason,
       causeCode: base.causeCode,
       disposalMethod: base.disposalMethod,
-      disposalLocation: base.disposalLocation,
       scannedBarcode: base.scannedBarcode,
       witnessNames: base.witnessNames,
       disposalDate: base.disposalDate,
@@ -657,11 +767,20 @@ class ScrapOrderDetail extends ScrapOrder {
       cancelledNote: base.cancelledNote,
       variant: base.variant,
       lotItem: base.lotItem,
+      businessIndustryType: base.businessIndustryType,
       createdByUser: base.createdByUser,
       approvedByUser: base.approvedByUser,
       rejectedByUser: base.rejectedByUser,
       cancelledByUser: base.cancelledByUser,
       imageCount: base.imageCount,
+      secondCounterUserId: base.secondCounterUserId,
+      secondCounterUser: base.secondCounterUser,
+      secondCounterStatus: base.secondCounterStatus,
+      secondCounterNote: base.secondCounterNote,
+      counts: base.counts,
+      countAgreement: base.countAgreement,
+      maxCountable: base.maxCountable,
+      countHint: base.countHint,
       images: raw is List
           ? raw
                 .whereType<Map<String, dynamic>>()
@@ -754,11 +873,14 @@ class DossierLedgerLine {
 class DossierStep1 {
   final String leader;
   final String? accountant;
+  /// The third member of the council, after the leader and the representative.
+  final String? supervisor;
   final DateTime? createdDate;
 
   const DossierStep1({
     this.leader = '',
     this.accountant,
+    this.supervisor,
     this.createdDate,
   });
 
@@ -766,6 +888,7 @@ class DossierStep1 {
     return DossierStep1(
       leader: json['leader']?.toString() ?? '',
       accountant: json['accountant']?.toString(),
+      supervisor: json['supervisor']?.toString(),
       createdDate: _toDate(json['createdDate']),
     );
   }
@@ -813,16 +936,17 @@ class DossierStep2 {
 /// Step 3 — the decision to scrap.
 class DossierStep3 {
   final ScrapCauseCode? causeCode;
+  /// What the staff wrote about the damage, for the causes that ask for it.
+  final String? causeDetail;
   final DisposalMethod? disposalMethod;
-  final String? disposalLocation;
   final String? approvedBy;
   final DateTime? approvedDate;
   final List<String> witnesses;
 
   const DossierStep3({
     this.causeCode,
+    this.causeDetail,
     this.disposalMethod,
-    this.disposalLocation,
     this.approvedBy,
     this.approvedDate,
     this.witnesses = const [],
@@ -832,8 +956,8 @@ class DossierStep3 {
     final raw = json['witnesses'];
     return DossierStep3(
       causeCode: ScrapCauseCode.fromCode(json['causeCode']?.toString()),
+      causeDetail: json['causeDetail']?.toString(),
       disposalMethod: DisposalMethod.fromCode(json['disposalMethod']?.toString()),
-      disposalLocation: json['disposalLocation']?.toString(),
       approvedBy: json['approvedBy']?.toString(),
       approvedDate: _toDate(json['approvedDate']),
       witnesses: raw is List

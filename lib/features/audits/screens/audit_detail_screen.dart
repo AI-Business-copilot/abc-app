@@ -33,6 +33,8 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
   static const int _pageSize = 50;
   bool _isLoading = true;
   bool _onlyMine = false;
+  /// The staff the counters can be resolved against, so a name is never shown as a bare id.
+  List<StaffMember> _members = const [];
   bool _isActing = false;
   String? _error;
   String? _notice;
@@ -87,10 +89,21 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
         pageSize: _pageSize,
         mine: _onlyMine,
       );
+      // The member list only backs the counter names, so a failure leaves the item JSON in charge.
+      List<StaffMember> members = _members;
+      if (AuthService.hasPermission(AppPermissions.auditCreate) ||
+          AuthService.hasPermission(AppPermissions.auditApproveItem)) {
+        try {
+          members = await _service.getMembers();
+        } catch (_) {
+          members = _members;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _audit = audit;
         _items = result.items;
+        _members = members;
         _totalPages = result.pagination.totalPages;
         if (silent) _error = null;
       });
@@ -162,7 +175,11 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                                   child: ElevatedButton.icon(
                                     onPressed: _isActing ? null : _startAudit,
                                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                                    label: const Text('Bắt đầu kiểm kê'),
+                                    label: const Text(
+                                      'Bắt đầu',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -170,7 +187,11 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                                   child: OutlinedButton.icon(
                                     onPressed: _isActing ? null : _deleteAudit,
                                     icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                                    label: const Text('Xoá đợt'),
+                                    label: const Text(
+                                      'Xoá đợt',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -273,6 +294,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                               child: _AuditItemCard(
                                 item: item,
                                 audit: audit,
+                                members: _members,
                                 onChanged: _load,
                                 onDelete: audit.status == AuditStatus.draft &&
                                         AuthService.hasPermission(AppPermissions.auditCreate)
@@ -632,15 +654,30 @@ class _AuditItemCard extends StatelessWidget {
   const _AuditItemCard({
     required this.item,
     required this.audit,
+    required this.members,
     required this.onChanged,
     this.onDelete,
   });
 
   final StockAuditItem item;
   final StockAudit audit;
+  /// The staff of the business, used to name a counter when the row only carries their id.
+  final List<StaffMember> members;
   final VoidCallback onChanged;
   /// Set for a draft row the owner may remove.
   final VoidCallback? onDelete;
+
+  /// The name of a counter. The row usually carries it, but when only the id is sent the member
+  /// list fills it in, so the owner never reads a bare "—" for someone who is assigned.
+  String _counterName(UserRef? person, String? userId) {
+    if (person != null && person.name.isNotEmpty) return person.name;
+    final id = userId ?? person?.id;
+    if (id == null || id.isEmpty) return '—';
+    for (final member in members) {
+      if (member.userId == id) return member.fullName;
+    }
+    return id;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -727,9 +764,14 @@ class _AuditItemCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
+          // One line per counter: on a phone the two names squeezed into one long line were cut
+          // off. A name missing from the row is looked up in the member list by id.
           Text(
-            'Giao cho: ${item.assignedTo?.name ?? '—'}'
-            '${item.secondCounter == null ? '' : ' • Kiểm kê thứ hai: ${item.secondCounter!.name}'}',
+            'Giao cho: ${_counterName(item.assignedTo, null)}',
+            style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+          ),
+          Text(
+            'Kiểm kê thứ hai: ${_counterName(item.secondCounter, item.secondCounterUserId)}',
             style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
           ),
           if (item.createdBy != null && item.createdBy!.name.isNotEmpty)

@@ -7,6 +7,7 @@ import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/screens/scrap_dossier_screen.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
+import 'package:abc_app/features/scrap/widgets/scrap_counter_panel.dart';
 
 /// F08 — one scrap order with its evidence photos.
 class ScrapDetailScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ class ScrapDetailScreen extends StatefulWidget {
   State<ScrapDetailScreen> createState() => _ScrapDetailScreenState();
 }
 
-class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
+class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindingObserver {
   final _service = ScrapService();
 
   ScrapOrderDetail? _order;
@@ -28,6 +29,11 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   bool _isCancelling = false;
   String? _error;
   String? _notice;
+  /// The error of the reject / cancel forms, kept inside their own section.
+  String? _reviewError;
+
+  /// Whose count the Owner uses when the two counters disagree: CREATOR or SECOND_COUNTER.
+  String? _countSource;
 
   ScrapCauseCode? _editCauseCode;
   RejectionReasonCode? _reasonCode;
@@ -37,14 +43,33 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _rejectNoteController.dispose();
     _cancelNoteController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The evidence photo links are signed for 5 minutes, so a resumed screen reloads them.
+    if (state == AppLifecycleState.resumed && _order != null && !_isActing) _refreshQuietly();
+  }
+
+  /// Reloads without the full-screen spinner: the current order stays visible meanwhile.
+  Future<void> _refreshQuietly() async {
+    try {
+      final order = await _service.getScrapOrder(widget.scrapOrderId);
+      if (!mounted) return;
+      setState(() => _order = order);
+    } catch (_) {
+      // A quiet refresh never replaces what is on screen with an error.
+    }
   }
 
   Future<void> _load() async {
@@ -64,22 +89,64 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
     }
   }
 
+  /// Reloads the order after an action from the counter panel and shows its message.
+  Future<void> _loadWithMessage(String message) async {
+    if (mounted) setState(() => _notice = message);
+    await _load();
+  }
+
+  /// The second counter's number, once they sent it.
+  ScrapOrderCount? _secondCount(ScrapOrderDetail order) {
+    for (final count in order.counts) {
+      if (count.counterUserId == order.secondCounterUserId) return count;
+    }
+    return order.counts.isEmpty ? null : order.counts.last;
+  }
+
+  bool _isConflict(ScrapOrderDetail order) => order.countAgreement == 'CONFLICT';
+
+  bool _reclassifies(ScrapOrderDetail order) => order.scrapScope == ScrapScope.defectiveUnits;
+
+  /// The number the Owner is about to approve: the chosen counter's one on a conflict.
+  int _chosenQty(ScrapOrderDetail order) {
+    if (_isConflict(order) && _countSource == 'SECOND_COUNTER') {
+      return _secondCount(order)?.countedQty ?? order.scrapQty ?? 0;
+    }
+    return order.scrapQty ?? 0;
+  }
+
+  /// The approve button is only live when the order has what the server needs: photos, a second
+  /// counter, and (on a conflict) the chosen number.
+  bool _canApprove(ScrapOrderDetail order) =>
+      order.images.isNotEmpty &&
+      order.secondCounterUserId != null &&
+      (!_isConflict(order) || _countSource != null);
+
   Future<void> _approve() async {
     final order = _order;
     if (order == null) return;
-    if (order.images.isEmpty) {
-      setState(() => _error = 'Phiếu chưa có ảnh bằng chứng.');
-      return;
-    }
+    if (!_canApprove(order)) return;
 
+    final chosenQty = _chosenQty(order);
+    final loss = order.unitCost * chosenQty;
+    final second = _secondCount(order);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: const Text('Duyệt hủy hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         content: Text(
-          'Duyệt hủy ${order.scrapQty} sản phẩm? Tồn kho sẽ giảm và tổn thất '
-          '${formatMoney(order.estimatedLoss)} sẽ được ghi nhận. Thao tác này không thể hoàn tác.',
+          (_reclassifies(order)
+                  ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô, tồn kho '
+                      'chỉ giảm khi xác nhận tiêu hủy. Tổn thất ${formatMoney(loss)} được ghi nhận. '
+                  : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
+                      '${formatMoney(loss)} sẽ được ghi nhận. ') +
+              (_isConflict(order)
+                  ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
+                      '${second?.countedQty ?? '—'}). Phiếu sẽ duyệt theo số của '
+                      '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
+                  : '') +
+              'Thao tác này không thể hoàn tác.',
         ),
         actions: [
           TextButton(
@@ -104,12 +171,16 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
       final result = await _service.approveScrapOrder(
         widget.scrapOrderId,
         order.images.map((image) => image.id).toList(),
+        countSource: _isConflict(order) ? _countSource : null,
       );
       await _load();
       if (!mounted) return;
       setState(() {
-        _notice = 'Đã duyệt phiếu hủy. Tồn kho đã được cập nhật.'
-            '${result.lotScrapped ? ' Lô hàng đã chuyển sang trạng thái đã hủy hàng.' : ''}';
+        _countSource = null;
+        _notice = _reclassifies(order)
+            ? 'Đã duyệt phiếu hủy. Số hàng đã chuyển sang hàng lỗi, tồn kho giảm khi xác nhận tiêu hủy.'
+            : 'Đã duyệt phiếu hủy. Tồn kho đã được cập nhật.'
+                '${result.lotScrapped ? ' Lô hàng đã chuyển sang trạng thái đã hủy hàng.' : ''}';
       });
     } catch (e) {
       if (!mounted) return;
@@ -121,15 +192,59 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
     }
   }
 
+  /// The Owner records that the goods were physically destroyed. Stock drops only now.
+  Future<void> _confirmDisposal() async {
+    final order = _order;
+    if (order == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: const Text('Xác nhận tiêu hủy', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        content: const Text(
+          'Xác nhận hàng trên phiếu này đã được tiêu hủy thật? Tồn kho sẽ giảm đúng số lượng đã duyệt '
+          'và thao tác không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy', style: TextStyle(color: AppTheme.muted)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Xác nhận tiêu hủy'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isActing = true;
+      _error = null;
+    });
+    try {
+      await _service.confirmScrapDisposal(widget.scrapOrderId);
+      await _load();
+      if (!mounted) return;
+      setState(() => _notice = 'Đã xác nhận tiêu hủy. Tồn kho đã được cập nhật.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isActing = false);
+    }
+  }
+
   Future<void> _reject() async {
     final code = _reasonCode;
     if (code == null) {
-      setState(() => _error = 'Vui lòng chọn lý do từ chối.');
+      setState(() => _reviewError = 'Vui lòng chọn lý do từ chối.');
       return;
     }
     setState(() {
       _isActing = true;
-      _error = null;
+      _reviewError = null;
     });
     try {
       await _service.rejectScrapOrder(
@@ -142,7 +257,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
       setState(() => _notice = 'Đã từ chối phiếu hủy. Lô hàng vẫn đang được cách ly.');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
+      setState(() => _reviewError = apiErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isActing = false);
     }
@@ -151,7 +266,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   Future<void> _cancel() async {
     setState(() {
       _isActing = true;
-      _error = null;
+      _reviewError = null;
     });
     try {
       await _service.cancelScrapOrder(widget.scrapOrderId, note: _cancelNoteController.text);
@@ -160,7 +275,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
       setState(() => _notice = 'Đã hủy phiếu. Lô hàng vẫn đang được cách ly.');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
+      setState(() => _reviewError = apiErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isActing = false);
     }
@@ -237,17 +352,38 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final order = _order;
+    // The same gate as the web page: without the lot-read permission the screen shows nothing.
+    final canRead = AuthService.hasPermission(AppPermissions.lotRead);
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        title: Text(order?.scrapCode ?? 'Phiếu hủy hàng'),
+        title: Row(
+          children: [
+            Expanded(child: Text(order?.scrapCode ?? 'Phiếu hủy hàng')),
+            if (order != null) ...[
+              const SizedBox(width: 8),
+              StatusBadge(
+                label: _statusBadgeLabel(order.status),
+                color: _statusBadgeColor(order.status),
+              ),
+            ],
+          ],
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: SafeArea(
-        child: _isLoading
+        child: !canRead
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: MessageBanner(
+                  message: 'Bạn không có quyền xem thông tin lô hàng (inventory.lot.read).',
+                  isError: true,
+                ),
+              )
+            : _isLoading
             ? const Center(
                 child: SizedBox(
                   width: 24,
@@ -269,6 +405,17 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
                       if (_error != null) MessageBanner(message: _error!, isError: true),
                       if (_notice != null) MessageBanner(message: _notice!),
                       _buildStatusBanner(order),
+                      if (_canConfirmDisposal(order)) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: _isActing ? null : _confirmDisposal,
+                            icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                            label: const Text('Xác nhận tiêu hủy'),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       _buildInfoCard(order),
                       const SizedBox(height: 12),
@@ -277,6 +424,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
                         const SizedBox(height: 12),
                         _buildDossierCard(order),
                       ],
+                      const SizedBox(height: 12),
+                      ScrapCounterPanel(order: order, onChanged: _loadWithMessage),
                       if (_canEdit(order)) ...[
                         const SizedBox(height: 12),
                         _buildEditActions(),
@@ -289,6 +438,40 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
                   ),
       ),
     );
+  }
+
+  /// An approved order stays in stock until the goods are physically destroyed. Only the Owner
+  /// records that day, once.
+  bool _canConfirmDisposal(ScrapOrderDetail order) {
+    return order.status == ScrapStatus.completed &&
+        order.disposalDate == null &&
+        AuthService.isOwner &&
+        AuthService.hasPermission(AppPermissions.scrapApprove);
+  }
+
+  String _statusBadgeLabel(ScrapStatus status) {
+    switch (status) {
+      case ScrapStatus.pending:
+        return 'Chờ duyệt';
+      case ScrapStatus.completed:
+        return 'Đã duyệt';
+      case ScrapStatus.rejected:
+        return 'Bị từ chối';
+      case ScrapStatus.cancelled:
+        return 'Đã hủy';
+    }
+  }
+
+  Color _statusBadgeColor(ScrapStatus status) {
+    switch (status) {
+      case ScrapStatus.pending:
+        return AppTheme.warning;
+      case ScrapStatus.completed:
+        return AppTheme.success;
+      case ScrapStatus.rejected:
+      case ScrapStatus.cancelled:
+        return AppTheme.danger;
+    }
   }
 
   bool _canEdit(ScrapOrderDetail order) {
@@ -383,23 +566,40 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
             ),
           ] else ...[
             _Row(label: 'Sản phẩm', value: '${order.variant.productName} (${order.variant.sku})'),
-            _Row(label: 'Số lô', value: order.lotItem?.lotNumber ?? '—'),
-            _Row(label: 'Hạn sử dụng', value: formatDay(order.lotItem?.expirationDate)),
+            // A product with no lot has no lot number and no expiry: the order was taken from the
+            // quantity that was quarantined on the variant itself.
+            if (order.lotItemId != null) ...[
+              _Row(label: 'Số lô', value: order.lotItem?.lotNumber ?? '—'),
+              // The expiry only matters to the industries that track it, as on web.
+              if (order.businessIndustryType == 'COSMETICS')
+                _Row(label: 'Hạn sử dụng', value: formatDay(order.lotItem?.expirationDate)),
+            ] else
+              const _Row(label: 'Cách ly', value: 'Sản phẩm không có lô — hủy từ số lượng đã cách ly'),
             // The code of the label the staff scanned when the order was raised: it proves the
             // order is about the lot standing in front of them.
             if (order.scannedBarcode != null && order.scannedBarcode!.isNotEmpty)
               _Row(label: 'Tem đã quét', value: order.scannedBarcode!),
-            _Row(label: 'Phạm vi hủy', value: order.scrapScope.label),
-            _Row(label: 'Số lượng hủy', value: '${order.scrapQty}'),
+            // The order may cover the broken units of a lot that is still sellable, the good units
+            // that are too old to keep, or the whole of an expired lot.
+            if (order.scrapScope == ScrapScope.defectiveUnits)
+              const _Row(label: 'Phạm vi hủy', value: 'Hủy hàng lỗi · phần còn lại của lô vẫn bán được')
+            else if (order.scrapScope == ScrapScope.sellableUnits)
+              const _Row(label: 'Phạm vi hủy', value: 'Hủy hàng tồn lâu ngày · phần còn lại của lô vẫn bán được'),
+            _Row(
+              label: 'Số lượng hủy',
+              value: order.scrapQty == null ? 'Ẩn với người kiểm kê thứ hai' : '${order.scrapQty}',
+            ),
             _Row(label: 'Nguồn tồn kho', value: order.scrapSource.label),
-            _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
+            // F10: the cost price is for the Owner (finance.read) only.
+            if (AuthService.hasPermission(AppPermissions.financeRead))
+              _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
             _Row(label: 'Lý do hủy', value: order.causeCode?.label ?? order.scrapReason),
             if (order.causeDetail != null && order.causeDetail!.isNotEmpty)
               _Row(label: 'Chi tiết hư hỏng', value: order.causeDetail!),
             if (order.disposalMethod != null)
               _Row(label: 'Phương thức tiêu hủy', value: order.disposalMethod!.label),
-            if (order.disposalLocation != null && order.disposalLocation!.isNotEmpty)
-              _Row(label: 'Địa điểm tiêu hủy', value: order.disposalLocation!),
+            // The council is written when the Owner approves the order.
+            _Row(label: 'Thành viên hội đồng', value: order.witnessNames ?? 'Chưa ghi nhận'),
             _Row(
               label: 'Tạo bởi',
               value:
@@ -457,20 +657,41 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
                 }
                 return GestureDetector(
                   onTap: () => _openImage(context, image),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      image.url!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        color: AppTheme.background,
-                        child: const Icon(
-                          Icons.broken_image_outlined,
-                          size: 20,
-                          color: AppTheme.subtle,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Image.network(
+                              image.url!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) {
+                                // The signed link lasts 5 minutes: a broken photo asks for a fresh one.
+                                WidgetsBinding.instance.addPostFrameCallback((_) => _refreshQuietly());
+                                return Container(
+                                  color: AppTheme.background,
+                                  child: const Icon(
+                                    Icons.broken_image_outlined,
+                                    size: 20,
+                                    color: AppTheme.subtle,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${image.uploadedByName} · ${formatDateTime(image.createdAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 9.5, color: AppTheme.muted),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -490,10 +711,11 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
           .map((item) => ViewerImage(
                 id: item.id,
                 url: item.url,
-                caption: item.uploadedByName,
+                caption: '${item.uploadedByName} · ${formatDateTime(item.createdAt)}',
               ))
           .toList(),
       index: index < 0 ? 0 : index,
+      onImageError: _refreshQuietly,
     );
   }
 
@@ -582,6 +804,12 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
   }
 
   Widget _buildReviewCard(ScrapOrderDetail order) {
+    final noPhotos = order.images.isEmpty;
+    final noSecondCounter = order.secondCounterUserId == null;
+    final isConflict = _isConflict(order);
+    final second = _secondCount(order);
+    final chosenQty = _chosenQty(order);
+    final loss = order.unitCost * chosenQty;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -598,16 +826,78 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Xem kỹ các ảnh bằng chứng trước khi quyết định. Số lượng hủy: ${order.scrapQty} • '
-            'Tổn thất dự kiến: ${formatMoney(order.estimatedLoss)}.',
+            'Xem kỹ các ảnh bằng chứng trước khi quyết định. Số lượng hủy: $chosenQty • '
+            'Tổn thất dự kiến: ${formatMoney(loss)}.',
             style: const TextStyle(fontSize: 12, color: AppTheme.muted),
           ),
+          if (order.scannedBarcode != null && order.scannedBarcode!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Tem đã quét: ${order.scannedBarcode}',
+              style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+            ),
+          ],
+          if (_reviewError != null) ...[
+            const SizedBox(height: 8),
+            MessageBanner(message: _reviewError!, isError: true),
+          ],
+          if (noPhotos) ...[
+            const SizedBox(height: 8),
+            const MessageBanner(message: 'Phiếu chưa có ảnh.'),
+          ],
+          if (noSecondCounter) ...[
+            const SizedBox(height: 8),
+            const MessageBanner(
+              message: 'Phiếu chưa có người kiểm kê thứ hai. Hãy gán người đếm ở khung trên và chờ họ gửi số đếm.',
+            ),
+          ],
+          if (isConflict) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.danger.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.danger.withValues(alpha: 0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Hai người đếm lệch số. Chọn số dùng để duyệt, hoặc từ chối phiếu.',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.danger),
+                  ),
+                  const SizedBox(height: 4),
+                  RadioListTile<String>(
+                    value: 'CREATOR',
+                    groupValue: _countSource,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Số của người lập phiếu: ${order.scrapQty ?? '—'}', style: const TextStyle(fontSize: 12.5)),
+                    onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
+                  ),
+                  RadioListTile<String>(
+                    value: 'SECOND_COUNTER',
+                    groupValue: _countSource,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Số của người đếm thứ hai: ${second?.countedQty ?? '—'}',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                    onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: ElevatedButton(
-                  onPressed: _isActing ? null : _approve,
+                  onPressed: _isActing || !_canApprove(order) ? null : _approve,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.success,
                     padding: const EdgeInsets.symmetric(vertical: 11),

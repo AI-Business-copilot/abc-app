@@ -39,10 +39,12 @@ class AppPermissions {
   static const auditSubmitItem = 'inventory.audit.submit_item';
   static const auditApproveItem = 'inventory.audit.approve_item';
   static const lotRead = 'inventory.lot.read';
+  static const financeRead = 'finance.read';
   static const scrapCreate = 'inventory.scrap.create';
   static const scrapApprove = 'inventory.scrap.approve';
   static const scrapAssign = 'inventory.scrap.assign';
   static const shelfManage = 'inventory.shelf.manage';
+  static const vendorReturnsCreate = 'vendor_returns.create';
 }
 
 class AuthService {

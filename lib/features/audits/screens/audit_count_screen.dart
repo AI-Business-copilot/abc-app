@@ -195,13 +195,21 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
     );
   }
 
+  /// True when the entered dates are out of order: a manufacturing date after the expiry.
+  bool get _dateOrderInvalid =>
+      _expirationDate != null &&
+      _manufacturingDate != null &&
+      _manufacturingDate!.compareTo(_expirationDate!) > 0;
+
   /// True when the count may be sent.
   ///
   /// A row with a lot must have had its label scanned first, so a label of another lot can
   /// never be counted as this one. A row without a lot has nothing to compare, so it is free.
+  /// The dates must also make sense: a manufacturing date after the expiry is never accepted.
   bool get _canSubmit {
     final item = _item;
     if (item == null) return false;
+    if (_dateOrderInvalid) return false;
     if (item.lotItemId == null) return true;
     return _scannedLotItemId == item.lotItemId;
   }
@@ -371,8 +379,10 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
     // lot can never be filed as this row. A row without a lot has nothing to compare.
     if (!_canSubmit) {
       setState(
-        () => _error = 'Bạn chưa quét đúng tem của dòng này. '
-            'Hãy quét tem có mã lô đúng với dòng đang đếm trước khi gửi.',
+        () => _error = _dateOrderInvalid
+            ? 'Ngày sản xuất không được sau hạn sử dụng.'
+            : 'Bạn chưa quét đúng tem của dòng này. '
+                'Hãy quét tem có mã lô đúng với dòng đang đếm trước khi gửi.',
       );
       return;
     }
@@ -398,9 +408,10 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       setState(() => _error = 'Mỹ phẩm bắt buộc nhập hạn sử dụng của lô.');
       return;
     }
-    // Broken goods are documented with photos, so the owner can see what was found.
-    if (countedDamagedQty > 0 && _photos.isEmpty) {
-      setState(() => _error = 'Khi phát hiện hàng hỏng, bắt buộc có ít nhất một ảnh bằng chứng.');
+    // Every count is the evidence of the row, so it must carry at least one photo. The photos
+    // are cleared after each save, so this always asks for a fresh one.
+    if (_photos.isEmpty) {
+      setState(() => _error = 'Bắt buộc có ít nhất một ảnh bằng chứng.');
       return;
     }
 
@@ -855,10 +866,8 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
     );
   }
 
-  /// The evidence photos of the broken goods. A photo is required when broken goods were counted.
+  /// The evidence photos of the count. At least one photo is required for every count.
   Widget _buildPhotoSection() {
-    final damaged = int.tryParse(_damagedCountController.text.trim()) ?? 0;
-    final required = damaged > 0;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -871,29 +880,37 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
         children: [
           Row(
             children: [
-              const Text(
-                'Ảnh bằng chứng hàng hỏng',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
-              ),
-              if (required)
-                const Text(
-                  ' *',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.danger),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'Ảnh bằng chứng'),
+                      TextSpan(
+                        text: ' *',
+                        style: TextStyle(color: AppTheme.danger),
+                      ),
+                    ],
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
                 ),
-              const Spacer(),
-              Text(
-                '${_photos.length}/$maxAuditImages ảnh • JPEG, PNG, WebP • tối đa 5 MB',
-                style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+              ),
+              // The long format hint is clipped on a narrow phone instead of pushing the row.
+              Flexible(
+                child: Text(
+                  '${_photos.length}/$maxAuditImages ảnh • JPEG, PNG, WebP • tối đa 5 MB',
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+                ),
               ),
             ],
           ),
-          if (required) ...[
-            const SizedBox(height: 4),
-            const Text(
-              'Bạn đã đếm ra hàng hỏng, nên cần ít nhất một ảnh để chủ cửa hàng đối chiếu.',
-              style: TextStyle(fontSize: 11, color: AppTheme.warning),
-            ),
-          ],
+          const SizedBox(height: 4),
+          const Text(
+            'Cần ít nhất một ảnh cho mỗi lần đếm.',
+            style: TextStyle(fontSize: 11, color: AppTheme.warning),
+          ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _isSaving || _photos.length >= maxAuditImages ? null : _showPhotoOptions,

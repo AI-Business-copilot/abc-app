@@ -394,6 +394,7 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
         ),
         const SizedBox(height: 6),
         _DropdownField(
+          key: ValueKey('target-${options.map((m) => m.userId).join(',')}-$_targetUserId'),
           value: _safeTargetUserId ?? '',
           items: [
             const DropdownMenuItem<String>(
@@ -441,6 +442,7 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
         ),
         const SizedBox(height: 6),
         _DropdownField(
+          key: ValueKey('second-${options.map((m) => m.userId).join(',')}-$_secondCounterUserId'),
           value: _safeSecondCounterUserId ?? '',
           items: [
             const DropdownMenuItem<String>(
@@ -569,6 +571,7 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
 /// same shape as the [DropdownButtonFormField] of the rest of the app.
 class _DropdownField extends StatelessWidget {
   const _DropdownField({
+    super.key,
     required this.value,
     required this.items,
     required this.onChanged,

@@ -283,8 +283,13 @@ class AuditsService {
   }
 
   /// `PATCH /inventory/audits/:id/items/:itemId/approve`
-  Future<ApproveItemResult> approveItem(String auditId, String itemId) async {
-    final response = await _dio.patch('/inventory/audits/$auditId/items/$itemId/approve');
+  /// When the two counters disagreed, [countSource] (`FIRST_COUNTER` / `SECOND_COUNTER`) picks
+  /// whose number is official.
+  Future<ApproveItemResult> approveItem(String auditId, String itemId, {String? countSource}) async {
+    final response = await _dio.patch(
+      '/inventory/audits/$auditId/items/$itemId/approve',
+      data: countSource == null ? null : {'countSource': countSource},
+    );
     return ApproveItemResult.fromJson((response.data as Map<String, dynamic>?) ?? const {});
   }
 

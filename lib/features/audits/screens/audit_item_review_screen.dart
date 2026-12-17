@@ -32,6 +32,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   /// The row's history. Only the owner may read it, so a staff member gets an empty list.
   List<AuditItemHistory> _histories = [];
   List<StaffMember> _members = [];
+  /// Why the member list is empty, so the dropdowns do not just look empty.
+  String? _membersError;
   bool _isLoading = true;
   bool _isActing = false;
   bool _isRejecting = false;
@@ -43,6 +45,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   final _recountReasonController = TextEditingController();
   String? _targetUserId;
   String? _secondCounterUserId;
+  /// Which counter's number the owner makes official on a conflicting row.
+  String? _countSource;
 
   @override
   void initState() {
@@ -66,13 +70,19 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       final audit = await _service.getAudit(widget.auditId);
       final item = await _service.getAuditItem(widget.auditId, widget.itemId);
       List<StaffMember> members = const [];
+      String? membersError;
       List<AuditItemHistory> histories = const [];
-      if (AuthService.hasPermission(AppPermissions.auditApproveItem)) {
+      // The reassign card is shown for inventory.audit.create, so the member list has to be
+      // loaded for that permission too, not only for the approval.
+      if (AuthService.hasPermission(AppPermissions.auditCreate) ||
+          AuthService.hasPermission(AppPermissions.auditApproveItem)) {
         try {
           members = (await _service.getMembers()).where((m) => m.isAssignable).toList();
-        } catch (_) {
-          members = const [];
+        } catch (e) {
+          membersError = apiErrorMessage(e);
         }
+      }
+      if (AuthService.hasPermission(AppPermissions.auditApproveItem)) {
         try {
           histories = await _service.getAuditItemHistory(widget.auditId, widget.itemId);
         } catch (_) {
@@ -84,6 +94,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
         _audit = audit;
         _item = item;
         _members = members;
+        _membersError = membersError;
         _histories = histories;
       });
     } catch (e) {
@@ -95,12 +106,21 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   }
 
   Future<void> _approve() async {
+    // A disputed row has two different numbers: the owner must say which one is official.
+    if (_item?.countAgreement == CountAgreement.conflict && _countSource == null) {
+      setState(() => _error = 'Hai người kiểm kê có số khác nhau. Chọn số của người thứ nhất hoặc người thứ hai trước khi duyệt.');
+      return;
+    }
     setState(() {
       _isActing = true;
       _error = null;
     });
     try {
-      final result = await _service.approveItem(widget.auditId, widget.itemId);
+      final result = await _service.approveItem(
+        widget.auditId,
+        widget.itemId,
+        countSource: _item?.countAgreement == CountAgreement.conflict ? _countSource : null,
+      );
       if (!mounted) return;
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -257,7 +277,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                       if (item.countAgreement != CountAgreement.single)
                         _buildDualCountCard(item),
                       if (audit?.status == AuditStatus.inProgress &&
-                          item.itemStatus == AuditItemStatus.pendingApproval &&
+                          (item.itemStatus == AuditItemStatus.pendingApproval ||
+                              item.countAgreement == CountAgreement.conflict) &&
                           AuthService.hasPermission(AppPermissions.auditApproveItem))
                         _buildReviewCard(),
                       if (audit?.status == AuditStatus.inProgress &&
@@ -422,6 +443,44 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                         'Hàng hỏng: ${detail.countedDamagedQty} sản phẩm hư hỏng',
                         style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                       ),
+                    // The dates of this counter. Both are always shown: a date the counter kept is
+                    // the lot's own value in the normal ink, a corrected one stands out.
+                    Builder(builder: (context) {
+                      final count = item.counts
+                          .where((count) => count.counterUserId == detail.counterUserId)
+                          .firstOrNull;
+                      return Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: 'Ngày: HSD '),
+                            TextSpan(
+                              text: formatDay(count?.newLotExpirationDate ?? item.lotExpirationDate),
+                              style: TextStyle(
+                                color: count?.newLotExpirationDate != null
+                                    ? AppTheme.warning
+                                    : AppTheme.primary,
+                                fontWeight: count?.newLotExpirationDate != null
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                            const TextSpan(text: ' • NSX '),
+                            TextSpan(
+                              text: formatDay(count?.newLotManufacturingDate ?? item.lotManufacturingDate),
+                              style: TextStyle(
+                                color: count?.newLotManufacturingDate != null
+                                    ? AppTheme.warning
+                                    : AppTheme.primary,
+                                fontWeight: count?.newLotManufacturingDate != null
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ],
+                        ),
+                        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                      );
+                    }),
                     const SizedBox(height: 4),
                     Text(
                       detail.discrepancyReason?.isNotEmpty == true
@@ -656,7 +715,11 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                   child: ElevatedButton(
                     onPressed: _isActing ? null : _reject,
                     style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
-                    child: const Text('Trả lại để đếm lại'),
+                    child: const Text(
+                      'Trả lại để đếm lại',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ],
@@ -681,6 +744,58 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             'Duyệt dòng kiểm kê',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.primary),
           ),
+          if (_item?.countAgreement == CountAgreement.conflict) ...[
+            const SizedBox(height: 10),
+            const Text(
+              'Hai người kiểm kê có số khác nhau. Chọn số đếm chính thức:',
+              style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            ),
+            for (final option in [
+              ('FIRST_COUNTER', _item?.assignedTo?.name ?? 'Người kiểm kê', _item?.counts.isNotEmpty ?? false ? _item!.counts[0] : null),
+              ('SECOND_COUNTER', _item?.secondCounter?.name ?? 'Người kiểm kê thứ hai', (_item?.counts.length ?? 0) > 1 ? _item!.counts[1] : null),
+            ])
+              RadioListTile<String>(
+                value: option.$1,
+                groupValue: _countSource,
+                onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '${option.$2} • dùng được ${option.$3?.countedQty ?? '—'}, hàng hỏng ${option.$3?.countedDamagedQty ?? '—'}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                subtitle: Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'HSD '),
+                      TextSpan(
+                        text: formatDay(option.$3?.newLotExpirationDate ?? _item?.lotExpirationDate),
+                        style: TextStyle(
+                          color: option.$3?.newLotExpirationDate != null
+                              ? AppTheme.warning
+                              : AppTheme.muted,
+                          fontWeight: option.$3?.newLotExpirationDate != null
+                              ? FontWeight.w700
+                              : FontWeight.normal,
+                        ),
+                      ),
+                      const TextSpan(text: ' • NSX '),
+                      TextSpan(
+                        text: formatDay(option.$3?.newLotManufacturingDate ?? _item?.lotManufacturingDate),
+                        style: TextStyle(
+                          color: option.$3?.newLotManufacturingDate != null
+                              ? AppTheme.warning
+                              : AppTheme.muted,
+                          fontWeight: option.$3?.newLotManufacturingDate != null
+                              ? FontWeight.w700
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+                ),
+              ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -1010,7 +1125,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
           ),
           const SizedBox(height: 12),
+          // A keyed field rebuilds when the options change, so a choice that is no longer in
+          // the list cannot stay on screen.
           DropdownButtonFormField<String>(
+            key: ValueKey('target-${options.map((m) => m.userId).join(',')}-$_targetUserId'),
             initialValue: _targetUserId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Giao cho'),
@@ -1030,7 +1148,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
-            initialValue: _secondCounterUserId,
+            key: ValueKey('second-${secondOptions.map((m) => m.userId).join(',')}-$_secondCounterUserId'),
+            initialValue: secondOptions.any((m) => m.userId == _secondCounterUserId)
+                ? _secondCounterUserId
+                : null,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Người kiểm kê thứ hai *'),
             items: secondOptions
@@ -1057,7 +1178,20 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               child: const Text('Chuyển cho nhân viên này'),
             ),
           ),
-          if (options.isEmpty)
+          if (_membersError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: MessageBanner(message: _membersError!, isError: true),
+            )
+          else if (_members.length < 2)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Cần ít nhất 2 nhân viên đang hoạt động để phân công (chủ cửa hàng không đếm).',
+                style: TextStyle(fontSize: 11.5, color: AppTheme.warning),
+              ),
+            )
+          else if (options.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(

@@ -80,8 +80,8 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     final canCreateScrap = AuthService.isStaff &&
         AuthService.hasPermission(AppPermissions.scrapCreate) &&
         !assignedToOther &&
-        lot.isExpired &&
-        !lot.scrapOrderBlocksNew;
+        !lot.scrapOrderBlocksNew &&
+        (lot.damagedAvailable > 0 || lot.onHand > 0);
     // The Owner hands the lot over to one employee, who then files the scrap order.
     final canAssignTask =
         AuthService.isOwner && AuthService.hasPermission(AppPermissions.scrapAssign);
@@ -313,7 +313,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 !canPlaceOnShelf &&
                 lot.scrapOrder == null)
               const MessageBanner(
-                message: 'Chỉ hàng hết hạn mới được lập phiếu hủy. Lô này hiện không có thao tác nào khả dụng cho tài khoản của bạn.',
+                message: 'Lô này không còn tồn kho để lập phiếu hủy.',
               ),
           ],
         ),
@@ -335,10 +335,18 @@ class _DetailRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+          Expanded(
+            flex: 2,
+            child: Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+            ),
           ),
         ],
       ),

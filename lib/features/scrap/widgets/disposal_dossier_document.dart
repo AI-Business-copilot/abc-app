@@ -85,7 +85,8 @@ class DisposalDossierDocument {
         _sectionTitle('Thành lập hội đồng kiểm kê'),
         _table([
           _field('Trưởng hội đồng', report.step1Council.leader),
-          _field('Kế toán', report.step1Council.accountant),
+          _field('Người đại diện', report.step1Council.accountant),
+          _field('Người giám sát', report.step1Council.supervisor),
           _field('Ngày lập biên bản', _formatDateTime(report.step1Council.createdDate)),
         ]),
 
@@ -104,9 +105,11 @@ class DisposalDossierDocument {
 
         _sectionTitle('Quyết định tiêu hủy'),
         _table([
-          _field('Nguyên nhân (mã)', causeLabel),
+          _field('Nguyên nhân', causeLabel),
+          if (report.step3Decision.causeDetail != null &&
+              report.step3Decision.causeDetail!.isNotEmpty)
+            _field('Chi tiết', report.step3Decision.causeDetail),
           _field('Phương thức tiêu hủy', methodLabel),
-          _field('Địa điểm tiêu hủy', report.step3Decision.disposalLocation),
           _field('Thành viên hội đồng', report.step3Decision.witnesses.join(', ')),
           _field('Người quyết định', report.step3Decision.approvedBy),
           _field('Ngày quyết định', _formatDateTime(report.step3Decision.approvedDate)),
@@ -138,8 +141,9 @@ class DisposalDossierDocument {
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             _signatureBlock('NGƯỜI LẬP BIÊN BẢN', '(Ký, ghi rõ họ tên)'),
+            _signatureBlock('NGƯỜI GIÁM SÁT', '(Ký, ghi rõ họ tên)'),
             _signatureBlock(
-              'NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT',
+              'NGƯỜI ĐẠI DIỆN',
               '(Ký, ghi rõ họ tên, đóng dấu)',
             ),
           ],

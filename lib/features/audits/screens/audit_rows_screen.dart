@@ -548,6 +548,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
           ),
           const SizedBox(height: 4),
           DropdownButtonFormField<String>(
+            key: ValueKey('primary-${widget.members.map((m) => m.userId).join(',')}-${row.assignedToUserId}'),
             initialValue: row.assignedToUserId.isEmpty ? null : row.assignedToUserId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Nhân viên'),
@@ -579,6 +580,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            key: ValueKey('second-${widget.members.map((m) => m.userId).join(',')}-${row.assignedToUserId}-${row.secondCounterUserId}'),
             initialValue: row.secondCounterUserId.isEmpty ? null : row.secondCounterUserId,
             isExpanded: true,
             decoration: const InputDecoration(
