@@ -137,8 +137,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         title: const Text('Duyệt hủy hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         content: Text(
           (_reclassifies(order)
-                  ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô, tồn kho '
-                      'chỉ giảm khi xác nhận tiêu hủy. Tổn thất ${formatMoney(loss)} được ghi nhận. '
+                  ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô và tiêu hủy ngay. '
+                      'Tổn thất ${formatMoney(loss)} được ghi nhận. '
                   : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
                       '${formatMoney(loss)} sẽ được ghi nhận. ') +
               (_isConflict(order)
@@ -178,7 +178,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
       setState(() {
         _countSource = null;
         _notice = _reclassifies(order)
-            ? 'Đã duyệt phiếu hủy. Số hàng đã chuyển sang hàng lỗi, tồn kho giảm khi xác nhận tiêu hủy.'
+            ? 'Đã duyệt phiếu hủy. Số hàng đã chuyển sang hàng lỗi và tiêu hủy.'
             : 'Đã duyệt phiếu hủy. Tồn kho đã được cập nhật.'
                 '${result.lotScrapped ? ' Lô hàng đã chuyển sang trạng thái đã hủy hàng.' : ''}';
       });
@@ -187,50 +187,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
       setState(() => _error = apiErrorMessage(e));
       // A 409 usually means the photos changed: reload so the next attempt uses what is there.
       await _load();
-    } finally {
-      if (mounted) setState(() => _isActing = false);
-    }
-  }
-
-  /// The Owner records that the goods were physically destroyed. Stock drops only now.
-  Future<void> _confirmDisposal() async {
-    final order = _order;
-    if (order == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Xác nhận tiêu hủy', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-        content: const Text(
-          'Xác nhận hàng trên phiếu này đã được tiêu hủy thật? Tồn kho sẽ giảm đúng số lượng đã duyệt '
-          'và thao tác không thể hoàn tác.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Hủy', style: TextStyle(color: AppTheme.muted)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Xác nhận tiêu hủy'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() {
-      _isActing = true;
-      _error = null;
-    });
-    try {
-      await _service.confirmScrapDisposal(widget.scrapOrderId);
-      await _load();
-      if (!mounted) return;
-      setState(() => _notice = 'Đã xác nhận tiêu hủy. Tồn kho đã được cập nhật.');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isActing = false);
     }
@@ -405,17 +361,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                       if (_error != null) MessageBanner(message: _error!, isError: true),
                       if (_notice != null) MessageBanner(message: _notice!),
                       _buildStatusBanner(order),
-                      if (_canConfirmDisposal(order)) ...[
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: _isActing ? null : _confirmDisposal,
-                            icon: const Icon(Icons.delete_forever_outlined, size: 18),
-                            label: const Text('Xác nhận tiêu hủy'),
-                          ),
-                        ),
-                      ],
                       const SizedBox(height: 12),
                       _buildInfoCard(order),
                       const SizedBox(height: 12),
@@ -438,15 +383,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                   ),
       ),
     );
-  }
-
-  /// An approved order stays in stock until the goods are physically destroyed. Only the Owner
-  /// records that day, once.
-  bool _canConfirmDisposal(ScrapOrderDetail order) {
-    return order.status == ScrapStatus.completed &&
-        order.disposalDate == null &&
-        AuthService.isOwner &&
-        AuthService.hasPermission(AppPermissions.scrapApprove);
   }
 
   String _statusBadgeLabel(ScrapStatus status) {

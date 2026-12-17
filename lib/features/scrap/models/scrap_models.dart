@@ -636,13 +636,16 @@ class ScrapCountHint {
   final int maxSellable;
   /// The broken units still waiting in the lot, not written off by this order.
   final int damagedPending;
+  /// The broken units an F07 count found: offered as the starting number, like the creator gets.
+  final int damagedFromAudit;
 
-  const ScrapCountHint({required this.maxSellable, required this.damagedPending});
+  const ScrapCountHint({required this.maxSellable, required this.damagedPending, this.damagedFromAudit = 0});
 
   factory ScrapCountHint.fromJson(Map<String, dynamic> json) {
     return ScrapCountHint(
       maxSellable: _toInt(json['maxSellable']),
       damagedPending: _toInt(json['damagedPending']),
+      damagedFromAudit: _toInt(json['damagedFromAudit']),
     );
   }
 }

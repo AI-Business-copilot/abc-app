@@ -85,6 +85,14 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
   bool get _canRespond =>
       _isPending && AuthService.isStaff && _isAssigned && _order.secondCounterStatus == 'PENDING';
 
+  /// The number the counter is offered: the broken units an F07 count found, clamped to the
+  /// ceiling the server checks against. Zero when there is nothing to suggest.
+  int get _auditBroken {
+    final suggestion = _order.countHint?.damagedFromAudit ?? 0;
+    final max = _order.maxCountable;
+    return max != null && suggestion > max ? max : suggestion;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -92,6 +100,11 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
     _declineController.addListener(_onDeclineChanged);
     // The assign box is shown to the Owner and to the order's creator, so both need the list.
     if (AuthService.isOwner || _isCreator) _loadMembers();
+    // Same starting number the creator gets: the broken units F07 found, only for the counter
+    // who has not counted yet.
+    if (_isAssigned && _myCount == null && _auditBroken > 0) {
+      _countController.text = '$_auditBroken';
+    }
   }
 
   void _onDeclineChanged() {
@@ -506,7 +519,8 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               const SizedBox(height: 4),
               Text(
                 'Tối đa ${order.countHint?.maxSellable ?? order.maxCountable} đơn vị đang bán được.'
-                '${order.countHint != null && order.countHint!.damagedPending > 0 ? ' Lô còn ${order.countHint!.damagedPending} đơn vị hàng lỗi chưa xử lý; phần dùng được vẫn nằm trên kệ.' : ''}',
+                '${order.countHint != null && order.countHint!.damagedPending > 0 ? ' Lô còn ${order.countHint!.damagedPending} đơn vị hàng lỗi chưa xử lý; phần dùng được vẫn nằm trên kệ.' : ''}'
+                '${_auditBroken > 0 ? ' Đã điền sẵn $_auditBroken đơn vị hàng lỗi từ kiểm kê F07, bạn có thể sửa lại.' : ''}',
                 style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
               ),
             ],

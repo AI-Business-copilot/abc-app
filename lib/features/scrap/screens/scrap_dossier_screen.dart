@@ -25,7 +25,6 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
   final _service = ScrapService();
 
   DisposalDossierReport? _report;
-  ScrapOrder? _order;
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isEditing = false;
@@ -60,16 +59,10 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait([
-        _service.getScrapDossierReport(widget.scrapOrderId),
-        _service.getScrapOrder(widget.scrapOrderId),
-      ]);
-      final report = results[0] as DisposalDossierReport;
-      final order = results[1] as ScrapOrder;
+      final report = await _service.getScrapDossierReport(widget.scrapOrderId);
       if (!mounted) return;
       setState(() {
         _report = report;
-        _order = order;
         _causeCode = report.step3Decision.causeCode;
         _causeDetailController.text = report.step3Decision.causeDetail ?? '';
         _disposalMethod = report.step3Decision.disposalMethod;
@@ -117,54 +110,6 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
 
   /// Records the day the goods were physically destroyed.
   ///
-  /// The day is the server's today: sending the date the Owner typed in the form would file an
-  /// old day as the day of the destruction.
-  Future<void> _confirmDisposal() async {
-    final order = _order;
-    if (order == null || !_canConfirmDisposal) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Xác nhận tiêu hủy'),
-        content: const Text(
-          'Xác nhận hàng trên phiếu này đã được tiêu hủy thật? Tồn kho sẽ giảm đúng số lượng đã duyệt và thao tác không thể hoàn tác.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Xác nhận tiêu hủy'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() {
-      _isSaving = true;
-      _error = null;
-    });
-    try {
-      await _service.confirmScrapDisposal(widget.scrapOrderId);
-      await _load();
-      if (!mounted) return;
-      setState(() => _notice = 'Đã xác nhận tiêu hủy. Tồn kho đã được cập nhật.');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
-  /// An approved order stays in the stock until the goods are physically destroyed. Only the
-  /// Owner records that day, once.
-  bool get _canConfirmDisposal =>
-      _order?.status == ScrapStatus.completed &&
-      _order?.disposalDate == null &&
-      AuthService.isOwner &&
-      AuthService.hasPermission(AppPermissions.scrapApprove);
-
   /// Builds the PDF and hands it to the system share sheet.
   Future<void> _sharePdf() async {
     final report = _report;
@@ -490,17 +435,6 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
             label: Text(_showPreview ? 'Ẩn xem trước' : 'Xem trước biên bản'),
           ),
         ),
-        if (_canConfirmDisposal) ...[
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _isSaving ? null : _confirmDisposal,
-              icon: const Icon(Icons.event_available_rounded, size: 18),
-              label: const Text('Xác nhận tiêu hủy'),
-            ),
-          ),
-        ],
       ],
     );
   }
