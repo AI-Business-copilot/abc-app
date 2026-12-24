@@ -56,7 +56,7 @@ class _DisposalFieldsState extends State<DisposalFields> {
         DropdownButtonFormField<ScrapCauseCode>(
           initialValue: widget.causeCode,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Nguyên nhân *'),
+          decoration: const InputDecoration(labelText: 'Nguyên nhân'),
             items: widget.allowedCauseCodes
               .map(
                 (value) {
@@ -81,7 +81,7 @@ class _DisposalFieldsState extends State<DisposalFields> {
             initialValue: widget.causeDetail,
             maxLength: 500,
             enabled: !widget.disabled,
-            decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng *'),
+            decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng'),
             onChanged: widget.onCauseDetailChanged,
           ),
         ],
@@ -89,7 +89,7 @@ class _DisposalFieldsState extends State<DisposalFields> {
         DropdownButtonFormField<DisposalMethod>(
           initialValue: widget.disposalMethod,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Phương thức tiêu hủy *'),
+          decoration: const InputDecoration(labelText: 'Phương thức tiêu hủy'),
           items: DisposalMethod.selectable
               .map(
                 (value) => DropdownMenuItem(

@@ -30,6 +30,8 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
   /// The page of rows being shown. A full store audit holds hundreds of rows.
   int _page = 1;
   int _totalPages = 1;
+  /// The number of rows the server holds for the current filter.
+  int _total = 0;
   static const int _pageSize = 50;
   bool _isLoading = true;
   bool _onlyMine = false;
@@ -105,6 +107,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
         _items = result.items;
         _members = members;
         _totalPages = result.pagination.totalPages;
+        _total = result.pagination.total;
         if (silent) _error = null;
       });
     } catch (e) {
@@ -247,9 +250,9 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                             if (AuthService.isStaff)
                               Row(
                                 children: [
-                                  const Text(
-                                    'Chỉ dòng của tôi',
-                                    style: TextStyle(fontSize: 12, color: AppTheme.muted),
+                                  Text(
+                                    'Chỉ dòng của tôi ($_total)',
+                                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                                   ),
                                   Switch(
                                     value: _onlyMine,
@@ -296,6 +299,11 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                                 audit: audit,
                                 members: _members,
                                 onChanged: _load,
+                                onAssign: AuthService.hasPermission(AppPermissions.auditCreate) &&
+                                        (audit.status == AuditStatus.draft ||
+                                            audit.status == AuditStatus.inProgress)
+                                    ? () => _assignItem(item)
+                                    : null,
                                 onDelete: audit.status == AuditStatus.draft &&
                                         AuthService.hasPermission(AppPermissions.auditCreate)
                                     ? () => _deleteItem(item)
@@ -378,6 +386,133 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
     if (changed == true) {
       setState(() => _notice = 'Đã cập nhật phân công.');
       _load();
+    }
+  }
+
+  /// Owner: put two counters on one row, the same assignment the web detail offers per row.
+  Future<void> _assignItem(StockAuditItem item) async {
+    final options = _members.where((member) => member.userId != item.assignedTo?.id).toList();
+    String? targetUserId = item.assignedTo?.id;
+    String? secondCounterUserId = item.secondCounterUserId;
+    String? formError;
+    final assigned = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final secondOptions = options.where((m) => m.userId != targetUserId).toList();
+          return AlertDialog(
+            title: Text('Gán nhân viên cho dòng ${item.sku}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Chọn hai người kiểm kê cho dòng này. Chủ cửa hàng không đếm.',
+                    style: TextStyle(fontSize: 12, color: AppTheme.muted),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: options.any((m) => m.userId == targetUserId) ? targetUserId : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Giao cho'),
+                    items: options
+                        .map(
+                          (member) => DropdownMenuItem(
+                            value: member.userId,
+                            child: Text(
+                              member.fullName,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setLocal(() {
+                      targetUserId = value;
+                      if (secondCounterUserId == value) secondCounterUserId = null;
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: secondOptions.any((m) => m.userId == secondCounterUserId)
+                        ? secondCounterUserId
+                        : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Người kiểm kê thứ hai *'),
+                    items: secondOptions
+                        .map(
+                          (member) => DropdownMenuItem(
+                            value: member.userId,
+                            child: Text(
+                              member.fullName,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setLocal(() => secondCounterUserId = value),
+                  ),
+                  if (formError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      formError!,
+                      style: const TextStyle(fontSize: 12, color: AppTheme.danger),
+                    ),
+                  ],
+                  if (options.length < 2) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Cần ít nhất 2 nhân viên đang hoạt động để phân công (chủ cửa hàng không đếm).',
+                      style: TextStyle(fontSize: 11.5, color: AppTheme.warning),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
+              ElevatedButton(
+                onPressed: () {
+                  if (targetUserId == null || secondCounterUserId == null) {
+                    setLocal(() => formError = 'Chọn người kiểm kê thứ hai.');
+                    return;
+                  }
+                  if (secondCounterUserId == targetUserId) {
+                    setLocal(() => formError = 'Người kiểm kê thứ hai phải khác người được giao.');
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                child: const Text('Gán'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (assigned != true || targetUserId == null || secondCounterUserId == null) return;
+
+    setState(() => _isActing = true);
+    try {
+      final updated = await _service.reassignItem(
+        widget.auditId,
+        item.id,
+        targetUserId!,
+        secondCounterUserId: secondCounterUserId!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _notice = 'Đã giao ${updated.sku} cho ${updated.assignedTo?.name ?? 'nhân viên mới'} '
+            'và ${updated.secondCounter?.name ?? 'người kiểm kê thứ hai'}.';
+      });
+      _load(silent: true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isActing = false);
     }
   }
 
@@ -657,6 +792,7 @@ class _AuditItemCard extends StatelessWidget {
     required this.members,
     required this.onChanged,
     this.onDelete,
+    this.onAssign,
   });
 
   final StockAuditItem item;
@@ -666,6 +802,8 @@ class _AuditItemCard extends StatelessWidget {
   final VoidCallback onChanged;
   /// Set for a draft row the owner may remove.
   final VoidCallback? onDelete;
+  /// Set for a row the owner may hand to two counters.
+  final VoidCallback? onAssign;
 
   /// The name of a counter. The row usually carries it, but when only the id is sent the member
   /// list fills it in, so the owner never reads a bare "—" for someone who is assigned.
@@ -702,9 +840,13 @@ class _AuditItemCard extends StatelessWidget {
         (item.assignedTo?.id == AuthService.userId ||
             item.secondCounterUserId == AuthService.userId);
 
-    final canReview = audit.status == AuditStatus.inProgress &&
-        item.itemStatus == AuditItemStatus.pendingApproval &&
-        AuthService.hasPermission(AppPermissions.auditApproveItem);
+    // The employee is one of the two counters of this row.
+    final isCounterOfItem = item.assignedTo?.id == AuthService.userId ||
+        item.secondCounterUserId == AuthService.userId;
+    // The detail page is a read of the row, so it is open to whoever reviews it or counted it.
+    final canViewDetails = AuthService.hasPermission(AppPermissions.auditApproveItem) ||
+        isCounterOfItem;
+    final hasTwoCounters = item.secondCounterUserId != null && item.secondCounterUserId!.isNotEmpty;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -744,6 +886,13 @@ class _AuditItemCard extends StatelessWidget {
                 label: item.itemStatus.labelForAudit(audit.status),
                 color: statusColor,
               ),
+              if (onAssign != null)
+                IconButton(
+                  onPressed: onAssign,
+                  tooltip: 'Gán nhân viên cho dòng',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                ),
             ],
           ),
           const SizedBox(height: 8),
@@ -755,7 +904,7 @@ class _AuditItemCard extends StatelessWidget {
               _MiniStat(label: 'Ô kệ', value: item.shelfCell?.locationText ?? 'Chưa gán'),
               _MiniStat(label: 'Hệ thống', value: '${item.snapshotQty}'),
               _MiniStat(label: 'Đếm được', value: '${item.countedQty}'),
-              _MiniStat(label: 'Hàng hỏng', value: '${item.countedDamagedQty}'),
+              _MiniStat(label: 'Hàng hỏng', value: '${item.countedDamagedQty}${AuthService.isOwner && hasTwoCounters ? ' (người 1)' : ''}'),
               _MiniStat(label: 'Tổng bàn giao', value: '${item.totalCountedQty}'),
               _MiniStat(
                 label: 'Chênh lệch',
@@ -859,6 +1008,8 @@ class _AuditItemCard extends StatelessWidget {
             ),
           if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty) ...[
             const SizedBox(height: 6),
+            StatusBadge(label: 'Bị trả lại', color: AppTheme.danger),
+            const SizedBox(height: 4),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(8),
@@ -866,9 +1017,24 @@ class _AuditItemCard extends StatelessWidget {
                 color: AppTheme.dangerBg,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Text(
-                'Trả lại để đếm lại: ${item.rejectionReason}',
-                style: const TextStyle(fontSize: 11.5, color: AppTheme.danger),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Bị trả lại'
+                    '${item.rejectedBy == null ? '' : ' bởi ${item.rejectedBy!.name}'}:',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.danger,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.rejectionReason!,
+                    style: const TextStyle(fontSize: 11.5, color: AppTheme.danger),
+                  ),
+                ],
               ),
             ),
           ],
@@ -895,8 +1061,8 @@ class _AuditItemCard extends StatelessWidget {
                     child: const Text('Đếm', style: TextStyle(fontSize: 13)),
                   ),
                 ),
-              if (canCount && canReview) const SizedBox(width: 8),
-              if (canReview)
+              if (canCount && canViewDetails) const SizedBox(width: 8),
+              if (canViewDetails)
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () async {
@@ -916,26 +1082,8 @@ class _AuditItemCard extends StatelessWidget {
                     child: const Text('Xem chi tiết', style: TextStyle(fontSize: 13)),
                   ),
                 ),
-              if (!canCount && !canReview)
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => AuditItemReviewScreen(
-                            auditId: audit.id,
-                            itemId: item.id,
-                          ),
-                        ),
-                      );
-                      onChanged();
-                    },
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    child: const Text('Xem chi tiết', style: TextStyle(fontSize: 13)),
-                  ),
-                ),
+              if (!canCount && !canViewDetails)
+                const SizedBox.shrink(),
               if (onDelete != null) ...[
                 const SizedBox(width: 8),
                 OutlinedButton(

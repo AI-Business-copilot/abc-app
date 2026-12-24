@@ -218,14 +218,17 @@ class DisposalDossierDocument {
 /// A value that was never recorded says so, so a gap in the dossier is visible.
 String _formatDate(DateTime? value) {
   if (value == null) return 'Chưa ghi nhận';
-  return '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+  final d = value.toLocal();
+  // Same shape as the web dossier (`Intl` vi-VN, dateStyle medium): 21 thg 12, 2026.
+  return '${d.day} thg ${d.month}, ${d.year}';
 }
 
 String _formatDateTime(DateTime? value) {
   if (value == null) return 'Chưa ghi nhận';
-  final date = _formatDate(value);
+  final d = value.toLocal();
+  final date = _formatDate(d);
   final time =
-      '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   return '$date $time';
 }
 

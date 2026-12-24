@@ -85,12 +85,23 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
   bool get _canRespond =>
       _isPending && AuthService.isStaff && _isAssigned && _order.secondCounterStatus == 'PENDING';
 
-  /// The number the counter is offered: the broken units an F07 count found, clamped to the
-  /// ceiling the server checks against. Zero when there is nothing to suggest.
-  int get _auditBroken {
-    final suggestion = _order.countHint?.damagedFromAudit ?? 0;
-    final max = _order.maxCountable;
-    return max != null && suggestion > max ? max : suggestion;
+  /// The second counter counts the order's source: audit-broken units or sellable shelf units.
+  /// The source is stored on the order, so a sellable order with a few audit units in the lot
+  /// still counts the shelf.
+  int? get _countMax {
+    final hint = _order.countHint;
+    if (hint == null) return _order.maxCountable;
+    return hint.fromAudit ? hint.damagedFromAudit : hint.maxSellable;
+  }
+
+  bool get _fromAudit => _order.countHint?.fromAudit ?? false;
+
+  /// Only an audit pool can suggest a real number. Otherwise the counter is hinted 1, even when
+  /// the shelf holds more, because the number is their own count.
+  int get _suggestedCount {
+    if (!_fromAudit) return 1;
+    final max = _countMax;
+    return max == null ? 1 : (max < 1 ? 1 : max);
   }
 
   @override
@@ -100,10 +111,10 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
     _declineController.addListener(_onDeclineChanged);
     // The assign box is shown to the Owner and to the order's creator, so both need the list.
     if (AuthService.isOwner || _isCreator) _loadMembers();
-    // Same starting number the creator gets: the broken units F07 found, only for the counter
-    // who has not counted yet.
-    if (_isAssigned && _myCount == null && _auditBroken > 0) {
-      _countController.text = '$_auditBroken';
+    // The second count is blind: only the starting hint comes from the lot's own pools, and the
+    // counter types their own number, capped at what the lot holds.
+    if (_isAssigned && _myCount == null) {
+      _countController.text = '$_suggestedCount';
     }
   }
 
@@ -231,24 +242,27 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
       }
       if (picked.isEmpty || !mounted) return;
 
-      final accepted = <XFile>[];
+      // One bad file refuses the whole pick, so a count never carries a half-accepted batch.
       String? problem;
       for (final photo in picked.take(remaining)) {
         final bytes = await File(photo.path).readAsBytes();
         if (!hasSupportedImageSignature(bytes)) {
           problem = 'Ảnh không hợp lệ. Chỉ chấp nhận JPEG, PNG hoặc WebP.';
-          continue;
+          break;
         }
         if (bytes.length > maxScrapImageBytes) {
           problem = 'Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.';
-          continue;
+          break;
         }
-        accepted.add(photo);
       }
       if (!mounted) return;
+      if (problem != null) {
+        setState(() => _error = problem);
+        return;
+      }
       setState(() {
-        _photos.addAll(accepted);
-        _error = accepted.isEmpty ? problem : null;
+        _photos.addAll(picked.take(remaining));
+        _error = null;
       });
     } catch (_) {
       if (mounted) setState(() => _error = 'Không mở được máy ảnh hoặc thư viện ảnh.');
@@ -256,14 +270,15 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
   }
 
   void _submitCount() {
+    // Same order as web: the number (integer, then the lot's cap), the photos, the scanned label.
     final qty = int.tryParse(_countController.text.trim());
-    if (qty == null || qty < 0) {
-      setState(() => _error = 'Số lượng đếm phải là số nguyên ≥ 0.');
+    if (qty == null || qty < 1) {
+      setState(() => _error = 'Số lượng đếm phải là số nguyên từ 1 trở lên.');
       return;
     }
-    final max = _order.maxCountable;
+    final max = _countMax;
     if (max != null && qty > max) {
-      setState(() => _error = 'Số đếm không được vượt quá số lượng hàng hiện có của lô (tối đa $max).');
+      setState(() => _error = 'Số đếm không được vượt quá $max đơn vị ${_fromAudit ? 'hàng lỗi từ kiểm kê' : 'hàng đang bán được'}.');
       return;
     }
     if (_photos.isEmpty) {
@@ -277,7 +292,8 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
     _run(() async {
       await _uploadService.recordScrapCount(
         _order.id,
-        countedQty: qty,
+        countedQty: _fromAudit ? 0 : qty,
+        countedDamagedQty: _fromAudit ? qty : 0,
         note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
         scannedBarcode: _scannedCode!,
         images: _photos.map((photo) => File(photo.path)).toList(),
@@ -355,7 +371,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               ),
             ],
           ),
-          if ((AuthService.isOwner || _isCreator) && _isPending && !_bothCounted) ...[
+          if ((AuthService.isOwner || _isCreator) && _isPending && !_bothCounted && _order.secondCounterUserId == null) ...[
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -365,7 +381,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
                     key: ValueKey(_pickId),
                     initialValue: _pickId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Gán người kiểm kê thứ hai'),
+                    decoration: const InputDecoration(labelText: 'Gán người đếm thứ hai'),
                     items: _members
                         // Same rule as the backend: an active employee, not the Owner,
                         // and neither the creator nor the person making the assignment.
@@ -500,7 +516,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               onChanged: (value) {
                 // The server caps the count at what the lot holds, so the box does too: typing
                 // over the cap is clamped instead of failing after submit.
-                final max = _order.maxCountable;
+                final max = _countMax;
                 final parsed = int.tryParse(value.trim());
                 if (max != null && parsed != null && parsed > max) {
                   _countController.text = '$max';
@@ -509,18 +525,18 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
                 setState(() {});
               },
               decoration: InputDecoration(
-                labelText: 'Số lượng hàng hủy bạn đếm được',
-                hintText: _myCount == null
-                    ? (_order.maxCountable == null ? null : 'Tối đa ${_order.maxCountable}')
-                    : 'Lần trước: ${_myCount!.countedQty}',
+                labelText: _fromAudit
+                    ? 'Số hàng lỗi từ kiểm kê bạn đếm được'
+                    : 'Số hàng đang bán được bạn đếm được',
+                hintText: _countMax == null ? null : 'Tối đa $_countMax',
               ),
             ),
-            if (order.maxCountable != null) ...[
+            if (_countMax != null) ...[
               const SizedBox(height: 4),
               Text(
-                'Tối đa ${order.countHint?.maxSellable ?? order.maxCountable} đơn vị đang bán được.'
-                '${order.countHint != null && order.countHint!.damagedPending > 0 ? ' Lô còn ${order.countHint!.damagedPending} đơn vị hàng lỗi chưa xử lý; phần dùng được vẫn nằm trên kệ.' : ''}'
-                '${_auditBroken > 0 ? ' Đã điền sẵn $_auditBroken đơn vị hàng lỗi từ kiểm kê F07, bạn có thể sửa lại.' : ''}',
+                _fromAudit
+                    ? 'Chỉ đếm hàng lỗi từ kiểm kê trong lô này (tối đa $_countMax). Không trừ vào ${_order.countHint?.maxSellable ?? 0} hàng đang bán được.'
+                    : 'Chỉ đếm hàng đang bán được (tối đa $_countMax).${(_order.countHint?.damagedFromAudit ?? 0) > 0 ? ' Lô còn ${_order.countHint!.damagedFromAudit} hàng lỗi từ kiểm kê; muốn hủy chúng thì lập phiếu riêng.' : ''}',
                 style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
               ),
             ],

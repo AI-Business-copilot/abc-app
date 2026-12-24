@@ -17,7 +17,11 @@ import 'package:abc_app/features/scrap/screens/create_scrap_order_screen.dart';
 
 /// F08 — the lots that need attention, read as a product > SKU > lot tree.
 class LotsScreen extends StatefulWidget {
-  const LotsScreen({super.key});
+  const LotsScreen({super.key, this.focusLotItemId});
+
+  /// A lot a notification points at. The tree asks the server where it sits, opens that tab and
+  /// page, expands the branches and marks the row.
+  final String? focusLotItemId;
 
   @override
   State<LotsScreen> createState() => _LotsScreenState();
@@ -28,7 +32,7 @@ class _LotsScreenState extends State<LotsScreen> {
 
   ExpiringLotsResult _result = const ExpiringLotsResult();
   LotStatus? _status = LotStatus.healthy;
-  static const _pageSize = 20;
+  static const _pageSize = 12;
   int _page = 0;
   bool _isLoading = false;
   String? _error;
@@ -36,6 +40,16 @@ class _LotsScreenState extends State<LotsScreen> {
 
   final _searchController = TextEditingController();
   String _keyword = '';
+
+  /// The lot the last focus pointed at, kept for the row highlight.
+  String? _highlightLotId;
+  /// True when the last focus could not be found (the lot was handled or left the shop).
+  bool _focusMissing = false;
+  /// The focus value already asked for. A new id (a second assignment, or the same notice tapped
+  /// again) must be asked again, so it is tracked by value.
+  String? _lastFocus;
+  /// The focus the last request carried, so a plain reload does not repeat it.
+  String? _askedFocus;
 
   /// The tree opens closed: the staff sees the products, then opens the one they need. This
   /// records the explicit toggles, per product and per SKU.
@@ -52,6 +66,82 @@ class _LotsScreenState extends State<LotsScreen> {
   void _goToPage(int page) {
     setState(() => _page = page);
     _load();
+  }
+
+  /// The tree body: the loading spinner, an error, the empty state or the product cards.
+  Widget _buildList(List<ProductLotGroup> products) {
+    if (_isLoading && _result.products.isEmpty) {
+      return const Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+        ),
+      );
+    }
+    if (_error != null) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SizedBox(height: 40),
+          MessageBanner(message: _error!, isError: true),
+        ],
+      );
+    }
+    if (products.isEmpty) {
+      return ListView(
+        children: const [
+          SizedBox(height: 40),
+          EmptyStateView(
+            title: 'Không có lô hàng cần xử lý',
+            subtitle: 'Mọi lô hàng đều ở ngưỡng ngày an toàn.',
+            icon: Icons.task_alt_rounded,
+            iconColor: AppTheme.success,
+          ),
+        ],
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+      itemCount: products.length,
+      itemBuilder: (context, index) {
+        final product = products[index];
+        return _ProductCard(
+          product: product,
+          open: _productOpen(product),
+          skuOpen: (sku) => _skuOpen(product, sku),
+          onToggleProduct: () => _toggle(product.id, _productOpen(product)),
+          onToggleSku: (sku) => _toggle(_skuKey(product, sku), _skuOpen(product, sku)),
+          highlightLotId: _highlightLotId,
+          onOpenLot: (lot) async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => LotDetailScreen(lotItem: lot)),
+            );
+            _load();
+          },
+          onCreateScrap: (target) async {
+            await Navigator.of(context).push<bool>(
+              MaterialPageRoute(builder: (_) => CreateScrapOrderScreen(lotItem: target)),
+            );
+            _load();
+          },
+          onAssignTask: (target) async {
+            await Navigator.of(context).push<bool>(
+              MaterialPageRoute(builder: (_) => AssignScrapTaskScreen(lotItem: target)),
+            );
+            _load();
+          },
+          onChanged: (message) async {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+            await _load(silent: true);
+          },
+          onPrint: (target) => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => PrintLotLabelsScreen(lots: [target])),
+          ),
+        );
+      },
+    );
   }
 
   /// The pager under the tree, so the staff can walk the pages of the current tab.
@@ -87,8 +177,20 @@ class _LotsScreenState extends State<LotsScreen> {
   @override
   void initState() {
     super.initState();
+    _lastFocus = widget.focusLotItemId;
     _load();
     _watchRealtime();
+  }
+
+  @override
+  void didUpdateWidget(covariant LotsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The page may already be mounted with an older focus: a new value restarts the lookup.
+    if (widget.focusLotItemId != oldWidget.focusLotItemId) {
+      _lastFocus = widget.focusLotItemId;
+      _focusMissing = false;
+      _load();
+    }
   }
 
   @override
@@ -127,11 +229,36 @@ class _LotsScreenState extends State<LotsScreen> {
         _error = null;
       });
     }
+    // A focus asks once per value: the server then names the tab and page that hold the lot.
+    final asking = !silent && _lastFocus != null && _lastFocus != _askedFocus;
     try {
-      final result = await _service.getExpiringProducts(status: _status, skip: _page * _pageSize, take: _pageSize);
+      final result = await _service.getExpiringProducts(
+        status: asking ? null : _status,
+        skip: asking ? 0 : _page * _pageSize,
+        take: _pageSize,
+        focus: asking ? _lastFocus : null,
+      );
       if (!mounted) return;
       setState(() {
         _result = result;
+        if (asking) {
+          _askedFocus = _lastFocus;
+          final focus = result.focus;
+          _highlightLotId = focus != null && focus.found ? focus.lotItemId : null;
+          _focusMissing = focus != null && !focus.found;
+          if (focus != null && focus.found) {
+            _status = focus.lotStatus;
+            _page = ((focus.page ?? 1) - 1).clamp(0, 1 << 30);
+            final productId = focus.productId;
+            final skuId = focus.skuId;
+            if (productId != null) _expanded[productId] = true;
+            if (productId != null && skuId != null) _expanded['$productId:$skuId'] = true;
+          } else {
+            // Not found: the server answered with the default "Cần xử lý" list, so show that tab.
+            _status = null;
+            _page = 0;
+          }
+        }
         if (silent) _error = null;
       });
     } catch (e) {
@@ -388,83 +515,19 @@ class _LotsScreenState extends State<LotsScreen> {
               child: RefreshIndicator(
                 color: AppTheme.primary,
                 onRefresh: _load,
-                child: _isLoading && _result.products.isEmpty
-                    ? const Center(
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+                child: Column(
+                  children: [
+                    if (_focusMissing)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: MessageBanner(
+                          message: 'Không tìm thấy lô hàng được nhắc trong cảnh báo. '
+                              'Lô có thể đã được xử lý hoặc không còn trong cửa hàng.',
                         ),
-                      )
-                    : _error != null
-                        ? ListView(
-                            padding: const EdgeInsets.all(16),
-                            children: [
-                              const SizedBox(height: 40),
-                              MessageBanner(message: _error!, isError: true),
-                            ],
-                          )
-                        : products.isEmpty
-                            ? ListView(
-                                children: const [
-                                  SizedBox(height: 40),
-                                  EmptyStateView(
-                                    title: 'Không có lô hàng cần xử lý',
-                                    subtitle: 'Mọi lô hàng đều ở ngưỡng ngày an toàn.',
-                                    icon: Icons.task_alt_rounded,
-                                    iconColor: AppTheme.success,
-                                  ),
-                                ],
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                                itemCount: products.length,
-                                itemBuilder: (context, index) {
-                                  final product = products[index];
-                                  return _ProductCard(
-                                    product: product,
-                                    open: _productOpen(product),
-                                    skuOpen: (sku) => _skuOpen(product, sku),
-                                    onToggleProduct: () => _toggle(product.id, _productOpen(product)),
-                                    onToggleSku: (sku) =>
-                                        _toggle(_skuKey(product, sku), _skuOpen(product, sku)),
-                                    onOpenLot: (lot) async {
-                                      await Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => LotDetailScreen(lotItem: lot),
-                                        ),
-                                      );
-                                      _load();
-                                    },
-                                    onCreateScrap: (target) async {
-                                      await Navigator.of(context).push<bool>(
-                                        MaterialPageRoute(
-                                          builder: (_) => CreateScrapOrderScreen(lotItem: target),
-                                        ),
-                                      );
-                                      _load();
-                                    },
-                                    onAssignTask: (target) async {
-                                      await Navigator.of(context).push<bool>(
-                                        MaterialPageRoute(
-                                          builder: (_) => AssignScrapTaskScreen(lotItem: target),
-                                        ),
-                                      );
-                                      _load();
-                                    },
-                                    onChanged: (message) async {
-                                      if (!mounted) return;
-                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-                                      await _load(silent: true);
-                                    },
-                                    onPrint: (target) => Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => PrintLotLabelsScreen(lots: [target]),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
+                      ),
+                    Expanded(child: _buildList(products)),
+                  ],
+                ),
               ),
             ),
             _buildPager(),
@@ -557,6 +620,7 @@ class _ProductCard extends StatelessWidget {
     required this.onAssignTask,
     required this.onChanged,
     required this.onPrint,
+    this.highlightLotId,
   });
 
   final ProductLotGroup product;
@@ -569,6 +633,8 @@ class _ProductCard extends StatelessWidget {
   final void Function(LotItem lot) onAssignTask;
   final Future<void> Function(String message) onChanged;
   final void Function(LotItem lot) onPrint;
+  /// The lot a notification points at, drawn with an accent so it is easy to spot.
+  final String? highlightLotId;
 
   @override
   Widget build(BuildContext context) {
@@ -641,6 +707,7 @@ class _ProductCard extends StatelessWidget {
                         onAssignTask: onAssignTask,
                         onChanged: onChanged,
                         onPrint: onPrint,
+                        highlightLotId: highlightLotId,
                       ),
                     )
                     .toList(),
@@ -663,6 +730,7 @@ class _SkuCard extends StatelessWidget {
     required this.onAssignTask,
     required this.onChanged,
     required this.onPrint,
+    this.highlightLotId,
   });
 
   final ProductSkuLots sku;
@@ -673,6 +741,7 @@ class _SkuCard extends StatelessWidget {
   final void Function(LotItem lot) onAssignTask;
   final Future<void> Function(String message) onChanged;
   final void Function(LotItem lot) onPrint;
+  final String? highlightLotId;
 
   @override
   Widget build(BuildContext context) {
@@ -726,6 +795,7 @@ class _SkuCard extends StatelessWidget {
             ...sku.lots.map(
               (lot) => _LotRow(
                 lot: lot,
+                highlighted: lot.id == highlightLotId,
                 onTap: () => onOpenLot(lot),
                 onCreateScrap: () => onCreateScrap(lot),
                 onAssignTask: () => onAssignTask(lot),
@@ -748,6 +818,7 @@ class _LotRow extends StatefulWidget {
     required this.onAssignTask,
     required this.onChanged,
     required this.onPrint,
+    this.highlighted = false,
   });
 
   final LotItem lot;
@@ -758,6 +829,8 @@ class _LotRow extends StatefulWidget {
   /// Called after an action that changes the lot, so the tree reloads.
   final Future<void> Function(String message) onChanged;
   final VoidCallback onPrint;
+  /// True for the lot a notification pointed at.
+  final bool highlighted;
 
   @override
   State<_LotRow> createState() => _LotRowState();
@@ -788,7 +861,7 @@ class _LotRowState extends State<_LotRow> {
   bool get _canHandOver =>
       _canAssignTask &&
       lot.effectiveStatus != LotStatus.scrapped &&
-      (lot.damagedAvailable > 0 || lot.onHand > 0) &&
+      (lot.damaged > 0 || lot.onHand > 0) &&
       !lot.scrapOrderBlocksNew;
 
   Future<void> _run(Future<void> Function() action, String ok) async {
@@ -836,7 +909,7 @@ class _LotRowState extends State<_LotRow> {
         !blocked &&
         !assignedToOther &&
         !lot.scrapOrderBlocksNew &&
-        (lot.damagedAvailable > 0 || lot.onHand > 0);
+        (lot.damaged > 0 || lot.onHand > 0);
     final handling = lot.handling;
     final showReturnSlip =
         _canReturnVendor && !blocked && (handling?.canReturnNow ?? false);
@@ -847,8 +920,11 @@ class _LotRowState extends State<_LotRow> {
       onTap: widget.onTap,
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppTheme.border)),
+        decoration: BoxDecoration(
+          color: widget.highlighted ? AppTheme.warningBg : null,
+          border: widget.highlighted
+              ? Border.all(color: AppTheme.warning, width: 1.5)
+              : const Border(top: BorderSide(color: AppTheme.border)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -869,7 +945,7 @@ class _LotRowState extends State<_LotRow> {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    formatDay(lot.expirationDate),
+                    formatDayMedium(lot.expirationDate),
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, color: AppTheme.muted),
                   ),
@@ -897,7 +973,7 @@ class _LotRowState extends State<_LotRow> {
                   style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppTheme.primary),
                 ),
                 Text(
-                  'Hàng lỗi: ${lot.damagedAvailable}',
+                  'Hàng lỗi: ${lot.damaged}',
                   style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.danger),
                 ),
                 if (lot.damagedFromAuditAvailable > 0)

@@ -177,7 +177,7 @@ enum AuditItemStatus {
   String get label {
     switch (this) {
       case AuditItemStatus.inProgress:
-        return 'Đang thực hiện';
+        return 'Đang đếm';
       case AuditItemStatus.pendingApproval:
         return 'Chờ duyệt';
       case AuditItemStatus.approved:
@@ -191,7 +191,7 @@ enum AuditItemStatus {
   /// counting, so the row's own status alone would wrongly claim it is being counted.
   String labelForAudit(AuditStatus auditStatus) {
     if (auditStatus == AuditStatus.draft && this == AuditItemStatus.inProgress) {
-      return 'Chưa đếm';
+      return 'Chưa bắt đầu';
     }
     return label;
   }
@@ -751,6 +751,20 @@ class ScrapOrderRef {
       status: json['status']?.toString() ?? '',
     );
   }
+  String get statusLabel {
+    switch (status.toUpperCase()) {
+      case 'COMPLETED':
+        return 'Đã duyệt';
+      case 'REJECTED':
+        return 'Bị từ chối';
+      case 'CANCELLED':
+        return 'Đã hủy bỏ';
+      case 'PENDING':
+        return 'Chờ duyệt';
+      default:
+        return status;
+    }
+  }
 }
 
 /// The lot item a scanned label points at (`GET /inventory/lot-items/barcode/:barcode`).
@@ -1163,6 +1177,8 @@ class _CounterRow {
   int? get countedQty => count?.countedQty;
   int? get countedDamagedQty => count?.countedDamagedQty;
   bool get isSubmitted => count?.isSubmitted ?? false;
+  /// When this counter pressed "Gửi duyệt": null while they still owe a count.
+  DateTime? get submittedAt => count?.submittedAt;
   List<AuditItemCountImage> get images => count?.images ?? const [];
 }
 

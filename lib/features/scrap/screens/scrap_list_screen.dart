@@ -485,14 +485,14 @@ class _ScrapOrderCard extends StatelessWidget {
               runSpacing: 4,
               children: [
                 _MiniStat(label: 'Lô', value: order.lotItem?.lotNumber ?? '—'),
-                _MiniStat(label: 'Số lượng', value: '${order.scrapQty ?? 'Ẩn'}'),
+                _MiniStat(label: 'Số lượng', value: order.scrapQty?.toString() ?? '—'),
                 _MiniStat(label: 'Ảnh', value: '${order.imageCount}'),
                 _MiniStat(label: 'Người tạo', value: order.createdByUser?.fullName ?? '—'),
               ],
             ),
             const SizedBox(height: 6),
             Text(
-              'Ngày tạo: ${formatDateTime(order.createdAt)}',
+              'Ngày tạo: ${formatDateTimeShort(order.createdAt)}',
               style: const TextStyle(fontSize: 11, color: AppTheme.muted),
             ),
           ],

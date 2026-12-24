@@ -68,12 +68,16 @@ class ScrapUploadService {
   Future<ScrapOrder> recordScrapCount(
     String id, {
     required int countedQty,
+    int? countedDamagedQty,
     String? note,
     required String scannedBarcode,
     required List<File> images,
   }) async {
     final form = FormData();
     form.fields.add(MapEntry('countedQty', countedQty.toString()));
+    if (countedDamagedQty != null) {
+      form.fields.add(MapEntry('countedDamagedQty', countedDamagedQty.toString()));
+    }
     if (note != null && note.trim().isNotEmpty) {
       form.fields.add(MapEntry('note', note.trim()));
     }

@@ -44,7 +44,7 @@ enum LotStatus {
   String get label {
     switch (this) {
       case LotStatus.healthy:
-        return 'Còn hạn';
+        return 'Bình thường';
       case LotStatus.warning:
         return 'Sắp hết hạn';
       case LotStatus.unusable:
@@ -52,7 +52,7 @@ enum LotStatus {
       case LotStatus.quarantined:
         return 'Đang cách ly';
       case LotStatus.scrapped:
-        return 'Đã hủy hàng';
+        return 'Đã hủy';
     }
   }
 }
@@ -264,11 +264,17 @@ class ScrapOrderLink {
   final String id;
   final String scrapCode;
   final String status;
+  /// Who filed the order, so the creator may open it from the lot.
+  final String? createdBy;
+  /// Who was given the second count, so they may open it too.
+  final String? secondCounterUserId;
 
   const ScrapOrderLink({
     required this.id,
     required this.scrapCode,
     required this.status,
+    this.createdBy,
+    this.secondCounterUserId,
   });
 
   factory ScrapOrderLink.fromJson(Map<String, dynamic> json) {
@@ -276,6 +282,8 @@ class ScrapOrderLink {
       id: json['id']?.toString() ?? '',
       scrapCode: json['scrapCode']?.toString() ?? '',
       status: json['status']?.toString() ?? '',
+      createdBy: json['createdBy']?.toString(),
+      secondCounterUserId: json['secondCounterUserId']?.toString(),
     );
   }
 
@@ -425,6 +433,8 @@ class ExpiringLotsResult {
   final List<ProductLotGroup> products;
   final int total;
   final LotSummary summary;
+  /// Where the lot asked for by id sits, present only when a focus was requested.
+  final LotFocus? focus;
 
   const ExpiringLotsResult({
     this.lots = const [],
@@ -432,6 +442,7 @@ class ExpiringLotsResult {
     this.products = const [],
     this.total = 0,
     this.summary = const LotSummary(),
+    this.focus,
   });
 
   factory ExpiringLotsResult.fromJson(Map<String, dynamic> json) {
@@ -457,8 +468,45 @@ class ExpiringLotsResult {
       summary: LotSummary.fromJson(
         (json['summary'] as Map<String, dynamic>?) ?? const {},
       ),
+      focus: json['focus'] is Map<String, dynamic>
+          ? LotFocus.fromJson(json['focus'] as Map<String, dynamic>)
+          : null,
     );
   }
+}
+
+/// Where a lot asked for by id sits in the product tree: the tab holds it (`status`) and the
+/// page of that tab, so the screen can open on the right row.
+class LotFocus {
+  final String lotItemId;
+  final bool found;
+  final String? status;
+  final int? page;
+  final String? productId;
+  final String? skuId;
+
+  const LotFocus({
+    required this.lotItemId,
+    required this.found,
+    this.status,
+    this.page,
+    this.productId,
+    this.skuId,
+  });
+
+  factory LotFocus.fromJson(Map<String, dynamic> json) {
+    return LotFocus(
+      lotItemId: json['lotItemId']?.toString() ?? '',
+      found: json['found'] == true,
+      status: json['status']?.toString(),
+      page: json['page'] == null ? null : _toInt(json['page']),
+      productId: json['productId']?.toString(),
+      skuId: json['skuId']?.toString(),
+    );
+  }
+
+  /// The status as the filter chips know it; null means the default "Cần xử lý" tab.
+  LotStatus? get lotStatus => status == null ? null : LotStatus.fromCode(status);
 }
 
 int _toInt(dynamic value, {int fallback = 0}) {

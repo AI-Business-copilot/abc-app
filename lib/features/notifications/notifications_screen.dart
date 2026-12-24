@@ -8,9 +8,15 @@ import '../commerce/widgets/commerce_display.dart';
 import '../payments/bank_settings_screen.dart';
 import '../sales/screens/sale_detail_screen.dart';
 import '../sales/services/sales_service.dart';
+import '../inventory/inventory_navigation.dart';
 
 class NotificationButton extends StatefulWidget {
-  const NotificationButton({super.key});
+  const NotificationButton({super.key, this.onOpen});
+
+  /// Called with an inventory target after the inbox is closed, so the host can switch to the
+  /// right tab and open the screen. Without it the inventory link stays a dialog.
+  final void Function(InventoryTarget target)? onOpen;
+
   @override
   State<NotificationButton> createState() => _NotificationButtonState();
 }
@@ -70,7 +76,9 @@ class _NotificationButtonState extends State<NotificationButton>
     onPressed: () async {
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => NotificationsScreen(api: api)),
+        MaterialPageRoute(
+          builder: (_) => NotificationsScreen(api: api, onOpen: widget.onOpen),
+        ),
       );
       if (mounted) refresh();
     },
@@ -78,8 +86,14 @@ class _NotificationButtonState extends State<NotificationButton>
 }
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, this.api});
+  const NotificationsScreen({super.key, this.api, this.onOpen});
+
   final CommerceService? api;
+
+  /// Handed an inventory target when a notice links to F07/F08. The host switches tab and opens
+  /// the screen; the inbox pops itself first.
+  final void Function(InventoryTarget target)? onOpen;
+
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -142,6 +156,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       }
       if (!mounted) return;
       final href = textOf(item['href']);
+      // F07/F08 links: the host switches to the right tab and opens the screen, so the inbox
+      // closes first and the user lands where the web bell would take them.
+      final target = widget.onOpen == null ? null : InventoryTarget.fromHref(href);
+      if (target != null) {
+        Navigator.of(context).pop();
+        widget.onOpen!(target);
+        return;
+      }
       if (href == '/app/business/payments' && AuthService.isOwner) {
         await Navigator.push(
           context,

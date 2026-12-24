@@ -44,6 +44,8 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
   String? _targetUserId;
   String? _secondCounterUserId;
   final Set<String> _selected = {};
+  /// How many rows of this submission the server has accepted so far.
+  int _progress = 0;
 
   @override
   void initState() {
@@ -184,6 +186,7 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
       _isSubmitting = true;
       _error = null;
       _notice = null;
+      _progress = 0;
     });
     try {
       // The rows are assigned in one request, in chunks the server accepts. A full store audit
@@ -193,6 +196,9 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
         ids,
         target,
         secondCounterUserId: second,
+        onProgress: (moved) {
+          if (mounted) setState(() => _progress = moved);
+        },
       );
       if (!mounted) return;
       setState(() => _notice = 'Đã gán $assigned dòng.');
@@ -202,7 +208,15 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
+      // The chunks accepted before the failure are saved on the server, so the message says how
+      // many rows moved and the list is refreshed to match it.
+      final moved = _progress;
+      setState(
+        () => _error = moved > 0
+            ? 'Đã gán $moved/${ids.length} dòng. ${apiErrorMessage(e)}'
+            : apiErrorMessage(e),
+      );
+      if (moved > 0) await _load();
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -311,7 +325,7 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
                                 padding: const EdgeInsets.symmetric(vertical: 12),
                               ),
                               child: _isSubmitting
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       height: 18,
                                       width: 18,
                                       child: CircularProgressIndicator(
@@ -320,9 +334,11 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
                                       ),
                                     )
                                   : Text(
-                                      _selected.isEmpty
-                                          ? 'Gán dòng'
-                                          : 'Gán ${_selected.length} dòng',
+                                      _isSubmitting
+                                          ? 'Đang gán $_progress/${_selected.length}…'
+                                          : _selected.isEmpty
+                                              ? 'Gán dòng'
+                                              : 'Gán ${_selected.length} dòng',
                                     ),
                             ),
                           ),
@@ -338,6 +354,10 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
   Widget _buildFilterField() {
     final assignees = _assignees;
     final activeIds = _members.map((member) => member.userId).toSet();
+    // A filter value that is no longer in the list would break the dropdown.
+    final value = _sourceUserId == _noAssignee && !_hasUnassigned
+        ? _all
+        : _sourceUserId ?? _all;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -347,18 +367,19 @@ class _AuditAssignStaffScreenState extends State<AuditAssignStaffScreen> {
         ),
         const SizedBox(height: 6),
         _DropdownField(
-          value: _sourceUserId ?? _all,
+          value: value,
           items: [
             DropdownMenuItem<String>(
               value: _all,
               child: Text('Tất cả dòng (${_items.length})'),
             ),
-            DropdownMenuItem<String>(
-              value: _noAssignee,
-              child: Text(
-                'Dòng chưa gán người (${_items.where((item) => item.assignedTo == null).length})',
+            if (_hasUnassigned)
+              DropdownMenuItem<String>(
+                value: _noAssignee,
+                child: Text(
+                  'Dòng chưa gán người (${_items.where((item) => item.assignedTo == null).length})',
+                ),
               ),
-            ),
             for (final assignee in assignees)
               DropdownMenuItem<String>(
                 value: assignee.id,

@@ -57,17 +57,22 @@ class LotsService {
   }
 
   /// `GET /inventory/lots/expiring?groupBy=product` — the product > SKU > lot tree.
+  ///
+  /// With [focus] the server looks the lot up whatever its status and answers with the tab and
+  /// page that hold it (`focus` on the result), so the page can open on the right row.
   Future<ExpiringLotsResult> getExpiringProducts({
     LotStatus? status,
     int skip = 0,
     int take = 50,
     String? shelfCellId,
+    String? focus,
   }) async {
     final response = await _dio.get(
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
         if (shelfCellId != null) 'shelfCellId': shelfCellId,
+        if (focus != null) 'focus': focus,
         'groupBy': 'product',
         'skip': skip,
         'take': take,

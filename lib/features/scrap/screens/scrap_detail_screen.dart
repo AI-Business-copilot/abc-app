@@ -96,31 +96,43 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
   }
 
   /// The second counter's number, once they sent it.
+  ///
+  /// Web shows `order.counts[0]`, so the same count is read here: both clients must show the
+  /// Owner the same number.
   ScrapOrderCount? _secondCount(ScrapOrderDetail order) {
-    for (final count in order.counts) {
-      if (count.counterUserId == order.secondCounterUserId) return count;
-    }
-    return order.counts.isEmpty ? null : order.counts.last;
+    return order.counts.isEmpty ? null : order.counts.first;
   }
+
+  int _countTotal(ScrapOrderCount count) => count.countedQty + count.countedDamagedQty;
 
   bool _isConflict(ScrapOrderDetail order) => order.countAgreement == 'CONFLICT';
 
   bool _reclassifies(ScrapOrderDetail order) => order.scrapScope == ScrapScope.defectiveUnits;
 
   /// The number the Owner is about to approve: the chosen counter's one on a conflict.
-  int _chosenQty(ScrapOrderDetail order) {
+  ///
+  /// Null when the order carries no quantity at all: an approve would then destroy nothing while
+  /// claiming a loss, so the button waits for a number.
+  int? _chosenQty(ScrapOrderDetail order) {
     if (_isConflict(order) && _countSource == 'SECOND_COUNTER') {
-      return _secondCount(order)?.countedQty ?? order.scrapQty ?? 0;
+      return _secondCount(order) == null ? order.scrapQty : _countTotal(_secondCount(order)!);
     }
-    return order.scrapQty ?? 0;
+    return order.scrapQty;
   }
 
-  /// The approve button is only live when the order has what the server needs: photos, a second
-  /// counter, and (on a conflict) the chosen number.
+  /// The approve button is only live when the order has what the server needs: a quantity,
+  /// photos, a second counter, and (on a conflict) the chosen number.
   bool _canApprove(ScrapOrderDetail order) =>
+      _chosenQty(order) != null &&
       order.images.isNotEmpty &&
       order.secondCounterUserId != null &&
       (!_isConflict(order) || _countSource != null);
+
+  /// Same gate as approve: the Owner decides only after the second counter has submitted.
+  bool _canReject(ScrapOrderDetail order) =>
+      order.secondCounterUserId != null &&
+      order.secondCounterStatus == 'ACCEPTED' &&
+      order.counts.any((count) => count.submittedAt != null);
 
   Future<void> _approve() async {
     final order = _order;
@@ -128,6 +140,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     if (!_canApprove(order)) return;
 
     final chosenQty = _chosenQty(order);
+    if (chosenQty == null) return;
     final loss = order.unitCost * chosenQty;
     final second = _secondCount(order);
     final confirmed = await showDialog<bool>(
@@ -143,7 +156,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                       '${formatMoney(loss)} sẽ được ghi nhận. ') +
               (_isConflict(order)
                   ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
-                      '${second?.countedQty ?? '—'}). Phiếu sẽ duyệt theo số của '
+                      '${second == null ? '—' : _countTotal(second)}). Phiếu sẽ duyệt theo số của '
                       '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
                   : '') +
               'Thao tác này không thể hoàn tác.',
@@ -193,6 +206,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
   }
 
   Future<void> _reject() async {
+    final order = _order;
+    if (order == null || !_canReject(order)) return;
     final code = _reasonCode;
     if (code == null) {
       setState(() => _reviewError = 'Vui lòng chọn lý do từ chối.');
@@ -214,6 +229,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     } catch (e) {
       if (!mounted) return;
       setState(() => _reviewError = apiErrorMessage(e));
+      // The order may have moved on (someone else acted), so the screen is reloaded to match it.
+      await _load();
     } finally {
       if (mounted) setState(() => _isActing = false);
     }
@@ -232,6 +249,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     } catch (e) {
       if (!mounted) return;
       setState(() => _reviewError = apiErrorMessage(e));
+      // The order may have moved on (someone else acted), so the screen is reloaded to match it.
+      await _load();
     } finally {
       if (mounted) setState(() => _isActing = false);
     }
@@ -329,6 +348,16 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          // The dossier can only be written for an approved order, so it is offered in the
+          // header only then, the same gate as web.
+          if (order != null && order.status == ScrapStatus.completed)
+            TextButton.icon(
+              onPressed: () => _openDossier(),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+              label: const Text('Hồ sơ', style: TextStyle(fontSize: 12.5)),
+            ),
+        ],
       ),
       body: SafeArea(
         child: !canRead
@@ -364,11 +393,9 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                       const SizedBox(height: 12),
                       _buildInfoCard(order),
                       const SizedBox(height: 12),
+                      _buildDossierInfoCard(order),
+                      const SizedBox(height: 12),
                       _buildGallery(order),
-                      if (order.status == ScrapStatus.completed) ...[
-                        const SizedBox(height: 12),
-                        _buildDossierCard(order),
-                      ],
                       const SizedBox(height: 12),
                       ScrapCounterPanel(order: order, onChanged: _loadWithMessage),
                       if (_canEdit(order)) ...[
@@ -394,7 +421,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
       case ScrapStatus.rejected:
         return 'Bị từ chối';
       case ScrapStatus.cancelled:
-        return 'Đã hủy';
+        return 'Đã hủy bỏ';
     }
   }
 
@@ -423,12 +450,25 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         AuthService.hasPermission(AppPermissions.scrapApprove);
   }
 
+  /// Whose count the Owner settled on when approving: the creator's, the second counter's, or
+  /// both (they agreed).
+  String _approvedSourceLabel(ScrapOrderDetail order) {
+    switch (order.countSourceChosen) {
+      case 'SECOND_COUNTER':
+        return 'người đếm thứ hai';
+      case 'CREATOR':
+        return 'người lập phiếu';
+      default:
+        return 'hai số khớp nhau';
+    }
+  }
+
   Widget _buildStatusBanner(ScrapOrderDetail order) {
     switch (order.status) {
       case ScrapStatus.completed:
         return MessageBanner(
           message:
-              'Đã duyệt bởi ${order.approvedByUser?.fullName ?? '—'} lúc ${formatDateTime(order.approvedAt)}. '
+              'Đã duyệt ${order.approvedQty ?? '—'} sản phẩm theo số của ${_approvedSourceLabel(order)} bởi ${order.approvedByUser?.fullName ?? '—'} lúc ${formatDateTimeShort(order.approvedAt)}. '
               'Tổn thất ghi nhận: ${formatMoney(order.totalLossValue ?? 0)}.',
         );
       case ScrapStatus.rejected:
@@ -436,15 +476,15 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         return MessageBanner(
           isError: true,
           message:
-              'Bị từ chối bởi ${order.rejectedByUser?.fullName ?? '—'} lúc ${formatDateTime(order.rejectedAt)}. '
+              'Bị từ chối bởi ${order.rejectedByUser?.fullName ?? '—'} lúc ${formatDateTimeShort(order.rejectedAt)}. '
               'Lý do: ${code?.label ?? '—'}'
               '${order.rejectionNote == null || order.rejectionNote!.isEmpty ? '' : ' — ${order.rejectionNote}'}',
         );
       case ScrapStatus.cancelled:
         return MessageBanner(
           message:
-              'Đã hủy bởi ${order.cancelledByUser?.fullName ?? '—'} lúc ${formatDateTime(order.cancelledAt)}. '
-              'Tồn kho không thay đổi và lô hàng vẫn đang được cách ly.'
+              'Đã hủy bởi ${order.cancelledByUser?.fullName ?? '—'} lúc ${formatDateTimeShort(order.cancelledAt)}. '
+              'Tồn kho không thay đổi và ${order.lotItemId == null ? 'sản phẩm' : 'lô hàng'} vẫn đang được cách ly.'
               '${order.cancelledNote == null || order.cancelledNote!.isEmpty ? '' : ' — ${order.cancelledNote}'}',
         );
       case ScrapStatus.pending:
@@ -511,10 +551,6 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                 _Row(label: 'Hạn sử dụng', value: formatDay(order.lotItem?.expirationDate)),
             ] else
               const _Row(label: 'Cách ly', value: 'Sản phẩm không có lô — hủy từ số lượng đã cách ly'),
-            // The code of the label the staff scanned when the order was raised: it proves the
-            // order is about the lot standing in front of them.
-            if (order.scannedBarcode != null && order.scannedBarcode!.isNotEmpty)
-              _Row(label: 'Tem đã quét', value: order.scannedBarcode!),
             // The order may cover the broken units of a lot that is still sellable, the good units
             // that are too old to keep, or the whole of an expired lot.
             if (order.scrapScope == ScrapScope.defectiveUnits)
@@ -529,25 +565,78 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
             // F10: the cost price is for the Owner (finance.read) only.
             if (AuthService.hasPermission(AppPermissions.financeRead))
               _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
-            _Row(label: 'Lý do hủy', value: order.causeCode?.label ?? order.scrapReason),
             if (order.causeDetail != null && order.causeDetail!.isNotEmpty)
               _Row(label: 'Chi tiết hư hỏng', value: order.causeDetail!),
-            if (order.disposalMethod != null)
-              _Row(label: 'Phương thức tiêu hủy', value: order.disposalMethod!.label),
-            // The council is written when the Owner approves the order.
-            _Row(label: 'Thành viên hội đồng', value: order.witnessNames ?? 'Chưa ghi nhận'),
-            _Row(
-              label: 'Tạo bởi',
-              value:
-                  '${order.createdByUser?.fullName ?? '—'} • ${formatDateTime(order.createdAt)}',
-            ),
+            // After approval: the settled number and whose count it came from.
+            if (order.status == ScrapStatus.completed) ...[
+              _Row(label: 'Số lượng đã duyệt', value: '${order.approvedQty ?? '—'}'),
+              _Row(label: 'Duyệt theo số của', value: _approvedSourceLabel(order)),
+              _Row(label: 'Người duyệt', value: order.approvedByUser?.fullName ?? '—'),
+            ],
           ],
         ],
       ),
     );
   }
 
+  /// The disposal dossier: the cause of the loss, how the goods are destroyed and the council.
+  /// Web shows it as its own card, apart from the order's own numbers.
+  Widget _buildDossierInfoCard(ScrapOrderDetail order) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Hồ sơ tiêu hủy',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.primary),
+          ),
+          const SizedBox(height: 6),
+          _Row(label: 'Nguyên nhân', value: order.causeCode?.label ?? 'Chưa ghi nhận'),
+          _Row(
+            label: 'Phương thức tiêu hủy',
+            value: order.disposalMethod?.label ?? 'Chưa ghi nhận',
+          ),
+          // The council is written when the Owner approves the order.
+          _Row(label: 'Thành viên hội đồng', value: order.witnessNames ?? 'Chưa ghi nhận'),
+          _Row(
+            label: 'Tạo bởi',
+            value: '${order.createdByUser?.fullName ?? '—'} • ${formatDateTimeShort(order.createdAt)}',
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGallery(ScrapOrderDetail order) {
+    // Photos are grouped by the employee who took them, the same way F07 keeps the counters
+    // apart: the counters come first so the order follows the two-person counting and a counter
+    // is named even before any photo arrives. A photo is matched to a counter by the uploader,
+    // and the name falls back to the uploader's own name for a photo filed by someone else.
+    final groups = <String, List<ScrapImage>>{};
+    final names = <String, String>{};
+    final creator = order.createdByUser;
+    if (creator != null) {
+      names[creator.id] = creator.fullName;
+      groups[creator.id] = [];
+    }
+    for (final count in order.counts) {
+      names[count.counterUserId] = count.counterUser?.fullName ?? 'Người kiểm kê';
+      groups.putIfAbsent(count.counterUserId, () => []);
+    }
+    for (final image in order.images) {
+      names.putIfAbsent(
+        image.uploadedBy,
+        () => image.uploadedByName.isEmpty ? 'Nhân viên' : image.uploadedByName,
+      );
+      groups.putIfAbsent(image.uploadedBy, () => []).add(image);
+    }
+    final shown = groups.entries.where((entry) => entry.value.isNotEmpty).toList();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -569,69 +658,79 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
               style: TextStyle(fontSize: 12, color: AppTheme.muted),
             )
           else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
+            for (final group in shown) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '${names[group.key] ?? 'Nhân viên'} (${group.value.length})',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                ),
               ),
-              itemCount: order.images.length,
-              itemBuilder: (context, index) {
-                final image = order.images[index];
-                if (image.url == null) {
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: AppTheme.background,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Center(
-                      child: Icon(Icons.broken_image_outlined, size: 20, color: AppTheme.subtle),
-                    ),
-                  );
-                }
-                return GestureDetector(
-                  onTap: () => _openImage(context, image),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: Image.network(
-                              image.url!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) {
-                                // The signed link lasts 5 minutes: a broken photo asks for a fresh one.
-                                WidgetsBinding.instance.addPostFrameCallback((_) => _refreshQuietly());
-                                return Container(
-                                  color: AppTheme.background,
-                                  child: const Icon(
-                                    Icons.broken_image_outlined,
-                                    size: 20,
-                                    color: AppTheme.subtle,
-                                  ),
-                                );
-                              },
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemCount: group.value.length,
+                itemBuilder: (context, index) {
+                  final image = group.value[index];
+                  if (image.url == null) {
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Center(
+                        child: Icon(Icons.broken_image_outlined, size: 20, color: AppTheme.subtle),
+                      ),
+                    );
+                  }
+                  return GestureDetector(
+                    onTap: () => _openImage(context, image),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: Image.network(
+                                image.url!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) {
+                                  // The signed link lasts 5 minutes: a broken photo asks for a fresh one.
+                                  WidgetsBinding.instance.addPostFrameCallback((_) => _refreshQuietly());
+                                  return Container(
+                                    color: AppTheme.background,
+                                    child: const Icon(
+                                      Icons.broken_image_outlined,
+                                      size: 20,
+                                      color: AppTheme.subtle,
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${image.uploadedByName} · ${formatDateTime(image.createdAt)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 9.5, color: AppTheme.muted),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+                        const SizedBox(height: 2),
+                        Text(
+                          formatDateTimeShort(image.createdAt),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 9.5, color: AppTheme.muted),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
         ],
       ),
     );
@@ -647,7 +746,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           .map((item) => ViewerImage(
                 id: item.id,
                 url: item.url,
-                caption: '${item.uploadedByName} · ${formatDateTime(item.createdAt)}',
+                caption: '${item.uploadedByName} · ${formatDateTimeShort(item.createdAt)}',
               ))
           .toList(),
       index: index < 0 ? 0 : index,
@@ -655,62 +754,15 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     );
   }
 
-  /// The disposal dossier only exists for an approved order, because the tax record follows the
-  /// decision.
-  Widget _buildDossierCard(ScrapOrderDetail order) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTheme.accent.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.description_outlined, size: 18, color: AppTheme.accent),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Hồ sơ tiêu hủy',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.accent,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Biên bản tiêu hủy theo Nghị định 320/2025/NĐ-CP và Thông tư 173/2013/TT-BTC.',
-            style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ScrapDossierScreen(scrapOrderId: widget.scrapOrderId),
-                  ),
-                );
-                await _load();
-              },
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-              label: const Text('Xem & tải hồ sơ tiêu hủy', style: TextStyle(fontSize: 13)),
-            ),
-          ),
-        ],
+  /// Opens the disposal dossier of this order and reloads afterwards, since the dossier screen
+  /// may record the disposal day.
+  Future<void> _openDossier() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ScrapDossierScreen(scrapOrderId: widget.scrapOrderId),
       ),
     );
+    await _load();
   }
 
   Widget _buildEditActions() {
@@ -745,7 +797,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     final isConflict = _isConflict(order);
     final second = _secondCount(order);
     final chosenQty = _chosenQty(order);
-    final loss = order.unitCost * chosenQty;
+    final loss = order.unitCost * (chosenQty ?? 0);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -762,10 +814,16 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           ),
           const SizedBox(height: 4),
           Text(
-            'Xem kỹ các ảnh bằng chứng trước khi quyết định. Số lượng hủy: $chosenQty • '
+            'Xem kỹ các ảnh bằng chứng trước khi quyết định. Số lượng hủy: ${chosenQty ?? '—'} • '
             'Tổn thất dự kiến: ${formatMoney(loss)}.',
             style: const TextStyle(fontSize: 12, color: AppTheme.muted),
           ),
+          if (chosenQty == null) ...[
+            const SizedBox(height: 8),
+            const MessageBanner(
+              message: 'Chưa có số lượng để duyệt. Vui lòng tải lại phiếu và kiểm tra số đếm.',
+            ),
+          ],
           if (order.scannedBarcode != null && order.scannedBarcode!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -779,7 +837,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           ],
           if (noPhotos) ...[
             const SizedBox(height: 8),
-            const MessageBanner(message: 'Phiếu chưa có ảnh.'),
+            const MessageBanner(message: 'Phiếu này chưa có ảnh bằng chứng.'),
           ],
           if (noSecondCounter) ...[
             const SizedBox(height: 8),
@@ -819,7 +877,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      'Số của người đếm thứ hai: ${second?.countedQty ?? '—'}',
+                      'Số của người đếm thứ hai: ${second == null ? '—' : _countTotal(second)}',
                       style: const TextStyle(fontSize: 12.5),
                     ),
                     onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
@@ -873,7 +931,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _isActing ? null : _reject,
+                  onPressed: _isActing || !_canReject(order) ? null : _reject,
                   style: OutlinedButton.styleFrom(foregroundColor: AppTheme.danger),
                   child: const Text('Từ chối', style: TextStyle(fontSize: 12.5)),
                 ),

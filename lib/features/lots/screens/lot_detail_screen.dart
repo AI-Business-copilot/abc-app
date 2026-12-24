@@ -81,7 +81,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
         AuthService.hasPermission(AppPermissions.scrapCreate) &&
         !assignedToOther &&
         !lot.scrapOrderBlocksNew &&
-        (lot.damagedAvailable > 0 || lot.onHand > 0);
+        (lot.damaged > 0 || lot.onHand > 0);
     // The Owner hands the lot over to one employee, who then files the scrap order.
     final canAssignTask =
         AuthService.isOwner && AuthService.hasPermission(AppPermissions.scrapAssign);
@@ -143,11 +143,11 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 children: [
                   _DetailRow(
                     label: 'Hạn sử dụng',
-                    value: formatDay(lot.expirationDate),
+                    value: formatDayMedium(lot.expirationDate),
                   ),
                   _DetailRow(
                     label: 'Ngày sản xuất',
-                    value: formatDay(lot.manufacturingDate),
+                    value: formatDayMedium(lot.manufacturingDate),
                   ),
                   _DetailRow(label: 'Tồn có thể bán', value: '${lot.onHand}'),
                   _DetailRow(label: 'Hàng hư hỏng', value: '${lot.damaged}'),
@@ -169,7 +169,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                   if (lot.quarantinedAt != null)
                     _DetailRow(
                       label: 'Cách ly lúc',
-                      value: formatDateTime(lot.quarantinedAt),
+                      value: formatDateTimeShort(lot.quarantinedAt),
                     ),
                 ],
               ),
@@ -204,19 +204,24 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                       style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                     ),
                     const SizedBox(height: 10),
-                    OutlinedButton(
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ScrapDetailScreen(scrapOrderId: lot.scrapOrder!.id),
-                          ),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                    // The order belongs to the shop, but only the Owner, the person who filed it
+                    // and the second counter see its contents.
+                    if (AuthService.isOwner ||
+                        lot.scrapOrder!.createdBy == AuthService.userId ||
+                        lot.scrapOrder!.secondCounterUserId == AuthService.userId)
+                      OutlinedButton(
+                        onPressed: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ScrapDetailScreen(scrapOrderId: lot.scrapOrder!.id),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        child: const Text('Xem phiếu hủy', style: TextStyle(fontSize: 13)),
                       ),
-                      child: const Text('Xem phiếu hủy', style: TextStyle(fontSize: 13)),
-                    ),
                   ],
                 ),
               ),

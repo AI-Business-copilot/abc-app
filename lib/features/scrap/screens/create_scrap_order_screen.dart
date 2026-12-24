@@ -55,25 +55,18 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   void initState() {
     super.initState();
     _quantityController.text = widget.quantity?.toString() ??
-        (_auditBroken > 0 ? '$_auditBroken' : '0');
+        (_damagedPool > 0 ? '$_damagedPool' : '1');
   }
 
-  /// The broken units an F07 count found: those are the ones the scrap offers by default.
-  int get _auditBroken {
-    final lot = widget.lotItem;
-    return lot.damagedFromAuditAvailable < lot.damagedAvailable
-        ? lot.damagedFromAuditAvailable
-        : lot.damagedAvailable;
-  }
+  /// One partial order takes exactly one source. When the audit found broken units, the quantity is
+  /// those broken units; otherwise the damage causes take units still on the shelf. OLD_STOCK
+  /// always takes the units on the shelf.
+  int get _damagedPool => widget.lotItem.damagedFromAuditAvailable;
 
-  /// The broken units an approved order already covers are not offered again: they are still
-  /// in the lot but spoken for until F08 destroys them.
-  int get _damagedPool => widget.lotItem.damagedAvailable;
+  bool get _fromAudit =>
+      _causeCode != ScrapCauseCode.oldStock && _damagedPool > 0;
 
-  /// The units a partial order may take: the sellable ones for goods that are too old, the
-  /// broken ones plus the units still on the shelf for the causes that mean damage.
-  int get _pool =>
-      _causeCode == ScrapCauseCode.oldStock ? widget.lotItem.onHand : _damagedPool + widget.lotItem.onHand;
+  int get _pool => _fromAudit ? _damagedPool : widget.lotItem.onHand;
 
   /// The most units an expired order may cover: the whole stock plus the units already held.
   int get _expiredMax => widget.lotItem.totalStock + widget.lotItem.held;
@@ -96,16 +89,10 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
     };
   }
 
-  /// The quantity follows the cause: the pools are not the same, so the number the staff typed
-  /// for the damaged goods does not fit the old ones. Old stock starts at 1.
+  /// The cause changes the pool of units the order may take, but never the number already typed:
+  /// the staff keeps their count and is told the new ceiling instead of losing it.
   void _onCauseChanged(ScrapCauseCode? value) {
-    setState(() {
-      _causeCode = value;
-      if (value == null) return;
-      _quantityController.text = value == ScrapCauseCode.oldStock
-          ? '1'
-          : (_auditBroken > 0 ? '$_auditBroken' : '0');
-    });
+    setState(() => _causeCode = value);
   }
 
   @override
@@ -138,25 +125,28 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       }
       if (picked.isEmpty || !mounted) return;
 
-      final accepted = <XFile>[];
+      // One bad file refuses the whole pick, so an order never carries a half-accepted batch.
       String? problem;
       for (final photo in picked.take(remaining)) {
         final bytes = await File(photo.path).readAsBytes();
         final name = photo.name;
         if (!hasSupportedImageSignature(bytes)) {
           problem = 'Ảnh "$name" không hợp lệ. Chỉ chấp nhận JPEG, PNG hoặc WebP.';
-          continue;
+          break;
         }
         if (bytes.length > maxScrapImageBytes) {
           problem = 'Ảnh "$name" lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.';
-          continue;
+          break;
         }
-        accepted.add(photo);
       }
       if (!mounted) return;
+      if (problem != null) {
+        setState(() => _error = problem);
+        return;
+      }
       setState(() {
-        _photos.addAll(accepted);
-        _error = accepted.isEmpty ? problem : null;
+        _photos.addAll(picked.take(remaining));
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -258,6 +248,16 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       setState(() => _error = disposalError);
       return;
     }
+    // Same order as web: photos and the scanned label are checked before the quantity,
+    // so the first error the staff sees is the same on both clients.
+    if (_photos.isEmpty) {
+      setState(() => _error = 'Vui lòng thêm ít nhất một ảnh bằng chứng.');
+      return;
+    }
+    if (_scannedCode == null) {
+      setState(() => _error = 'Vui lòng quét tem lô trước khi tạo phiếu.');
+      return;
+    }
     final expired = widget.lotItem.isExpired;
     final scope = widget.scope ?? (expired ? ScrapScope.lotExpired :
         (_causeCode == ScrapCauseCode.oldStock ? ScrapScope.sellableUnits : ScrapScope.defectiveUnits));
@@ -268,18 +268,9 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
     }
     final pool = _pool;
     if (!expired && parsedQuantity! > pool) {
-      setState(() => _error = _causeCode == ScrapCauseCode.oldStock
-          ? 'Lô này chỉ còn ${widget.lotItem.onHand} đơn vị đang bán được, nên không thể hủy $parsedQuantity đơn vị.'
-          : 'Lô này chỉ có $_damagedPool đơn vị hàng lỗi và ${widget.lotItem.onHand} đơn vị đang bán được, '
-              'nên không thể hủy $parsedQuantity đơn vị.');
-      return;
-    }
-    if (_photos.isEmpty) {
-      setState(() => _error = 'Vui lòng thêm ít nhất một ảnh bằng chứng.');
-      return;
-    }
-    if (_scannedCode == null) {
-      setState(() => _error = 'Vui lòng quét tem lô trước khi tạo phiếu.');
+          setState(() => _error = _fromAudit
+              ? 'Lô này chỉ có $_damagedPool đơn vị hàng lỗi từ kiểm kê, nên không thể hủy $parsedQuantity đơn vị.'
+              : 'Lô này chỉ còn ${widget.lotItem.onHand} đơn vị đang bán được, nên không thể hủy $parsedQuantity đơn vị.');
       return;
     }
 
@@ -421,9 +412,13 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Số lượng hủy',
-                    style: TextStyle(
+                  Text(
+                    lot.isExpired
+                        ? 'Số lượng hủy'
+                        : _fromAudit
+                            ? 'Số hàng lỗi từ kiểm kê cần hủy'
+                            : 'Số hàng đang bán được cần hủy',
+                    style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: AppTheme.primary,
@@ -433,9 +428,9 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
                   Text(
                     lot.isExpired
                         ? 'Toàn bộ tồn của lô ($_expiredMax) đã hết hạn.'
-                        : _causeCode == ScrapCauseCode.oldStock
-                            ? 'Tối đa ${lot.onHand} đơn vị đang bán được. Lô còn ${lot.damagedAvailable} đơn vị hàng lỗi chưa xử lý; phần dùng được vẫn nằm trên kệ.'
-                            : 'Tối đa ${lot.damagedAvailable + lot.onHand} đơn vị (${lot.damagedAvailable} đơn vị hàng lỗi chưa xử lý + ${lot.onHand} đơn vị đang bán được). Phần lấy từ hàng đang bán được sẽ rút khỏi kệ ngay khi tạo phiếu, và trả lại kệ nếu phiếu bị từ chối.',
+                        : _fromAudit
+                            ? 'Chỉ hủy hàng lỗi từ kiểm kê trong lô này (tối đa $_damagedPool). Không trừ vào ${lot.onHand} hàng đang bán được.'
+                            : 'Chỉ hủy hàng đang bán được (tối đa ${lot.onHand}).${_damagedPool > 0 ? ' Lô còn $_damagedPool hàng lỗi từ kiểm kê; muốn hủy chúng thì lập phiếu riêng.' : ''}',
                     style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                   ),
                 ],
@@ -462,7 +457,7 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
                 enabled: !_isSaving,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
-                  labelText: 'Số lượng hủy *',
+                  labelText: 'Số lượng hủy',
                   hintText: 'Tối đa $_pool',
                 ),
               ),

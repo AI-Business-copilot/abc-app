@@ -148,9 +148,9 @@ enum RejectionReasonCode {
       case RejectionReasonCode.wrongQuantity:
         return 'Số lượng không đúng';
       case RejectionReasonCode.photoUnclear:
-        return 'Ảnh không rõ';
+        return 'Ảnh không rõ ràng';
       case RejectionReasonCode.notRemovedFromShelf:
-        return 'Chưa bỏ khỏi kệ';
+        return 'Hàng chưa được gỡ khỏi kệ';
       case RejectionReasonCode.other:
         return 'Lý do khác';
     }
@@ -468,6 +468,10 @@ class ScrapOrder {
   final int? maxCountable;
   /// The lot context shown to the second counter: sellable units and broken units waiting.
   final ScrapCountHint? countHint;
+  /// The settled quantity the Owner approved (set once the order is COMPLETED).
+  final int? approvedQty;
+  /// Whose count was approved: CREATOR, SECOND_COUNTER, or null when the two counts agreed.
+  final String? countSourceChosen;
 
   const ScrapOrder({
     required this.id,
@@ -513,6 +517,8 @@ class ScrapOrder {
     this.countAgreement,
     this.maxCountable,
     this.countHint,
+    this.approvedQty,
+    this.countSourceChosen,
   });
 
   factory ScrapOrder.fromJson(Map<String, dynamic> json) {
@@ -586,6 +592,8 @@ class ScrapOrder {
       countHint: json['countHint'] is Map<String, dynamic>
           ? ScrapCountHint.fromJson(json['countHint'] as Map<String, dynamic>)
           : null,
+      approvedQty: json['approvedQty'] == null ? null : _toInt(json['approvedQty']),
+      countSourceChosen: json['countSourceChosen']?.toString(),
     );
   }
 
@@ -605,6 +613,7 @@ class ScrapOrderCount {
   final String counterUserId;
   final ScrapUser? counterUser;
   final int countedQty;
+  final int countedDamagedQty;
   final String? note;
   final DateTime? submittedAt;
 
@@ -613,6 +622,7 @@ class ScrapOrderCount {
     required this.counterUserId,
     this.counterUser,
     required this.countedQty,
+    this.countedDamagedQty = 0,
     this.note,
     this.submittedAt,
   });
@@ -624,6 +634,7 @@ class ScrapOrderCount {
       counterUserId: json['counterUserId']?.toString() ?? '',
       counterUser: user is Map<String, dynamic> ? ScrapUser.fromJson(user) : null,
       countedQty: _toInt(json['countedQty']),
+      countedDamagedQty: _toInt(json['countedDamagedQty']),
       note: json['note']?.toString(),
       submittedAt: _toDate(json['submittedAt']),
     );
@@ -636,16 +647,24 @@ class ScrapCountHint {
   final int maxSellable;
   /// The broken units still waiting in the lot, not written off by this order.
   final int damagedPending;
-  /// The broken units an F07 count found: offered as the starting number, like the creator gets.
+  /// The broken units an audit count found: offered as the starting number, like the creator gets.
   final int damagedFromAudit;
+  /// True when this order counts audit-broken units; false when it counts sellable shelf units.
+  final bool fromAudit;
+  /// The broken units the order already took off the shelf while it waits for the decision. It
+  /// covers the audit share, so it is a maximum with [damagedFromAudit], never a sum.
+  final int defectiveQueued;
 
-  const ScrapCountHint({required this.maxSellable, required this.damagedPending, this.damagedFromAudit = 0});
+  const ScrapCountHint({required this.maxSellable, required this.damagedPending, this.damagedFromAudit = 0, bool? fromAudit, this.defectiveQueued = 0})
+      : fromAudit = fromAudit ?? damagedFromAudit > 0;
 
   factory ScrapCountHint.fromJson(Map<String, dynamic> json) {
     return ScrapCountHint(
       maxSellable: _toInt(json['maxSellable']),
       damagedPending: _toInt(json['damagedPending']),
       damagedFromAudit: _toInt(json['damagedFromAudit']),
+      fromAudit: json['fromAudit'] is bool ? json['fromAudit'] as bool : null,
+      defectiveQueued: _toInt(json['defectiveQueued']),
     );
   }
 }
@@ -734,6 +753,8 @@ class ScrapOrderDetail extends ScrapOrder {
     super.countAgreement,
     super.maxCountable,
     super.countHint,
+    super.approvedQty,
+    super.countSourceChosen,
     required this.images,
   });
 
@@ -784,6 +805,8 @@ class ScrapOrderDetail extends ScrapOrder {
       countAgreement: base.countAgreement,
       maxCountable: base.maxCountable,
       countHint: base.countHint,
+      approvedQty: base.approvedQty,
+      countSourceChosen: base.countSourceChosen,
       images: raw is List
           ? raw
                 .whereType<Map<String, dynamic>>()

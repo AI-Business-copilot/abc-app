@@ -272,7 +272,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
           ),
           _Row(
             label: 'Ngày tiêu hủy thực tế',
-            value: formatDay(report.step5Disposal.actualDate),
+            value: formatDayMedium(report.step5Disposal.actualDate),
           ),
           _Row(
             label: 'Người xác nhận',
