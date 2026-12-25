@@ -40,6 +40,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
   }
 
   Future<void> _createScrapOrder() async {
+    if (await _confirmNotAuditLocked('tạo phiếu hủy hàng')) return;
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => CreateScrapOrderScreen(lotItem: _lot),
@@ -48,6 +49,26 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     if (created == true) {
       await _refresh();
     }
+  }
+
+  /// The buttons stay visible while an audit runs, so tapping one explains which audit holds the
+  /// lot instead of leaving the staff to guess why nothing happens.
+  Future<bool> _confirmNotAuditLocked(String action) async {
+    final lot = _lot;
+    if (!lot.isLockedForAudit) return true;
+    final code = lot.auditLock?.auditCode;
+    final why = lot.auditLock?.isDraft == true
+        ? 'vì lô này đang trong đợt kiểm kê nháp'
+        : 'vì lô này còn trong kiểm kê';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Không thể $action'),
+        content: Text('Không thể $action $why${code != null && code.isNotEmpty ? " (kiểm kê: $code)" : ""}.'),
+        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Đóng'))],
+      ),
+    );
+    return false;
   }
 
   Future<void> _assignShelf() async {
@@ -258,6 +279,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                     const SizedBox(height: 10),
                     OutlinedButton(
                       onPressed: () async {
+                        if (!await _confirmNotAuditLocked('giao việc hủy hàng')) return;
                         await Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => AssignScrapTaskScreen(lotItem: lot),

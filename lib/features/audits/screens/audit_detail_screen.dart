@@ -164,7 +164,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                               border: Border.all(color: AppTheme.border),
                             ),
                             child: const Text(
-                              'Đây là đợt kiểm kê nháp: nhân viên chưa thấy và các SKU chưa bị khoá. Bạn có thể thêm, xoá dòng và xoá cả đợt cho tới khi bắt đầu kiểm kê.',
+                              'Đây là đợt kiểm kê nháp: nhân viên chưa thấy, nhưng các lô/SKU trong đợt đã bị khoá để F08 không lập phiếu hủy. Bạn có thể thêm, xoá dòng và xoá cả đợt cho tới khi bắt đầu kiểm kê; xoá dòng sẽ mở khoá lô tương ứng.',
                               style: TextStyle(fontSize: 12, color: AppTheme.muted),
                             ),
                           ),
@@ -817,6 +817,21 @@ class _AuditItemCard extends StatelessWidget {
     return id;
   }
 
+  /// Name of the counter whose number the owner made official on a conflicting row.
+  String _resolvedCounterName(StockAuditItem item) {
+    final id = item.resolvedCountUserId;
+    if (id == null) return 'Nhân viên';
+    for (final count in item.counts) {
+      if (count.counterUserId == id && count.counter != null && count.counter!.name.isNotEmpty) {
+        return count.counter!.name;
+      }
+    }
+    final fallback = item.resolvedCountSource == 'SECOND_COUNTER'
+        ? item.secondCounter
+        : item.assignedTo;
+    return _counterName(fallback, id);
+  }
+
   @override
   Widget build(BuildContext context) {
     // A row of a draft has not been counted yet, so it must not claim to be counting.
@@ -905,7 +920,6 @@ class _AuditItemCard extends StatelessWidget {
               _MiniStat(label: 'Hệ thống', value: '${item.snapshotQty}'),
               _MiniStat(label: 'Đếm được', value: '${item.countedQty}'),
               _MiniStat(label: 'Hàng hỏng', value: '${item.countedDamagedQty}${AuthService.isOwner && hasTwoCounters ? ' (người 1)' : ''}'),
-              _MiniStat(label: 'Tổng bàn giao', value: '${item.totalCountedQty}'),
               _MiniStat(
                 label: 'Chênh lệch',
                 value: item.resolvedDiffText,
@@ -1004,6 +1018,25 @@ class _AuditItemCard extends StatelessWidget {
                     style: TextStyle(fontSize: 11, color: AppTheme.muted),
                   ),
                 ],
+              ),
+            ),
+          if (item.countAgreement == CountAgreement.conflict && item.resolvedCountUserId != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.successBg,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppTheme.success.withValues(alpha: 0.4)),
+              ),
+              child: Text(
+                'Đã duyệt theo số của ${_resolvedCounterName(item)}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.success,
+                ),
               ),
             ),
           if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty) ...[

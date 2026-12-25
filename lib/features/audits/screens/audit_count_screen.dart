@@ -773,11 +773,6 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
   }
 
   Widget _buildCounterSection(StockAuditItem item) {
-    final diff = int.tryParse(_countController.text.trim());
-    final showDiff = diff != null;
-    // The delivered total is the usable quantity only: the broken goods are counted and
-    // reported apart, and are not added to it.
-    final total = diff ?? 0;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -855,15 +850,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            'Tổng số lượng bàn giao: $total',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
-          ),
-          const Text(
-            'Tổng số lượng = số lượng sử dụng được. Tổng được tính tự động, không cần nhập.',
-            style: TextStyle(fontSize: 11, color: AppTheme.muted),
-          ),
-          if (showDiff) ...[
+          if (int.tryParse(_countController.text.trim()) case final int diff?) ...[
             const SizedBox(height: 8),
             Text(
               'Chênh lệch: ${diff - _systemQty >= 0 ? '+' : ''}${diff - _systemQty}',

@@ -271,13 +271,18 @@ class LotItem {
   bool get scrapOrderBlocksNew => _scrapOrderBlocksNew ?? (scrapOrder?.status == 'PENDING');
 }
 
-/// The in-progress F07 audit locking a lot for F08.
+/// The active F07 audit (draft or in progress) locking a lot for F08.
 class AuditLock {
   final String auditCode;
+  final String? status;
   final String? auditName;
-  const AuditLock({required this.auditCode, this.auditName});
-  factory AuditLock.fromJson(Map<String, dynamic> json) =>
-      AuditLock(auditCode: json['auditCode']?.toString() ?? '', auditName: json['auditName']?.toString());
+  const AuditLock({required this.auditCode, this.status, this.auditName});
+  factory AuditLock.fromJson(Map<String, dynamic> json) => AuditLock(
+        auditCode: json['auditCode']?.toString() ?? '',
+        status: json['status']?.toString(),
+        auditName: json['auditName']?.toString(),
+      );
+  bool get isDraft => status?.toUpperCase() == 'DRAFT';
 }
 
 /// A link to the scrap order already raised for a lot item.

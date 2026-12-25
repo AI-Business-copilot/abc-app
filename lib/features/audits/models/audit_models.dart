@@ -464,6 +464,8 @@ class AuditItemHistoryCount {
   final int countedQty;
   final int countedDamagedQty;
   final String? discrepancyReason;
+  final DateTime? newLotExpirationDate;
+  final DateTime? newLotManufacturingDate;
   final DateTime? submittedAt;
 
   const AuditItemHistoryCount({
@@ -473,6 +475,8 @@ class AuditItemHistoryCount {
     required this.countedQty,
     required this.countedDamagedQty,
     this.discrepancyReason,
+    this.newLotExpirationDate,
+    this.newLotManufacturingDate,
     this.submittedAt,
   });
 
@@ -485,6 +489,8 @@ class AuditItemHistoryCount {
       countedQty: _toInt(json['countedQty']),
       countedDamagedQty: _toInt(json['countedDamagedQty']),
       discrepancyReason: json['discrepancyReason']?.toString(),
+      newLotExpirationDate: _toDate(json['newLotExpirationDate']),
+      newLotManufacturingDate: _toDate(json['newLotManufacturingDate']),
       submittedAt: _toDate(json['submittedAt']),
     );
   }
@@ -503,6 +509,8 @@ class AuditItemHistory {
   final int countedQty;
   final int countedDamagedQty;
   final String? discrepancyReason;
+  final DateTime? lotExpirationDate;
+  final DateTime? lotManufacturingDate;
   final UserRef? actor;
   final List<AuditItemHistoryCount> counts;
   /// The evidence photos filed under this record.
@@ -518,6 +526,8 @@ class AuditItemHistory {
     this.countedQty = 0,
     this.countedDamagedQty = 0,
     this.discrepancyReason,
+    this.lotExpirationDate,
+    this.lotManufacturingDate,
     this.actor,
     this.counts = const [],
     this.images = const [],
@@ -537,6 +547,8 @@ class AuditItemHistory {
       countedQty: _toInt(json['countedQty']),
       countedDamagedQty: _toInt(json['countedDamagedQty']),
       discrepancyReason: json['discrepancyReason']?.toString(),
+      lotExpirationDate: _toDate(json['lotExpirationDate']),
+      lotManufacturingDate: _toDate(json['lotManufacturingDate']),
       actor: actor is Map<String, dynamic> ? UserRef.fromJson(actor) : null,
       counts: rawCounts is List
           ? rawCounts
@@ -974,6 +986,8 @@ class StockAuditItem {
   /// Which counter's number the owner made official when the two counts disagreed:
   /// `FIRST_COUNTER` or `SECOND_COUNTER`. Null while no choice was made.
   final String? resolvedCountSource;
+  /// Id of the counter whose number the owner made official on a conflicting row.
+  final String? resolvedCountUserId;
   /// The industry of the shop. It decides whether a lot needs an expiry date.
   final String? industryType;
 
@@ -1018,6 +1032,7 @@ class StockAuditItem {
     this.rejectedBy,
     this.rejectedAt,
     this.resolvedCountSource,
+    this.resolvedCountUserId,
     this.industryType,
   });
 
@@ -1083,6 +1098,7 @@ class StockAuditItem {
       rejectedBy: person('rejectedBy'),
       rejectedAt: _toDate(json['rejectedAt']),
       resolvedCountSource: json['resolvedCountSource']?.toString(),
+      resolvedCountUserId: json['resolvedCountUserId']?.toString(),
       industryType: json['industryType']?.toString(),
     );
   }

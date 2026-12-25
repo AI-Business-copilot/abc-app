@@ -121,11 +121,15 @@ class _LotsScreenState extends State<LotsScreen> {
           },
           onCreateScrap: (target) async {
             if (target.isLockedForAudit) {
+              final lock = target.auditLock;
+              final why = lock?.isDraft == true
+                  ? 'vì lô này đang trong đợt kiểm kê nháp'
+                  : 'vì lô này còn trong kiểm kê';
               await showDialog<void>(
                 context: context,
                 builder: (ctx) => AlertDialog(
                   title: const Text('Không thể tạo phiếu hủy hàng'),
-                  content: Text('Không thể tạo phiếu hủy hàng vì lô này còn trong kiểm kê${target.auditLock?.auditCode != null ? " (kiểm kê: ${target.auditLock!.auditCode})" : ""}.'),
+                  content: Text('Không thể tạo phiếu hủy hàng $why${lock?.auditCode != null && lock!.auditCode.isNotEmpty ? " (kiểm kê: ${lock.auditCode})" : ""}.'),
                   actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Đóng'))],
                 ),
               );
@@ -138,11 +142,15 @@ class _LotsScreenState extends State<LotsScreen> {
           },
           onAssignTask: (target) async {
             if (target.isLockedForAudit) {
+              final lock = target.auditLock;
+              final why = lock?.isDraft == true
+                  ? 'vì lô này đang trong đợt kiểm kê nháp'
+                  : 'vì lô này còn trong kiểm kê';
               await showDialog<void>(
                 context: context,
                 builder: (ctx) => AlertDialog(
                   title: const Text('Không thể giao việc hủy hàng'),
-                  content: Text('Không thể giao việc hủy hàng vì lô này còn trong kiểm kê${target.auditLock?.auditCode != null ? " (kiểm kê: ${target.auditLock!.auditCode})" : ""}.'),
+                  content: Text('Không thể giao việc hủy hàng $why${lock?.auditCode != null && lock!.auditCode.isNotEmpty ? " (kiểm kê: ${lock.auditCode})" : ""}.'),
                   actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Đóng'))],
                 ),
               );
@@ -884,8 +892,7 @@ class _LotRowState extends State<_LotRow> {
       _canAssignTask &&
       lot.effectiveStatus != LotStatus.scrapped &&
       (lot.damaged > 0 || lot.onHand > 0) &&
-      !lot.scrapOrderBlocksNew &&
-      !lot.isLockedForAudit;
+      !lot.scrapOrderBlocksNew;
 
   Future<void> _run(Future<void> Function() action, String ok) async {
     setState(() => _busy = true);
@@ -932,7 +939,6 @@ class _LotRowState extends State<_LotRow> {
         !blocked &&
         !assignedToOther &&
         !lot.scrapOrderBlocksNew &&
-        !lot.isLockedForAudit &&
         (lot.damaged > 0 || lot.onHand > 0);
     final handling = lot.handling;
     final showReturnSlip =
