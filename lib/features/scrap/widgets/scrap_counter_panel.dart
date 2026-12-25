@@ -536,7 +536,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               Text(
                 _fromAudit
                     ? 'Chỉ đếm hàng lỗi từ kiểm kê trong lô này (tối đa $_countMax). Không trừ vào ${_order.countHint?.maxSellable ?? 0} hàng đang bán được.'
-                    : 'Chỉ đếm hàng đang bán được (tối đa $_countMax).${(_order.countHint?.damagedFromAudit ?? 0) > 0 ? ' Lô còn ${_order.countHint!.damagedFromAudit} hàng lỗi từ kiểm kê; muốn hủy chúng thì lập phiếu riêng.' : ''}',
+                    : 'Chỉ đếm hàng đang bán được (tối đa $_countMax).${(_order.countHint?.damagedFromAudit ?? 0) > 0 ? ' Lô còn ${_order.countHint!.damagedFromAudit} hàng lỗi từ kiểm kê, nếu muốn hủy thì lập phiếu riêng.' : ''}',
                 style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
               ),
             ],

@@ -171,6 +171,12 @@ class LotItem {
   /// The task the Owner put on this lot, or null when nobody was given the lot.
   final ScrapTask? scrapTask;
 
+  /// True while an F07 audit holds this lot's SKU, so F08 cannot scrap or assign it.
+  final bool isLockedForAudit;
+
+  /// The in-progress F07 audit locking this lot, if any.
+  final AuditLock? auditLock;
+
   /// The lot's handling at its expiry mark: return terms, quarantine progress, next step.
   final LotHandling? handling;
 
@@ -200,8 +206,10 @@ class LotItem {
     this.shelfCell,
     this.scrapOrder,
     bool? scrapOrderBlocksNew,
-    this.scrapTask,
-    this.handling,
+  this.scrapTask,
+  this.isLockedForAudit = false,
+  this.auditLock,
+  this.handling,
   })  : _scrapOrderBlocksNew = scrapOrderBlocksNew,
         damagedAvailable = damagedAvailable ?? damaged,
         damagedFromAuditAvailable = damagedFromAuditAvailable ?? 0;
@@ -240,6 +248,10 @@ class LotItem {
       scrapOrderBlocksNew:
           json['scrapOrderBlocksNew'] is bool ? json['scrapOrderBlocksNew'] as bool : null,
       scrapTask: task is Map<String, dynamic> ? ScrapTask.fromJson(task) : null,
+      isLockedForAudit: json['isLockedForAudit'] == true,
+      auditLock: json['auditLock'] is Map<String, dynamic>
+          ? AuditLock.fromJson(json['auditLock'] as Map<String, dynamic>)
+          : null,
       handling: json['handling'] is Map<String, dynamic>
           ? LotHandling.fromJson(json['handling'] as Map<String, dynamic>)
           : null,
@@ -257,6 +269,15 @@ class LotItem {
   /// PENDING order blocks: a rejected or cancelled order is settled, so any staff member can
   /// file a fresh order. Falls back to the status when the server does not send the flag.
   bool get scrapOrderBlocksNew => _scrapOrderBlocksNew ?? (scrapOrder?.status == 'PENDING');
+}
+
+/// The in-progress F07 audit locking a lot for F08.
+class AuditLock {
+  final String auditCode;
+  final String? auditName;
+  const AuditLock({required this.auditCode, this.auditName});
+  factory AuditLock.fromJson(Map<String, dynamic> json) =>
+      AuditLock(auditCode: json['auditCode']?.toString() ?? '', auditName: json['auditName']?.toString());
 }
 
 /// A link to the scrap order already raised for a lot item.
