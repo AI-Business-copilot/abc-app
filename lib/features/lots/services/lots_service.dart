@@ -7,6 +7,7 @@ import 'package:abc_app/features/audits/models/audit_models.dart' hide ShelfCell
 // The shelf models live with the audit scope: F07 picks a shelf position the same way.
 import 'package:abc_app/features/audits/models/audit_scope_models.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
+import 'package:abc_app/features/lots/models/vendor_return_models.dart';
 
 /// Thin Dio wrapper around the F08 lot endpoints.
 class LotsService {
@@ -56,17 +57,22 @@ class LotsService {
   }
 
   /// `GET /inventory/lots/expiring?groupBy=product` — the product > SKU > lot tree.
+  ///
+  /// With [focus] the server looks the lot up whatever its status and answers with the tab and
+  /// page that hold it (`focus` on the result), so the page can open on the right row.
   Future<ExpiringLotsResult> getExpiringProducts({
     LotStatus? status,
     int skip = 0,
     int take = 50,
     String? shelfCellId,
+    String? focus,
   }) async {
     final response = await _dio.get(
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
         if (shelfCellId != null) 'shelfCellId': shelfCellId,
+        if (focus != null) 'focus': focus,
         'groupBy': 'product',
         'skip': skip,
         'take': take,
@@ -184,6 +190,79 @@ class LotsService {
     final data = (response.data as Map<String, dynamic>?) ?? const {};
     final cell = data['shelfCell'];
     return cell is Map<String, dynamic> ? ShelfCellLocation.fromJson(cell) : null;
+  }
+
+  /// `GET /vendor-returns/suppliers` — the active suppliers a return slip can go to.
+  Future<List<VendorReturnSupplier>> getReturnSuppliers() async {
+    final response = await _dio.get('/vendor-returns/suppliers');
+    final data = response.data;
+    final rows = data is List ? data : (data as Map<String, dynamic>?)?['items'];
+    return (rows as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(VendorReturnSupplier.fromJson)
+        .toList();
+  }
+
+  /// `GET /vendor-returns/lot-source?lotItemId=` — where the lot came from and what is on hand.
+  Future<VendorReturnLotSource> getReturnLotSource(String lotItemId) async {
+    final response = await _dio.get(
+      '/vendor-returns/lot-source',
+      queryParameters: {'lotItemId': lotItemId},
+    );
+    return VendorReturnLotSource.fromJson(
+      (response.data as Map<String, dynamic>?) ?? const {},
+    );
+  }
+
+  /// `POST /vendor-returns` — writes the slip: the stock leaves and the supplier's debt drops.
+  Future<VendorReturnRecord> createVendorReturn({
+    required String supplierId,
+    String? receiptId,
+    required List<({String variantId, String? lotItemId, int returnQty, double returnUnitPrice, String source})> items,
+  }) async {
+    final response = await _dio.post(
+      '/vendor-returns',
+      data: {
+        'supplierId': supplierId,
+        if (receiptId != null) 'receiptId': receiptId,
+        'items': items
+            .map((line) => {
+                  'variantId': line.variantId,
+                  if (line.lotItemId != null) 'lotItemId': line.lotItemId,
+                  'returnQty': line.returnQty,
+                  'returnUnitPrice': line.returnUnitPrice.round(),
+                  'source': line.source,
+                  'itemCondition': line.source == 'DAMAGED_STOCK' ? 'DAMAGED_QUARANTINE' : 'RESTOCKABLE',
+                })
+            .toList(),
+      },
+    );
+    return VendorReturnRecord.fromJson(
+      (response.data as Map<String, dynamic>?) ?? const {},
+    );
+  }
+
+  /// `GET /vendor-returns?search=` — the slips written before, newest first.
+  Future<List<VendorReturnRecord>> listVendorReturns({String? search}) async {
+    final response = await _dio.get(
+      '/vendor-returns',
+      queryParameters: {
+        'page': 1,
+        'pageSize': 20,
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      },
+    );
+    final data = (response.data as Map<String, dynamic>?) ?? const {};
+    final rows = (data['items'] ?? data['data']) as List? ?? const [];
+    return rows.whereType<Map<String, dynamic>>().map(VendorReturnRecord.fromJson).toList();
+  }
+
+  /// `GET /vendor-returns/:id` — one slip with its lines.
+  Future<VendorReturnRecord> getVendorReturn(String id) async {
+    final response = await _dio.get('/vendor-returns/$id');
+    return VendorReturnRecord.fromJson(
+      (response.data as Map<String, dynamic>?) ?? const {},
+    );
   }
 
   /// `GET /inventory/lot-items/barcode/:barcode` — the lot item a scanned label points at.

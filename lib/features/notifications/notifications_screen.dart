@@ -8,9 +8,15 @@ import '../commerce/widgets/commerce_display.dart';
 import '../payments/bank_settings_screen.dart';
 import '../sales/screens/sale_detail_screen.dart';
 import '../sales/services/sales_service.dart';
+import '../inventory/inventory_navigation.dart';
 
 class NotificationButton extends StatefulWidget {
-  const NotificationButton({super.key});
+  const NotificationButton({super.key, this.onOpen});
+
+  /// Called with an inventory target after the inbox is closed, so the host can switch to the
+  /// right tab and open the screen. Without it the inventory link stays a dialog.
+  final void Function(InventoryTarget target)? onOpen;
+
   @override
   State<NotificationButton> createState() => _NotificationButtonState();
 }
@@ -70,7 +76,9 @@ class _NotificationButtonState extends State<NotificationButton>
     onPressed: () async {
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => NotificationsScreen(api: api)),
+        MaterialPageRoute(
+          builder: (_) => NotificationsScreen(api: api, onOpen: widget.onOpen),
+        ),
       );
       if (mounted) refresh();
     },
@@ -78,8 +86,14 @@ class _NotificationButtonState extends State<NotificationButton>
 }
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, this.api});
+  const NotificationsScreen({super.key, this.api, this.onOpen});
+
   final CommerceService? api;
+
+  /// Handed an inventory target when a notice links to F07/F08. The host switches tab and opens
+  /// the screen; the inbox pops itself first.
+  final void Function(InventoryTarget target)? onOpen;
+
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -87,7 +101,7 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   late final api = widget.api ?? CommerceService();
   final List<Json> items = [];
-  int page = 0, total = 0;
+  int page = 0, total = 0, unread = 0;
   bool busy = false;
   String? error;
   @override
@@ -114,6 +128,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         );
         page = next;
         total = (result['total'] as num?)?.toInt() ?? items.length;
+        unread = (result['unreadCount'] as num?)?.toInt() ?? 0;
       });
     } catch (e) {
       if (mounted) setState(() => error = errorLabel(e));
@@ -134,10 +149,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           'ids': [item['id']],
         });
         if (!mounted) return;
-        setState(() => item['readAt'] = DateTime.now().toIso8601String());
+        setState(() {
+          item['readAt'] = DateTime.now().toIso8601String();
+          if (unread > 0) unread--;
+        });
       }
       if (!mounted) return;
       final href = textOf(item['href']);
+      // F07/F08 links: the host switches to the right tab and opens the screen, so the inbox
+      // closes first and the user lands where the web bell would take them.
+      final target = widget.onOpen == null ? null : InventoryTarget.fromHref(href);
+      if (target != null) {
+        Navigator.of(context).pop();
+        widget.onOpen!(target);
+        return;
+      }
       if (href == '/app/business/payments' && AuthService.isOwner) {
         await Navigator.push(
           context,
@@ -180,11 +206,56 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
+  /// Marks every unread notification of every page as read.
+  ///
+  /// The read endpoint takes at most 100 ids per call, so all pages are collected first and
+  /// then sent in chunks.
+  Future<void> markAllRead() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final ids = <String>[];
+      var next = 1;
+      var totalPages = 1;
+      do {
+        final result = await api.read('/notifications', {'page': next});
+        final pageSize = (result['pageSize'] as num?)?.toInt() ?? 20;
+        final pageTotal = (result['total'] as num?)?.toInt() ?? 0;
+        totalPages = pageSize <= 0 ? 1 : ((pageTotal + pageSize - 1) ~/ pageSize).clamp(1, 100000);
+        ids.addAll(
+          records(result['items'])
+              .where((n) => n['readAt'] == null)
+              .map((n) => textOf(n['id']))
+              .where((id) => id.isNotEmpty),
+        );
+        next++;
+      } while (next <= totalPages);
+      for (var start = 0; start < ids.length; start += 100) {
+        await api.write('/notifications/read', {
+          'ids': ids.sublist(start, (start + 100).clamp(0, ids.length)),
+        });
+      }
+      if (!mounted) return;
+      await load(reset: true);
+    } catch (e) {
+      if (mounted) setState(() => error = errorLabel(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Thông báo cửa hàng'),
       actions: [
+        TextButton(
+          onPressed: busy || unread == 0 ? null : markAllRead,
+          child: const Text('Đọc tất cả'),
+        ),
         IconButton(
           onPressed: busy ? null : () => load(reset: true),
           tooltip: 'Tải lại',

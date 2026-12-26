@@ -5,7 +5,13 @@ import 'package:abc_app/features/scrap/screens/scrap_list_screen.dart';
 
 /// F08 — the lots and the scrap orders, in two tabs.
 class LotsAndScrapScreen extends StatefulWidget {
-  const LotsAndScrapScreen({super.key});
+  const LotsAndScrapScreen({super.key, this.initialTab = 0, this.focusLotItemId});
+
+  /// The sub-tab to open first: 0 = Lô hàng, 1 = Phiếu hủy. A notification picks it.
+  final int initialTab;
+
+  /// The lot a notification points at; the lots tree opens and marks it.
+  final String? focusLotItemId;
 
   @override
   State<LotsAndScrapScreen> createState() => _LotsAndScrapScreenState();
@@ -13,7 +19,17 @@ class LotsAndScrapScreen extends StatefulWidget {
 
 class _LotsAndScrapScreenState extends State<LotsAndScrapScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController = TabController(length: 2, vsync: this);
+  late final TabController _tabController =
+      TabController(length: 2, vsync: this, initialIndex: widget.initialTab.clamp(0, 1));
+
+  @override
+  void didUpdateWidget(covariant LotsAndScrapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A new notice can ask for the other tab while this screen is already mounted.
+    if (widget.initialTab != oldWidget.initialTab) {
+      _tabController.index = widget.initialTab.clamp(0, 1);
+    }
+  }
 
   @override
   void dispose() {
@@ -48,9 +64,9 @@ class _LotsAndScrapScreenState extends State<LotsAndScrapScreen>
             Expanded(
               child: TabBarView(
                 controller: _tabController,
-                children: const [
-                  LotsScreen(),
-                  ScrapListScreen(),
+                children: [
+                  LotsScreen(focusLotItemId: widget.focusLotItemId),
+                  const ScrapListScreen(),
                 ],
               ),
             ),

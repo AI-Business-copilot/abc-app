@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/realtime/realtime_service.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
@@ -22,14 +23,18 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
 
   List<StockAudit> _audits = [];
   PaginationInfo _pagination = PaginationInfo.empty;
+  /// Audits per status (plus `ALL`), shown on the filter chips.
+  Map<String, int> _statusCounts = const {};
   String? _status;
   bool _isLoading = false;
   String? _error;
   RealtimeHandle? _realtime;
 
-  /// The keyword the staff types, filtering the audits of the current page.
+  /// The keyword the staff types, searched on the server over the whole list.
   final _searchController = TextEditingController();
   String _keyword = '';
+  /// The pending search, sent after the typing pauses so each key does not cost a request.
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -57,18 +62,22 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
   @override
   void dispose() {
     _realtime?.dispose();
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  /// The audits of the current page that match the keyword.
-  List<StockAudit> get _visibleAudits {
-    final needle = _keyword.trim().toLowerCase();
-    if (needle.isEmpty) return _audits;
-    return _audits
-        .where((audit) => audit.auditCode.toLowerCase().contains(needle))
-        .toList();
+  /// The keyword is searched by the server, so the list reloads from the first page.
+  void _onSearchChanged(String value) {
+    setState(() => _keyword = value);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _load();
+    });
   }
+
+  /// The audits of the current page. The server already applied the keyword.
+  List<StockAudit> get _visibleAudits => _audits;
 
   Future<void> _load({int? page, bool silent = false}) async {
     if (!silent) {
@@ -78,11 +87,12 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
       });
     }
     try {
-      final result = await _service.listAudits(status: _status, page: page ?? 1);
+      final result = await _service.listAudits(status: _status, search: _keyword, page: page ?? 1);
       if (!mounted) return;
       setState(() {
         _audits = result.audits;
         _pagination = result.pagination;
+        _statusCounts = result.statusCounts;
         if (silent) _error = null;
       });
     } catch (e) {
@@ -139,7 +149,7 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: TextField(
                 controller: _searchController,
-                onChanged: (value) => setState(() => _keyword = value),
+                onChanged: _onSearchChanged,
                 style: const TextStyle(fontSize: 14),
                 decoration: InputDecoration(
                   hintText: 'Tìm theo mã đợt kiểm kê',
@@ -150,8 +160,10 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
                       : IconButton(
                           icon: const Icon(Icons.close_rounded, size: 16),
                           onPressed: () {
+                            _searchDebounce?.cancel();
                             _searchController.clear();
                             setState(() => _keyword = '');
+                            _load();
                           },
                         ),
                 ),
@@ -168,19 +180,21 @@ class _AuditsListScreenState extends State<AuditsListScreen> {
               ],
               selected: _status,
               labelOf: (value) {
+                final count = _statusCounts[value ?? 'ALL'];
+                final suffix = count == null ? '' : ' ($count)';
                 switch (value) {
                   case 'DRAFT':
-                    return 'Nháp';
+                    return 'Nháp$suffix';
                   case 'IN_PROGRESS':
-                    return 'Đang thực hiện';
+                    return 'Đang thực hiện$suffix';
                   case 'PENDING_APPROVAL':
-                    return 'Chờ duyệt';
+                    return 'Chờ duyệt$suffix';
                   case 'DONE':
-                    return 'Hoàn thành';
+                    return 'Hoàn thành$suffix';
                   case 'CANCELLED':
-                    return 'Đã hủy';
+                    return 'Đã hủy$suffix';
                   default:
-                    return 'Tất cả';
+                    return 'Tất cả$suffix';
                 }
               },
               onSelected: (value) {
@@ -358,7 +372,8 @@ class _AuditCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${audit.itemCount} dòng • Bắt đầu ${formatDay(audit.countStartAt)}',
+                    '${audit.itemCount} dòng • '
+                    '${audit.countStartAt == null ? 'Chưa bắt đầu' : 'Bắt đầu ${formatDay(audit.countStartAt)}'}',
                     style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                   ),
                   if (audit.completedAt != null) ...[

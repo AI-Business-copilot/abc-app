@@ -54,7 +54,11 @@ class _AuditManualScopePickerState extends State<AuditManualScopePicker> {
   String? _blocked(VariantLot lot) {
     if (lot.isScrapped) return 'đã bị hủy hàng';
     if (lot.isQuarantined) return 'đang cách ly';
-    if (lot.hasOpenScrapOrder) return 'đang có phiếu hủy ${lot.scrapOrder?.scrapCode ?? ''}';
+    if (lot.hasOpenScrapOrder) {
+      final order = lot.scrapOrder;
+      return 'đang có phiếu hủy ${order?.scrapCode ?? ''}'
+          '${order == null ? '' : ' (${order.statusLabel})'}';
+    }
     if (lot.onHand <= 0) return 'không còn tồn kho';
     return null;
   }

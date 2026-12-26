@@ -189,7 +189,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
               if (_scopeType == AuditScopeType.category) ...[
                 const SizedBox(height: 16),
                 const Text(
-                  'Danh mục *',
+                  'Danh mục',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
                 ),
                 const SizedBox(height: 6),
@@ -212,18 +212,23 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
                     initialValue: _categoryId,
                     isExpanded: true,
                     decoration: const InputDecoration(),
-                    items: _categories
-                        .map(
-                          (row) => DropdownMenuItem(
-                            value: row.id,
-                            child: Text(
-                              row.name,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: '',
+                        child: Text('-- Chọn danh mục --', style: TextStyle(fontSize: 14)),
+                      ),
+                      ..._categories
+                          .map(
+                            (row) => DropdownMenuItem(
+                              value: row.id,
+                              child: Text(
+                                row.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14),
+                              ),
                             ),
                           ),
-                        )
-                        .toList(),
+                    ],
                     onChanged: (value) => setState(() => _categoryId = value),
                   ),
               ],
@@ -234,7 +239,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
               if (_scopeType == AuditScopeType.shelf) ...[
                 const SizedBox(height: 16),
                 const Text(
-                  'Ô kệ *',
+                  'Ô kệ',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
                 ),
                 const SizedBox(height: 6),
@@ -257,18 +262,23 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
                     initialValue: _shelfCellId,
                     isExpanded: true,
                     decoration: const InputDecoration(),
-                    items: _positions
-                        .map(
-                          (row) => DropdownMenuItem(
-                            value: row.cell.id,
-                            child: Text(
-                              'Kệ ${row.shelf.code} - Tầng ${row.cell.level} - Ô ${row.cell.slot} (${row.cell.itemCount} lô)',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: '',
+                        child: Text('-- Chọn ô kệ --', style: TextStyle(fontSize: 14)),
+                      ),
+                      ..._positions
+                          .map(
+                            (row) => DropdownMenuItem(
+                              value: row.cell.id,
+                              child: Text(
+                                'Kệ ${row.shelf.code} - Tầng ${row.cell.level} - Ô ${row.cell.slot} (${row.cell.itemCount} lô)',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14),
+                              ),
                             ),
                           ),
-                        )
-                        .toList(),
+                    ],
                     onChanged: (value) => setState(() => _shelfCellId = value),
                   ),
               ],
@@ -289,7 +299,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
               ),
               const SizedBox(height: 24),
               ElevatedButton(
-                onPressed: _isSaving ? null : _create,
+                onPressed: _isSaving || _manualBusy ? null : _create,
                 child: _isSaving
                     ? const SizedBox(
                         height: 18,

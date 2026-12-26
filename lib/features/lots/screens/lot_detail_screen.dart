@@ -40,6 +40,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
   }
 
   Future<void> _createScrapOrder() async {
+    if (await _confirmNotAuditLocked('tạo phiếu hủy hàng')) return;
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => CreateScrapOrderScreen(lotItem: _lot),
@@ -48,6 +49,26 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     if (created == true) {
       await _refresh();
     }
+  }
+
+  /// The buttons stay visible while an audit runs, so tapping one explains which audit holds the
+  /// lot instead of leaving the staff to guess why nothing happens.
+  Future<bool> _confirmNotAuditLocked(String action) async {
+    final lot = _lot;
+    if (!lot.isLockedForAudit) return true;
+    final code = lot.auditLock?.auditCode;
+    final why = lot.auditLock?.isDraft == true
+        ? 'vì lô này đang trong đợt kiểm kê nháp'
+        : 'vì lô này còn trong kiểm kê';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Không thể $action'),
+        content: Text('Không thể $action $why${code != null && code.isNotEmpty ? " (kiểm kê: $code)" : ""}.'),
+        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Đóng'))],
+      ),
+    );
+    return false;
   }
 
   Future<void> _assignShelf() async {
@@ -80,8 +101,8 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     final canCreateScrap = AuthService.isStaff &&
         AuthService.hasPermission(AppPermissions.scrapCreate) &&
         !assignedToOther &&
-        lot.isExpired &&
-        !lot.scrapOrderBlocksNew;
+        !lot.scrapOrderBlocksNew &&
+        (lot.damaged > 0 || lot.onHand > 0);
     // The Owner hands the lot over to one employee, who then files the scrap order.
     final canAssignTask =
         AuthService.isOwner && AuthService.hasPermission(AppPermissions.scrapAssign);
@@ -143,11 +164,11 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 children: [
                   _DetailRow(
                     label: 'Hạn sử dụng',
-                    value: formatDay(lot.expirationDate),
+                    value: formatDayMedium(lot.expirationDate),
                   ),
                   _DetailRow(
                     label: 'Ngày sản xuất',
-                    value: formatDay(lot.manufacturingDate),
+                    value: formatDayMedium(lot.manufacturingDate),
                   ),
                   _DetailRow(label: 'Tồn có thể bán', value: '${lot.onHand}'),
                   _DetailRow(label: 'Hàng hư hỏng', value: '${lot.damaged}'),
@@ -169,7 +190,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                   if (lot.quarantinedAt != null)
                     _DetailRow(
                       label: 'Cách ly lúc',
-                      value: formatDateTime(lot.quarantinedAt),
+                      value: formatDateTimeShort(lot.quarantinedAt),
                     ),
                 ],
               ),
@@ -204,19 +225,24 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                       style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                     ),
                     const SizedBox(height: 10),
-                    OutlinedButton(
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ScrapDetailScreen(scrapOrderId: lot.scrapOrder!.id),
-                          ),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                    // The order belongs to the shop, but only the Owner, the person who filed it
+                    // and the second counter see its contents.
+                    if (AuthService.isOwner ||
+                        lot.scrapOrder!.createdBy == AuthService.userId ||
+                        lot.scrapOrder!.secondCounterUserId == AuthService.userId)
+                      OutlinedButton(
+                        onPressed: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ScrapDetailScreen(scrapOrderId: lot.scrapOrder!.id),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        child: const Text('Xem phiếu hủy', style: TextStyle(fontSize: 13)),
                       ),
-                      child: const Text('Xem phiếu hủy', style: TextStyle(fontSize: 13)),
-                    ),
                   ],
                 ),
               ),
@@ -253,6 +279,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                     const SizedBox(height: 10),
                     OutlinedButton(
                       onPressed: () async {
+                        if (!await _confirmNotAuditLocked('giao việc hủy hàng')) return;
                         await Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => AssignScrapTaskScreen(lotItem: lot),
@@ -313,7 +340,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                 !canPlaceOnShelf &&
                 lot.scrapOrder == null)
               const MessageBanner(
-                message: 'Chỉ hàng hết hạn mới được lập phiếu hủy. Lô này hiện không có thao tác nào khả dụng cho tài khoản của bạn.',
+                message: 'Lô này không còn tồn kho để lập phiếu hủy.',
               ),
           ],
         ),
@@ -335,10 +362,18 @@ class _DetailRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+          Expanded(
+            flex: 2,
+            child: Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+            ),
           ),
         ],
       ),

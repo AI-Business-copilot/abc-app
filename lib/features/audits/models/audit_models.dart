@@ -177,7 +177,7 @@ enum AuditItemStatus {
   String get label {
     switch (this) {
       case AuditItemStatus.inProgress:
-        return 'Đang thực hiện';
+        return 'Đang đếm';
       case AuditItemStatus.pendingApproval:
         return 'Chờ duyệt';
       case AuditItemStatus.approved:
@@ -191,7 +191,7 @@ enum AuditItemStatus {
   /// counting, so the row's own status alone would wrongly claim it is being counted.
   String labelForAudit(AuditStatus auditStatus) {
     if (auditStatus == AuditStatus.draft && this == AuditItemStatus.inProgress) {
-      return 'Chưa đếm';
+      return 'Chưa bắt đầu';
     }
     return label;
   }
@@ -464,6 +464,8 @@ class AuditItemHistoryCount {
   final int countedQty;
   final int countedDamagedQty;
   final String? discrepancyReason;
+  final DateTime? newLotExpirationDate;
+  final DateTime? newLotManufacturingDate;
   final DateTime? submittedAt;
 
   const AuditItemHistoryCount({
@@ -473,6 +475,8 @@ class AuditItemHistoryCount {
     required this.countedQty,
     required this.countedDamagedQty,
     this.discrepancyReason,
+    this.newLotExpirationDate,
+    this.newLotManufacturingDate,
     this.submittedAt,
   });
 
@@ -485,6 +489,8 @@ class AuditItemHistoryCount {
       countedQty: _toInt(json['countedQty']),
       countedDamagedQty: _toInt(json['countedDamagedQty']),
       discrepancyReason: json['discrepancyReason']?.toString(),
+      newLotExpirationDate: _toDate(json['newLotExpirationDate']),
+      newLotManufacturingDate: _toDate(json['newLotManufacturingDate']),
       submittedAt: _toDate(json['submittedAt']),
     );
   }
@@ -503,6 +509,8 @@ class AuditItemHistory {
   final int countedQty;
   final int countedDamagedQty;
   final String? discrepancyReason;
+  final DateTime? lotExpirationDate;
+  final DateTime? lotManufacturingDate;
   final UserRef? actor;
   final List<AuditItemHistoryCount> counts;
   /// The evidence photos filed under this record.
@@ -518,6 +526,8 @@ class AuditItemHistory {
     this.countedQty = 0,
     this.countedDamagedQty = 0,
     this.discrepancyReason,
+    this.lotExpirationDate,
+    this.lotManufacturingDate,
     this.actor,
     this.counts = const [],
     this.images = const [],
@@ -537,6 +547,8 @@ class AuditItemHistory {
       countedQty: _toInt(json['countedQty']),
       countedDamagedQty: _toInt(json['countedDamagedQty']),
       discrepancyReason: json['discrepancyReason']?.toString(),
+      lotExpirationDate: _toDate(json['lotExpirationDate']),
+      lotManufacturingDate: _toDate(json['lotManufacturingDate']),
       actor: actor is Map<String, dynamic> ? UserRef.fromJson(actor) : null,
       counts: rawCounts is List
           ? rawCounts
@@ -688,6 +700,8 @@ class VariantLot {
   final int onHand;
   final bool hasOpenScrapOrder;
   final bool isScrapped;
+  /// Whether the lot is quarantined, as the server reports it.
+  final bool isQuarantined;
   /// The status the lot item carries in the database: HEALTHY, WARNING, UNUSABLE,
   /// QUARANTINED or SCRAPPED.
   final String dbStatus;
@@ -703,6 +717,7 @@ class VariantLot {
     required this.onHand,
     required this.hasOpenScrapOrder,
     required this.isScrapped,
+    this.isQuarantined = false,
     this.dbStatus = '',
     this.scrapOrder,
   });
@@ -719,13 +734,11 @@ class VariantLot {
       onHand: _toInt(json['onHand'] ?? json['quantityOnHand']),
       hasOpenScrapOrder: json['hasOpenScrapOrder'] == true,
       isScrapped: json['isScrapped'] == true,
+      isQuarantined: json['isQuarantined'] == true,
       dbStatus: json['status']?.toString() ?? '',
       scrapOrder: order is Map<String, dynamic> ? ScrapOrderRef.fromJson(order) : null,
     );
   }
-
-  /// A quarantined lot has been pulled off the shelf, so it is not there to be counted.
-  bool get isQuarantined => dbStatus.toUpperCase() == 'QUARANTINED';
 
   /// A lot that cannot be put into an audit: scrapped, quarantined, or waiting for a scrap decision.
   bool get isBlocked => hasOpenScrapOrder || isScrapped || isQuarantined;
@@ -749,6 +762,20 @@ class ScrapOrderRef {
       scrapCode: json['scrapCode']?.toString() ?? '',
       status: json['status']?.toString() ?? '',
     );
+  }
+  String get statusLabel {
+    switch (status.toUpperCase()) {
+      case 'COMPLETED':
+        return 'Đã duyệt';
+      case 'REJECTED':
+        return 'Bị từ chối';
+      case 'CANCELLED':
+        return 'Đã hủy bỏ';
+      case 'PENDING':
+        return 'Chờ duyệt';
+      default:
+        return status;
+    }
   }
 }
 
@@ -956,6 +983,11 @@ class StockAuditItem {
   final String? rejectionReason;
   final UserRef? rejectedBy;
   final DateTime? rejectedAt;
+  /// Which counter's number the owner made official when the two counts disagreed:
+  /// `FIRST_COUNTER` or `SECOND_COUNTER`. Null while no choice was made.
+  final String? resolvedCountSource;
+  /// Id of the counter whose number the owner made official on a conflicting row.
+  final String? resolvedCountUserId;
   /// The industry of the shop. It decides whether a lot needs an expiry date.
   final String? industryType;
 
@@ -999,6 +1031,8 @@ class StockAuditItem {
     this.rejectionReason,
     this.rejectedBy,
     this.rejectedAt,
+    this.resolvedCountSource,
+    this.resolvedCountUserId,
     this.industryType,
   });
 
@@ -1063,6 +1097,8 @@ class StockAuditItem {
       rejectionReason: json['rejectionReason']?.toString(),
       rejectedBy: person('rejectedBy'),
       rejectedAt: _toDate(json['rejectedAt']),
+      resolvedCountSource: json['resolvedCountSource']?.toString(),
+      resolvedCountUserId: json['resolvedCountUserId']?.toString(),
       industryType: json['industryType']?.toString(),
     );
   }
@@ -1157,6 +1193,8 @@ class _CounterRow {
   int? get countedQty => count?.countedQty;
   int? get countedDamagedQty => count?.countedDamagedQty;
   bool get isSubmitted => count?.isSubmitted ?? false;
+  /// When this counter pressed "Gửi duyệt": null while they still owe a count.
+  DateTime? get submittedAt => count?.submittedAt;
   List<AuditItemCountImage> get images => count?.images ?? const [];
 }
 

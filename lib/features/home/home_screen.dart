@@ -15,6 +15,7 @@ import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchases_screen.dart';
 import 'package:abc_app/features/sales/screens/sales_screen.dart';
 import 'package:abc_app/features/notifications/notifications_screen.dart';
+import 'package:abc_app/features/inventory/inventory_navigation.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,11 +30,18 @@ class _HomeScreenState extends State<HomeScreen> {
   final _authService = AuthService();
   final Set<int> _visited = {0};
 
-  final List<Widget> _screens = [
+  /// The lot a notification asked to open in the lots tree. Kept after the visit so the tree
+  /// re-runs when the same notice is tapped again from another tab.
+  String? _lotsFocusId;
+
+  /// The sub-tab of Lô & Hủy hàng a notification asked for: 0 = Lô hàng, 1 = Phiếu hủy.
+  int _lotsTabIndex = 0;
+
+  List<Widget> get _screens => [
     const ProductCatalogTab(), // Sản phẩm: Danh sách hàng hóa (theo sku.png)
     const PurchaseReceiptsScreen(), // Đặt hàng: phiếu nhập hàng (receipt)
     const AuditsListScreen(), // MOB-04 / F07: Kiểm kho
-    const LotsAndScrapScreen(), // F08: Lô & Hủy hàng
+    LotsAndScrapScreen(initialTab: _lotsTabIndex, focusLotItemId: _lotsFocusId), // F08: Lô & Hủy hàng
     const AlertsScreen(), // Thông báo: hạn dùng & tồn thấp
     const InvoicesScreen(), // Tra cứu hóa đơn bán lẻ (/sales/orders)
     const ManagementHubScreen(), // Quản lý: khách hàng, NCC, sổ quỹ, báo cáo
@@ -54,6 +62,16 @@ class _HomeScreenState extends State<HomeScreen> {
         _businessName = name;
       });
     }
+  }
+
+  Future<void> _openInventoryTarget(InventoryTarget target) async {
+    setState(() {
+      _currentIndex = target.tab;
+      _visited.add(target.tab);
+      if (target.lotsFocusId != null) _lotsFocusId = target.lotsFocusId;
+      _lotsTabIndex = target.scrapId != null ? 1 : 0;
+    });
+    await target.open(context);
   }
 
   Future<void> _handleSignOut() async {
@@ -136,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               actions: [
-                const NotificationButton(),
+                NotificationButton(onOpen: _openInventoryTarget),
                 IconButton(
                   icon: const Icon(
                     Icons.settings_outlined,

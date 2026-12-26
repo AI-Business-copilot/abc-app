@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/core/widgets/image_viewer.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
 import 'package:abc_app/features/audits/widgets/audit_count_image_strip.dart';
-import 'package:abc_app/features/audits/widgets/audit_history_image_strip.dart';
 
 /// F07 — the owner reviews one counted row: approve it, send it back with a reason,
 /// or hand it to another employee.
@@ -32,6 +32,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   /// The row's history. Only the owner may read it, so a staff member gets an empty list.
   List<AuditItemHistory> _histories = [];
   List<StaffMember> _members = [];
+  /// Why the member list is empty, so the dropdowns do not just look empty.
+  String? _membersError;
   bool _isLoading = true;
   bool _isActing = false;
   bool _isRejecting = false;
@@ -43,6 +45,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   final _recountReasonController = TextEditingController();
   String? _targetUserId;
   String? _secondCounterUserId;
+  /// Which counter's number the owner makes official on a conflicting row.
+  String? _countSource;
 
   @override
   void initState() {
@@ -66,13 +70,19 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       final audit = await _service.getAudit(widget.auditId);
       final item = await _service.getAuditItem(widget.auditId, widget.itemId);
       List<StaffMember> members = const [];
+      String? membersError;
       List<AuditItemHistory> histories = const [];
-      if (AuthService.hasPermission(AppPermissions.auditApproveItem)) {
+      // The reassign card is shown for inventory.audit.create, so the member list has to be
+      // loaded for that permission too, not only for the approval.
+      if (AuthService.hasPermission(AppPermissions.auditCreate) ||
+          AuthService.hasPermission(AppPermissions.auditApproveItem)) {
         try {
           members = (await _service.getMembers()).where((m) => m.isAssignable).toList();
-        } catch (_) {
-          members = const [];
+        } catch (e) {
+          membersError = apiErrorMessage(e);
         }
+      }
+      if (AuthService.hasPermission(AppPermissions.auditApproveItem)) {
         try {
           histories = await _service.getAuditItemHistory(widget.auditId, widget.itemId);
         } catch (_) {
@@ -84,6 +94,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
         _audit = audit;
         _item = item;
         _members = members;
+        _membersError = membersError;
         _histories = histories;
       });
     } catch (e) {
@@ -95,12 +106,21 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   }
 
   Future<void> _approve() async {
+    // A disputed row has two different numbers: the owner must say which one is official.
+    if (_item?.countAgreement == CountAgreement.conflict && _countSource == null) {
+      setState(() => _error = 'Hai người kiểm kê có số khác nhau. Chọn số của người thứ nhất hoặc người thứ hai trước khi duyệt.');
+      return;
+    }
     setState(() {
       _isActing = true;
       _error = null;
     });
     try {
-      final result = await _service.approveItem(widget.auditId, widget.itemId);
+      final result = await _service.approveItem(
+        widget.auditId,
+        widget.itemId,
+        countSource: _item?.countAgreement == CountAgreement.conflict ? _countSource : null,
+      );
       if (!mounted) return;
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -257,7 +277,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                       if (item.countAgreement != CountAgreement.single)
                         _buildDualCountCard(item),
                       if (audit?.status == AuditStatus.inProgress &&
-                          item.itemStatus == AuditItemStatus.pendingApproval &&
+                          (item.itemStatus == AuditItemStatus.pendingApproval ||
+                              item.countAgreement == CountAgreement.conflict) &&
                           AuthService.hasPermission(AppPermissions.auditApproveItem))
                         _buildReviewCard(),
                       if (audit?.status == AuditStatus.inProgress &&
@@ -334,7 +355,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: _Field(label: 'Lô', value: item.lotNumber ?? '—')),
+              Expanded(child: _Field(label: 'Lô', value: item.lotNumber ?? 'Chưa chọn', valueColor: item.lotNumber == null ? AppTheme.warning : null)),
               Expanded(
                 child: _Field(label: 'Hạn sử dụng', value: formatDay(item.expirationDate)),
               ),
@@ -360,28 +381,35 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               color: AppTheme.background,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Row(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 10,
               children: [
-                Expanded(
+                _StatCell(
                   child: _BigStat(
                     label: 'Trong hệ thống',
                     value: '${item.snapshotQty}',
                     color: AppTheme.primary,
                   ),
                 ),
-                Expanded(
+                _StatCell(
                   child: _BigStat(
                     label: 'Số lượng đếm',
                     value: '${item.countedQty}',
                     color: AppTheme.primary,
                   ),
                 ),
-                Expanded(
+                _StatCell(
+                  child: _BigStat(
+                    label: 'Số lượng hàng hỏng',
+                    value: '${item.countedDamagedQty}',
+                    color: AppTheme.primary,
+                  ),
+                ),
+                _StatCell(
                   child: _BigStat(
                     label: 'Chênh lệch',
-                    value: diff == null
-                        ? '—'
-                        : '${diff >= 0 ? '+' : ''}$diff',
+                    value: diff == null ? '—' : '${diff >= 0 ? '+' : ''}$diff',
                     color: diff == null
                         ? AppTheme.muted
                         : diff == 0
@@ -422,6 +450,44 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                         'Hàng hỏng: ${detail.countedDamagedQty} sản phẩm hư hỏng',
                         style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                       ),
+                    // The dates of this counter. Both are always shown: a date the counter kept is
+                    // the lot's own value in the normal ink, a corrected one stands out.
+                    Builder(builder: (context) {
+                      final count = item.counts
+                          .where((count) => count.counterUserId == detail.counterUserId)
+                          .firstOrNull;
+                      return Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: 'Ngày: HSD '),
+                            TextSpan(
+                              text: formatDay(count?.newLotExpirationDate ?? item.lotExpirationDate),
+                              style: TextStyle(
+                                color: count?.newLotExpirationDate != null
+                                    ? AppTheme.warning
+                                    : AppTheme.primary,
+                                fontWeight: count?.newLotExpirationDate != null
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                            const TextSpan(text: ' • NSX '),
+                            TextSpan(
+                              text: formatDay(count?.newLotManufacturingDate ?? item.lotManufacturingDate),
+                              style: TextStyle(
+                                color: count?.newLotManufacturingDate != null
+                                    ? AppTheme.warning
+                                    : AppTheme.primary,
+                                fontWeight: count?.newLotManufacturingDate != null
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ],
+                        ),
+                        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                      );
+                    }),
                     const SizedBox(height: 4),
                     Text(
                       detail.discrepancyReason?.isNotEmpty == true
@@ -519,27 +585,20 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                             const SizedBox(height: 4),
                             Text(
                               'Số của dòng lúc đó: ${history.countedQty} dùng được'
-                              '${history.countedDamagedQty > 0 ? ', ${history.countedDamagedQty} hàng hỏng' : ''}',
+                              '${history.countedDamagedQty > 0 ? ', ${history.countedDamagedQty} hàng hỏng' : ''}'
+                              ' (tồn khi bắt đầu: ${history.snapshotQty})',
                               style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                             ),
-                            for (final count in history.counts) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                '${count.counter?.name ?? 'Người kiểm kê'}: '
-                                '${count.countedQty} dùng được'
-                                '${count.countedDamagedQty > 0 ? ', ${count.countedDamagedQty} hàng hỏng' : ''}'
-                                '${count.discrepancyReason == null || count.discrepancyReason!.isEmpty ? '' : ' • ${count.discrepancyReason}'}',
-                                style: const TextStyle(fontSize: 11.5, color: AppTheme.primary),
+                            for (final count in history.counts)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: _HistoryEmployeeCard(
+                                  count: count,
+                                  images: history.images,
+                                  lotExpirationDate: history.lotExpirationDate,
+                                  lotManufacturingDate: history.lotManufacturingDate,
+                                ),
                               ),
-                            ],
-                            // The photos taken at that moment.
-                            if (history.images.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              AuditHistoryImageStrip(
-                                images: history.images,
-                                counts: history.counts,
-                              ),
-                            ],
                             // The reason sits below the numbers and the photos.
                             if (history.reason != null && history.reason!.isNotEmpty) ...[
                               const SizedBox(height: 8),
@@ -595,7 +654,21 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               const SizedBox(height: 10),
               _Field(label: 'Người kiểm kê thứ hai', value: item.secondCounter?.name ?? '—'),
               const SizedBox(height: 10),
-              _Field(label: 'Người duyệt', value: item.approvedBy?.name ?? '—'),
+              _Field(label: 'Người tạo', value: item.createdBy?.name ?? '—'),
+              const SizedBox(height: 10),
+              _Field(
+                label: 'Người gửi',
+                value: item.submittedBy == null
+                    ? '—'
+                    : '${item.submittedBy!.name} · ${formatDateTime(item.submittedAt)}',
+              ),
+              const SizedBox(height: 10),
+              _Field(
+                label: 'Người duyệt',
+                value: item.approvedBy == null
+                    ? '—'
+                    : '${item.approvedBy!.name} · ${formatDateTime(item.approvedAt)}',
+              ),
             ],
           ),
           if (audit != null) ...[
@@ -656,7 +729,11 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                   child: ElevatedButton(
                     onPressed: _isActing ? null : _reject,
                     style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
-                    child: const Text('Trả lại để đếm lại'),
+                    child: const Text(
+                      'Trả lại để đếm lại',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ],
@@ -681,6 +758,58 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             'Duyệt dòng kiểm kê',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.primary),
           ),
+          if (_item?.countAgreement == CountAgreement.conflict) ...[
+            const SizedBox(height: 10),
+            const Text(
+              'Hai người kiểm kê có số khác nhau. Chọn số đếm chính thức:',
+              style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            ),
+            for (final option in [
+              ('FIRST_COUNTER', _item?.assignedTo?.name ?? 'Người kiểm kê', _item?.counts.isNotEmpty ?? false ? _item!.counts[0] : null),
+              ('SECOND_COUNTER', _item?.secondCounter?.name ?? 'Người kiểm kê thứ hai', (_item?.counts.length ?? 0) > 1 ? _item!.counts[1] : null),
+            ])
+              RadioListTile<String>(
+                value: option.$1,
+                groupValue: _countSource,
+                onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '${option.$2} • dùng được ${option.$3?.countedQty ?? '—'}, hàng hỏng ${option.$3?.countedDamagedQty ?? '—'}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                subtitle: Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'HSD '),
+                      TextSpan(
+                        text: formatDay(option.$3?.newLotExpirationDate ?? _item?.lotExpirationDate),
+                        style: TextStyle(
+                          color: option.$3?.newLotExpirationDate != null
+                              ? AppTheme.warning
+                              : AppTheme.muted,
+                          fontWeight: option.$3?.newLotExpirationDate != null
+                              ? FontWeight.w700
+                              : FontWeight.normal,
+                        ),
+                      ),
+                      const TextSpan(text: ' • NSX '),
+                      TextSpan(
+                        text: formatDay(option.$3?.newLotManufacturingDate ?? _item?.lotManufacturingDate),
+                        style: TextStyle(
+                          color: option.$3?.newLotManufacturingDate != null
+                              ? AppTheme.warning
+                              : AppTheme.muted,
+                          fontWeight: option.$3?.newLotManufacturingDate != null
+                              ? FontWeight.w700
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+                ),
+              ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -726,6 +855,19 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
         : isAgreed
             ? AppTheme.success
             : AppTheme.warning;
+    final resolvedCounterName = item.resolvedCountUserId == null
+        ? null
+        : (item.counts
+                .cast<AuditItemCount?>()
+                .firstWhere(
+                  (count) => count?.counterUserId == item.resolvedCountUserId,
+                  orElse: () => null,
+                )
+                ?.counter
+                ?.name ??
+            (item.resolvedCountSource == 'SECOND_COUNTER'
+                ? item.secondCounter?.name
+                : item.assignedTo?.name));
 
     return Container(
       margin: const EdgeInsets.only(top: 12),
@@ -752,14 +894,29 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
           const SizedBox(height: 4),
           Text(
             isConflict
-                ? 'Hai người đếm khác nhau. Bạn quyết định: cho họ đếm lại hoặc dùng số liệu hiện tại.'
+                ? AuthService.isOwner
+                    ? 'Hai người đếm khác nhau. Bạn quyết định: cho họ đếm lại hoặc dùng số liệu hiện tại.'
+                    : 'Hai người đếm khác nhau. Chủ cửa hàng sẽ quyết định dùng số nào.'
                 : isAgreed
-                    ? 'Hai người đếm khớp nhau. Dòng này đã sẵn sàng để bạn duyệt.'
+                    ? AuthService.isOwner
+                        ? 'Hai người đếm khớp nhau. Dòng này đã sẵn sàng để bạn duyệt.'
+                        : 'Hai người đếm khớp nhau. Dòng này đang chờ chủ cửa hàng duyệt.'
                     : item.countAgreement == CountAgreement.notStarted
                         ? 'Chưa ai đếm dòng này. Hai người kiểm kê sẽ đếm riêng.'
                         : 'Đang chờ người kiểm kê còn lại gửi số liệu.',
             style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
           ),
+          if (isConflict && resolvedCounterName != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Đã duyệt theo số của $resolvedCounterName',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.success,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -813,7 +970,11 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                           ),
                         ),
                         Text(
-                          row.hasCount ? (row.isSubmitted ? 'Đã gửi' : 'Chưa gửi') : 'Chưa đếm',
+                          row.hasCount
+                              ? (row.submittedAt != null
+                                  ? 'Đã nộp ${formatDateTime(row.submittedAt)}'
+                                  : 'Chưa nộp')
+                              : 'Chưa đếm',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -832,6 +993,38 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                           ? 'Dùng được: ${row.countedQty} • Hàng hỏng: ${row.countedDamagedQty} '
                               '• Tổng: ${row.countedQty! + (row.countedDamagedQty ?? 0)}'
                           : 'Chưa đếm dòng này.',
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                    ),
+                    const SizedBox(height: 4),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'Ngày sửa (HSD / NSX): '),
+                          TextSpan(
+                            text: 'HSD ${formatDay(row.count?.newLotExpirationDate ?? item.lotExpirationDate)}',
+                            style: TextStyle(
+                              color: row.count?.newLotExpirationDate != null
+                                  ? AppTheme.warning
+                                  : AppTheme.primary,
+                              fontWeight: row.count?.newLotExpirationDate != null
+                                  ? FontWeight.w700
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                          const TextSpan(text: ' / '),
+                          TextSpan(
+                            text: 'NSX ${formatDay(row.count?.newLotManufacturingDate ?? item.lotManufacturingDate)}',
+                            style: TextStyle(
+                              color: row.count?.newLotManufacturingDate != null
+                                  ? AppTheme.warning
+                                  : AppTheme.primary,
+                              fontWeight: row.count?.newLotManufacturingDate != null
+                                  ? FontWeight.w700
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      ),
                       style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                     ),
                     if (row.count?.discrepancyReason != null &&
@@ -989,6 +1182,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
     final options = _members.where((m) => m.userId != item.assignedTo?.id).toList();
     // The second counter must be someone other than the primary assignee.
     final secondOptions = options.where((m) => m.userId != _targetUserId).toList();
+    // The assignee may have left the shop since the row was handed to them.
+    final assigneeInactive = item.assignedTo != null &&
+        _members.isNotEmpty &&
+        !_members.any((m) => m.userId == item.assignedTo!.id);
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(14),
@@ -1009,8 +1206,19 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             'Chuyển dòng này cho nhân viên khác khi người phụ trách đã nghỉ việc hoặc không có mặt hôm nay.',
             style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
           ),
+          if (assigneeInactive) ...[
+            const SizedBox(height: 8),
+            MessageBanner(
+              message: '${item.assignedTo!.name} không còn là nhân viên đang hoạt động của cửa hàng. '
+                  'Hãy chuyển dòng này cho người khác.',
+              isError: true,
+            ),
+          ],
           const SizedBox(height: 12),
+          // A keyed field rebuilds when the options change, so a choice that is no longer in
+          // the list cannot stay on screen.
           DropdownButtonFormField<String>(
+            key: ValueKey('target-${options.map((m) => m.userId).join(',')}-$_targetUserId'),
             initialValue: _targetUserId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Giao cho'),
@@ -1030,7 +1238,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
-            initialValue: _secondCounterUserId,
+            key: ValueKey('second-${secondOptions.map((m) => m.userId).join(',')}-$_secondCounterUserId'),
+            initialValue: secondOptions.any((m) => m.userId == _secondCounterUserId)
+                ? _secondCounterUserId
+                : null,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Người kiểm kê thứ hai *'),
             items: secondOptions
@@ -1057,7 +1268,20 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               child: const Text('Chuyển cho nhân viên này'),
             ),
           ),
-          if (options.isEmpty)
+          if (_membersError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: MessageBanner(message: _membersError!, isError: true),
+            )
+          else if (_members.length < 2)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Cần ít nhất 2 nhân viên đang hoạt động để phân công (chủ cửa hàng không đếm).',
+                style: TextStyle(fontSize: 11.5, color: AppTheme.warning),
+              ),
+            )
+          else if (options.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
@@ -1072,10 +1296,11 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
 }
 
 class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.value});
+  const _Field({required this.label, required this.value, this.valueColor});
 
   final String label;
   final String value;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1098,10 +1323,26 @@ class _Field extends StatelessWidget {
           // with an ellipsis instead of being split in the middle of a word.
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: valueColor ?? AppTheme.primary,
+          ),
         ),
       ],
     );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  const _StatCell({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // Three cells fit one phone row; the last two drop to a second line instead of squeezing.
+    return SizedBox(width: (MediaQuery.sizeOf(context).width - 32 - 28 - 16) / 3, child: child);
   }
 }
 
@@ -1132,6 +1373,223 @@ class _BigStat extends StatelessWidget {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color),
         ),
       ],
+    );
+  }
+}
+
+/// One employee's count in a history revision. Collapsed by default: only the employee's name
+/// shows until tapped, then the whole card matches Web's employee count card.
+class _HistoryEmployeeCard extends StatefulWidget {
+  const _HistoryEmployeeCard({
+    required this.count,
+    required this.images,
+    required this.lotExpirationDate,
+    required this.lotManufacturingDate,
+  });
+
+  final AuditItemHistoryCount count;
+  final List<AuditItemCountImage> images;
+  final DateTime? lotExpirationDate;
+  final DateTime? lotManufacturingDate;
+
+  @override
+  State<_HistoryEmployeeCard> createState() => _HistoryEmployeeCardState();
+}
+
+class _HistoryEmployeeCardState extends State<_HistoryEmployeeCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.count;
+    final name = count.counter?.name ?? 'Người kiểm kê';
+    final photos = widget.images
+        .where((image) => image.uploadedBy == count.counterUserId)
+        .toList();
+    final total = count.countedQty + count.countedDamagedQty;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 16,
+                    color: AppTheme.muted,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      count.submittedAt == null
+                          ? 'Chưa nộp'
+                          : 'Đã nộp ${formatDateTime(count.submittedAt)}',
+                      style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MiniStat(
+                          label: 'Dùng được',
+                          value: '${count.countedQty}',
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _MiniStat(
+                          label: 'Hàng hỏng',
+                          value: '${count.countedDamagedQty}',
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _MiniStat(label: 'Tổng', value: '$total'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(text: 'Ngày sửa (HSD / NSX): '),
+                        TextSpan(
+                          text: 'HSD ${formatDay(count.newLotExpirationDate ?? widget.lotExpirationDate)}',
+                          style: TextStyle(
+                            color: count.newLotExpirationDate != null
+                                ? AppTheme.warning
+                                : AppTheme.primary,
+                            fontWeight: count.newLotExpirationDate != null
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                          ),
+                        ),
+                        const TextSpan(text: ' / '),
+                        TextSpan(
+                          text: 'NSX ${formatDay(count.newLotManufacturingDate ?? widget.lotManufacturingDate)}',
+                          style: TextStyle(
+                            color: count.newLotManufacturingDate != null
+                                ? AppTheme.warning
+                                : AppTheme.primary,
+                            fontWeight: count.newLotManufacturingDate != null
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Lý do: ${count.discrepancyReason == null || count.discrepancyReason!.isEmpty ? '—' : count.discrepancyReason}',
+                    style: const TextStyle(fontSize: 11, color: AppTheme.primary),
+                  ),
+                  if (photos.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: () => ImageViewer.show(
+                          context,
+                          images: photos
+                              .map(
+                                (image) => ViewerImage(
+                                  id: image.id,
+                                  url: image.url,
+                                  caption: '${image.uploadedByName} · ${formatDay(image.createdAt)}',
+                                ),
+                              )
+                              .toList(),
+                          index: 0,
+                        ),
+                        icon: const Icon(Icons.visibility_outlined, size: 15),
+                        label: Text('Xem ảnh (${photos.length})'),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          textStyle: const TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      decoration: BoxDecoration(
+        color: AppTheme.background,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 9.5, color: AppTheme.muted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.primary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
