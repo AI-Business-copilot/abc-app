@@ -197,85 +197,6 @@ class _CashbookScreenState extends State<CashbookScreen> {
     );
   }
 
-  Future<void> _openShift() async {
-    if (!_canManage) {
-      _message('Bạn cần quyền cash.shift.manage để mở ca.');
-      return;
-    }
-    final amountCtrl = TextEditingController(text: '0');
-    final formKey = GlobalKey<FormState>();
-    var saving = false;
-    String? dialogError;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.surface,
-          title: const Text('Mở ca tiền mặt'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: amountCtrl,
-                  autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                      labelText: 'Tiền đầu ca *', suffixText: 'đ', isDense: true),
-                  validator: (v) =>
-                      decimalMoneyToCents(v) >= 0 ? null : 'Số tiền không hợp lệ.',
-                ),
-                if (dialogError != null) ...[
-                  const SizedBox(height: 10),
-                  Text(dialogError!,
-                      style: const TextStyle(fontSize: 12, color: AppTheme.danger)),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: saving ? null : () => Navigator.pop(ctx, false),
-                child: const Text('Hủy')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppTheme.accent),
-              onPressed: saving
-                  ? null
-                  : () async {
-                      if (!formKey.currentState!.validate()) return;
-                      final raw = amountCtrl.text.trim().replaceAll(',', '');
-                      setDialogState(() => saving = true);
-                      try {
-                        await _service.openShift(openingCash: raw);
-                        if (ctx.mounted) Navigator.pop(ctx, true);
-                      } catch (e) {
-                        if (!ctx.mounted) return;
-                        setDialogState(() {
-                          saving = false;
-                          dialogError = _service.messageOf(e);
-                        });
-                      }
-                    },
-              child: saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Mở ca'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok == true && mounted) {
-      _message('Đã mở ca tiền mặt.');
-      await _load();
-    }
-  }
-
   Future<void> _createVoucher(String direction, String fundType) async {
     if (!_canManage) {
       _message('Bạn cần quyền cash.shift.manage để tạo phiếu.');
@@ -350,15 +271,6 @@ class _CashbookScreenState extends State<CashbookScreen> {
               onPressed: _loading ? null : _load),
         ],
       ),
-      floatingActionButton: _canManage && _currentShift == null
-          ? FloatingActionButton.extended(
-              onPressed: _openShift,
-              backgroundColor: AppTheme.accent,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.play_circle_outline_rounded),
-              label: const Text('Mở ca'),
-            )
-          : null,
       body: Column(
         children: [
           Padding(
