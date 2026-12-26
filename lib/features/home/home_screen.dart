@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
-import 'package:abc_app/features/ai_advisor/screens/ai_advisor_screen.dart';
 import 'package:abc_app/features/alerts/screens/alerts_screen.dart';
 import 'package:abc_app/features/audits/screens/audit_create_screen.dart';
 import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
@@ -12,7 +11,6 @@ import 'package:abc_app/features/home/home_dashboard_tab.dart';
 import 'package:abc_app/features/invoices/screens/invoices_screen.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/management/screens/management_hub_screen.dart';
-import 'package:abc_app/features/pos/screens/pos_screen.dart';
 import 'package:abc_app/features/products/screens/add_product_screen.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/products/screens/product_catalog_tab.dart';
@@ -259,7 +257,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Chọn nhanh nghiệp vụ bán hàng, quét mã hoặc trợ lý AI',
+                'Chọn nhanh nghiệp vụ kho, quét mã hoặc kiểm kê',
                 style: TextStyle(fontSize: 12.5, color: AppTheme.muted),
               ),
               const SizedBox(height: 16),
@@ -271,26 +269,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisSpacing: 10,
                 childAspectRatio: 2.35,
                 children: [
-                  _QuickActionPill(
-                    icon: Icons.point_of_sale_rounded,
-                    label: 'Bán hàng POS',
-                    bg: AppTheme.pastelMint,
-                    ink: AppTheme.pastelMintInk,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _pushScreen(const PosScreen());
-                    },
-                  ),
-                  _QuickActionPill(
-                    icon: Icons.auto_awesome_rounded,
-                    label: 'Hỏi AI Copilot',
-                    bg: AppTheme.pastelLavender,
-                    ink: AppTheme.pastelLavenderInk,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _pushScreen(const AiAdvisorScreen());
-                    },
-                  ),
                   _QuickActionPill(
                     icon: Icons.qr_code_scanner_rounded,
                     label: 'Quét mã vạch',

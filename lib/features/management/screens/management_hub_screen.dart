@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
-import 'package:abc_app/features/ai_advisor/screens/ai_advisor_screen.dart';
 import 'package:abc_app/features/alerts/screens/alerts_screen.dart';
 import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
-import 'package:abc_app/features/kpi/screens/kpi_dashboard_screen.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
-import 'package:abc_app/features/pos/screens/pos_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
 import 'customers_screen.dart';
 import 'suppliers_screen.dart';
@@ -47,13 +44,6 @@ class ManagementHubScreen extends StatelessWidget {
         subtitle: 'Cuối ngày & bán hàng',
         badge: 'Report',
         onTap: () => _open(context, const ReportsScreen()),
-      ),
-      _HubDestination(
-        icon: Icons.insights_rounded,
-        title: 'KPI tổng hợp',
-        subtitle: 'Doanh thu & top nhân viên',
-        badge: 'KPI',
-        onTap: () => _open(context, const KpiDashboardScreen()),
       ),
       _HubDestination(
         icon: Icons.local_shipping_rounded,
@@ -103,20 +93,6 @@ class ManagementHubScreen extends StatelessWidget {
             body: const AlertsScreen(),
           ),
         ),
-      ),
-      _HubDestination(
-        icon: Icons.point_of_sale_rounded,
-        title: 'Bán hàng POS',
-        subtitle: 'Tạo đơn nhanh tại quầy',
-        badge: 'POS',
-        onTap: () => _open(context, const PosScreen()),
-      ),
-      _HubDestination(
-        icon: Icons.auto_awesome_rounded,
-        title: 'AI Business Advisor',
-        subtitle: 'Trợ lý phân tích số liệu',
-        badge: 'AI',
-        onTap: () => _open(context, const AiAdvisorScreen()),
       ),
     ];
 

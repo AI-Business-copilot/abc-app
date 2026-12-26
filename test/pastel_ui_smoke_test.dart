@@ -39,8 +39,8 @@ void main() {
     // Lọc theo danh mục "Tài chính"
     await tester.tap(find.text('Tài chính'));
     await tester.pumpAndSettle();
-    expect(find.text('AI Copilot'), findsOneWidget);
-    expect(find.text('Báo cáo & KPI'), findsOneWidget);
+    expect(find.text('Sổ quỹ & Ca trực'), findsOneWidget);
+    expect(find.text('Báo cáo & KPI'), findsNothing);
 
     // Quay lại "Tất cả" và chạm thẻ "Sản phẩm & Biến thể" để chuyển tab 1
     await tester.tap(find.text('Tất cả'));
@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Nhà cung cấp'), findsOneWidget);
     expect(find.text('Sổ quỹ'), findsOneWidget);
     expect(find.text('Báo cáo'), findsOneWidget);
-    expect(find.text('KPI tổng hợp'), findsOneWidget);
+    expect(find.text('KPI tổng hợp'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

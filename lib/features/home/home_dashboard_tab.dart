@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
-import 'package:abc_app/features/ai_advisor/screens/ai_advisor_screen.dart';
 import 'package:abc_app/features/alerts/screens/alerts_screen.dart';
 import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
-import 'package:abc_app/features/kpi/screens/kpi_dashboard_screen.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/management/screens/cashbook_screen.dart';
 import 'package:abc_app/features/management/screens/customers_screen.dart';
 import 'package:abc_app/features/management/screens/reports_screen.dart';
 import 'package:abc_app/features/management/screens/suppliers_screen.dart';
-import 'package:abc_app/features/pos/screens/pos_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
 
 enum _HomeCategory { all, sales, inventory, analytics }
@@ -80,15 +77,6 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
           onTap: () => widget.onSelectTab(1),
         ),
         _BentoModule(
-          title: 'Bán hàng POS',
-          subtitle: 'Quét mã & tính tiền',
-          badge: 'POS',
-          icon: Icons.point_of_sale_rounded,
-          actionIcon: Icons.bolt_rounded,
-          category: _HomeCategory.sales,
-          onTap: () => _push(const PosScreen()),
-        ),
-        _BentoModule(
           title: 'Hóa đơn bán lẻ',
           subtitle: 'Tra cứu & công nợ',
           badge: 'Đơn hàng',
@@ -139,29 +127,12 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
           ),
         ),
         _BentoModule(
-          title: 'AI Copilot',
-          subtitle: 'Hỏi đáp số liệu tức thì',
-          badge: 'AI',
-          icon: Icons.auto_awesome_rounded,
-          actionIcon: Icons.chat_bubble_outline_rounded,
-          category: _HomeCategory.analytics,
-          onTap: () => _push(const AiAdvisorScreen()),
-        ),
-        _BentoModule(
           title: 'Sổ quỹ & Ca trực',
           subtitle: 'Thu chi tiền mặt/NH',
           badge: 'Tài chính',
           icon: Icons.account_balance_wallet_rounded,
           category: _HomeCategory.analytics,
           onTap: () => _push(const CashbookScreen()),
-        ),
-        _BentoModule(
-          title: 'Báo cáo & KPI',
-          subtitle: 'Doanh thu & lợi nhuận',
-          badge: 'KPI',
-          icon: Icons.insights_rounded,
-          category: _HomeCategory.analytics,
-          onTap: () => _push(const KpiDashboardScreen()),
         ),
         _BentoModule(
           title: 'Khách hàng',
