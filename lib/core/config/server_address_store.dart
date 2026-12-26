@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_config.dart';
@@ -45,6 +45,39 @@ class ServerAddressStore {
     final saved = await read();
     if (saved != null) return saved;
     return defaultBaseUrl;
+  }
+
+  /// Danh sách địa chỉ sẽ thử lần lượt khi một địa chỉ không kết nối được.
+  ///
+  /// Địa chỉ người dùng đã lưu (nếu có) luôn được thử trước, sau đó tới các
+  /// địa chỉ mặc định của nền tảng.
+  static Future<List<String>> candidates() async {
+    final saved = await read();
+    return buildCandidates(
+      saved: saved,
+      isAndroid: !kIsWeb && Platform.isAndroid,
+    );
+  }
+
+  /// Hàm thuần để dựng danh sách địa chỉ, tách riêng cho dễ kiểm thử.
+  @visibleForTesting
+  static List<String> buildCandidates({
+    String? saved,
+    required bool isAndroid,
+  }) {
+    final result = <String>[];
+
+    void add(String? raw) {
+      if (raw == null) return;
+      final value = normalize(raw);
+      if (value.isNotEmpty && !result.contains(value)) result.add(value);
+    }
+
+    add(saved);
+    if (isAndroid) add(AppConfig.apiBaseUrlEmulator);
+    add(AppConfig.apiBaseUrlLan);
+    add(AppConfig.apiBaseUrlLocal);
+    return result;
   }
 
   /// Mặc định theo nền tảng:

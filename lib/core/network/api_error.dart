@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-/// Turns an API error into the message the backend sent.
+/// Chuyển lỗi API thành câu thông báo hiển thị cho người dùng.
 String apiErrorMessage(Object error) {
   if (error is DioException) {
     final data = error.response?.data;
@@ -10,7 +10,27 @@ String apiErrorMessage(Object error) {
     if (error.response != null) {
       return 'Lỗi ${error.response!.statusCode} từ máy chủ.';
     }
-    return 'Không kết nối được máy chủ.';
+    // Không có phản hồi: phân biệt rõ lỗi mạng với lỗi thời gian chờ
+    // để người dùng biết cần kiểm tra gì.
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.transformTimeout:
+        return 'Máy chủ không phản hồi (quá thời gian chờ). '
+            'Kiểm tra Wi-Fi và địa chỉ máy chủ trong Cài đặt.';
+      case DioExceptionType.connectionError:
+        return 'Không kết nối được máy chủ. '
+            'Kiểm tra Wi-Fi và địa chỉ máy chủ trong Cài đặt.';
+      case DioExceptionType.badCertificate:
+        return 'Chứng chỉ máy chủ không hợp lệ.';
+      case DioExceptionType.cancel:
+        return 'Yêu cầu đã bị hủy.';
+      case DioExceptionType.unknown:
+        return 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.';
+      case DioExceptionType.badResponse:
+        return 'Máy chủ trả về lỗi ${error.response?.statusCode}.';
+    }
   }
   return error.toString();
 }
