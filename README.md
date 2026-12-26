@@ -2,6 +2,8 @@
 
 App Flutter cho nhân viên cửa hàng: bán hàng (POS), sản phẩm, mua hàng, kiểm kê, lô và hạn dùng, báo cáo, KPI.
 
+> **Session mới / người mới:** đọc [`HANDOFF.md`](./HANDOFF.md) trước — tờ ghi chú 1 trang về cấu trúc, trạng thái đã làm / đang làm / còn lại.
+
 Đây là một trong bốn phần của hệ thống:
 
 | Phần | Stack |
@@ -96,6 +98,7 @@ APK đính kèm ở tab **Releases** của repo. Bản này ký bằng debug key
 
 ## Tài liệu khác
 
+- `HANDOFF.md` — tờ ghi chú nhanh & trạng thái công việc cho session mới
 - `AGENTS.md` (thư mục dự án, cùng cấp repo này) — quy ước code và các bẫy đã gặp
 - `PROJECT_CONTEXT.md` — bối cảnh nghiệp vụ, thuật ngữ
 - `IMPLEMENTATION_PLAN.md` — trạng thái từng hạng mục MOB-xx
