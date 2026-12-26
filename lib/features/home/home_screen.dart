@@ -115,40 +115,25 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppTheme.pastelMint,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Center(child: AbcLogo(size: 22)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _businessName,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.primary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const Text(
-                          'Không gian vận hành ABC Mobile',
-                          style: TextStyle(fontSize: 12, color: AppTheme.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              // Logo ABC đồng bộ 1:1 với màn hình đăng nhập (có tagline, không ép vào ô vuông)
+              const Center(child: AbcLogo(size: 34)),
+              const SizedBox(height: 14),
+              Text(
+                _businessName,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.primary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Không gian vận hành ABC Mobile',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: AppTheme.muted),
               ),
               const SizedBox(height: 18),
               _MenuTile(
