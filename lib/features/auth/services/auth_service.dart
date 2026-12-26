@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:abc_app/core/config/app_config.dart';
 import 'package:abc_app/core/network/api_client.dart';
+import 'package:abc_app/core/network/api_error.dart';
 
 class BusinessInfo {
   final String id;
@@ -124,7 +125,8 @@ class AuthService {
     try {
       meData = await fetchCurrentUserAndBusinesses();
     } catch (e) {
-      return 'Lỗi gọi API backend: $e';
+      // Không trả chuỗi lỗi thô của Dio ra UI: người dùng cần biết phải làm gì.
+      return 'Không thể tải thông tin cửa hàng: ${apiErrorMessage(e)}';
     }
 
     final business = meData['business'];

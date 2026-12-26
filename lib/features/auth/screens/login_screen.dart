@@ -9,6 +9,7 @@ import 'package:abc_app/features/auth/widgets/abc_logo.dart';
 import 'package:abc_app/features/auth/widgets/google_logo.dart';
 import 'package:abc_app/features/home/home_screen.dart';
 import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
+import 'package:abc_app/core/network/api_error.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -30,8 +31,10 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   StreamSubscription<AuthState>? _authSubscription;
   Timer? _resumeTimer;
 
-  /// Đảm bảo chỉ một luồng đăng nhập được đi tiếp (email hoặc Google).
-  bool _loginHandled = false;
+  /// Dùng chung một luồng hoàn tất đăng nhập cho cả nút Đăng nhập và
+  /// `onAuthStateChange`, để `completeSignIn` không chạy hai lần và
+  /// không bị treo spinner khi hai luồng chạm nhau.
+  Future<void>? _finishSignInFuture;
 
   @override
   void initState() {
@@ -81,25 +84,37 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _finishSignIn() async {
-    if (_loginHandled) return;
-    _loginHandled = true;
+  Future<void> _finishSignIn() {
+    return _finishSignInFuture ??= _completeSignIn();
+  }
 
-    final error = await _authService.completeSignIn();
-    if (!mounted) return;
+  Future<void> _completeSignIn() async {
+    try {
+      final error = await _authService.completeSignIn();
+      if (!mounted) return;
 
-    if (error != null) {
+      if (error != null) {
+        setState(() {
+          _isLoading = false;
+          _isGoogleLoading = false;
+          _errorMessage = error;
+        });
+        return;
+      }
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+      );
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _isGoogleLoading = false;
-        _errorMessage = error;
+        _errorMessage = apiErrorMessage(e);
       });
-      return;
+    } finally {
+      _finishSignInFuture = null;
     }
-
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
-    );
   }
 
   Future<void> _handleLogin() async {
@@ -114,7 +129,6 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     }
 
     setState(() {
-      _loginHandled = false;
       _isLoading = true;
       _errorMessage = null;
     });
@@ -139,7 +153,6 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
 
   Future<void> _handleGoogleLogin() async {
     setState(() {
-      _loginHandled = false;
       _isGoogleLoading = true;
       _errorMessage = null;
     });
