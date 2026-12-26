@@ -146,6 +146,20 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
   }
 
   Widget _buildProfile() {
+    // Chỉ hiển thị những trường có dữ liệu; trường trống bỏ hẳn, không thay bằng '—'.
+    final infoRows = <Widget>[];
+    void addInfo(IconData icon, String label, String value) {
+      if (value.trim().isEmpty) return;
+      if (infoRows.isNotEmpty) infoRows.add(const SizedBox(height: 8));
+      infoRows.add(_infoRow(icon, label, value.trim()));
+    }
+
+    addInfo(Icons.phone_outlined, 'Điện thoại', widget.supplier.phone);
+    addInfo(Icons.email_outlined, 'Email', widget.supplier.email);
+    addInfo(Icons.location_on_outlined, 'Địa chỉ', widget.supplier.address);
+    addInfo(Icons.receipt_outlined, 'MST', widget.supplier.taxCode);
+    addInfo(Icons.notes_rounded, 'Ghi chú', widget.supplier.note);
+
     return Card(
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
@@ -194,18 +208,12 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 10),
-            _infoRow(Icons.phone_outlined, 'Điện thoại', widget.supplier.phone),
-            const SizedBox(height: 8),
-            _infoRow(Icons.email_outlined, 'Email', widget.supplier.email),
-            const SizedBox(height: 8),
-            _infoRow(Icons.location_on_outlined, 'Địa chỉ', widget.supplier.address),
-            const SizedBox(height: 8),
-            _infoRow(Icons.receipt_outlined, 'MST', widget.supplier.taxCode),
-            const SizedBox(height: 8),
-            _infoRow(Icons.notes_rounded, 'Ghi chú', widget.supplier.note),
+            if (infoRows.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              const SizedBox(height: 10),
+              ...infoRows,
+            ],
           ],
         ),
       ),
@@ -213,7 +221,6 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
   }
 
   Widget _infoRow(IconData icon, String label, String value) {
-    final text = value.trim().isEmpty ? '—' : value;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -224,7 +231,7 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
           child: Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
         ),
         Expanded(
-          child: Text(text,
+          child: Text(value,
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         ),
       ],

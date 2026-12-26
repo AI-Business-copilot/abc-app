@@ -309,7 +309,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               backgroundColor: AppTheme.accent,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add_business_outlined),
-              label: const Text('Thêm NCC'),
+              label: const Text('Thêm nhà cung cấp'),
             )
           : null,
       body: Column(

@@ -188,11 +188,12 @@ class AppTheme {
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
         ),
       ),
+      // Không ép CircleBorder ở theme: nó ghi đè StadiumBorder mặc định của
+      // FloatingActionButton.extended và làm cụt chữ nhãn (In phiếu, Thêm NCC...).
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: accent,
         foregroundColor: Colors.white,
         elevation: 4,
-        shape: CircleBorder(),
       ),
       tabBarTheme: TabBarThemeData(
         labelColor: accent,
