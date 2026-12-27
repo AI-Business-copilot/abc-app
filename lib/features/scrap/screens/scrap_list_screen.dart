@@ -34,6 +34,10 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
   int _page = 1;
   static const int _pageSize = 20;
 
+  /// The number of orders in the current tab, as the list endpoint reports it. It is the
+  /// authoritative total: the statistics can be stale or filtered differently.
+  int _total = 0;
+
   @override
   void initState() {
     super.initState();
@@ -86,22 +90,23 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
       if (!mounted) return;
       setState(() {
         _orders = orders.orders;
+        _total = orders.total;
         _statistics = statistics;
         if (silent) _error = null;
       });
     } catch (e) {
       if (!mounted) return;
+      // The rows already on screen stay: a failed refresh must not blank the list.
       setState(() => _error = apiErrorMessage(e));
     } finally {
       if (mounted && !silent) setState(() => _isLoading = false);
     }
   }
 
-  /// How many pages the current tab holds.
+  /// How many pages the current tab holds, from the list's own total.
   int get _totalPages {
-    final count = _statistics.countOf(_status);
-    if (count <= 0) return 1;
-    return (count / _pageSize).ceil();
+    if (_total <= 0) return 1;
+    return (_total / _pageSize).ceil();
   }
 
   /// The orders of the current page that match the keyword.
@@ -116,9 +121,32 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
     }).toList();
   }
 
+  /// True when a banner or a loading row must sit above the orders.
+  bool get _hasHead => _error != null || _isLoading;
+
+  Widget _buildHead() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null) MessageBanner(message: _error!, isError: true),
+        if (_isLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// The pager under the list, so the staff can walk the pages of the current tab.
   Widget _buildPager() {
-    final total = _statistics.countOf(_status);
+    final total = _total;
     if (_totalPages <= 1) {
       return Padding(
         padding: const EdgeInsets.only(top: 8),
@@ -146,7 +174,7 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
           ),
           const SizedBox(width: 10),
           Text(
-            'Trang $_page/$_totalPages',
+            '$total phiếu · trang $_page/$_totalPages',
             style: const TextStyle(fontSize: 12, color: AppTheme.muted),
           ),
           const SizedBox(width: 10),
@@ -168,6 +196,21 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The same gate as web: the list needs the lot-read permission.
+    if (!AuthService.hasPermission(AppPermissions.lotRead)) {
+      return const Scaffold(
+        backgroundColor: AppTheme.background,
+        body: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: MessageBanner(
+              message: 'Bạn không có quyền xem thông tin lô hàng (inventory.lot.read).',
+              isError: true,
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(
@@ -290,7 +333,7 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
                         ),
                       )
-                    : _error != null
+                    : _visibleOrders.isEmpty && _error != null
                         ? ListView(
                             padding: const EdgeInsets.all(16),
                             children: [
@@ -311,14 +354,21 @@ class _ScrapListScreenState extends State<ScrapListScreen> {
                               )
                             : ListView.separated(
                                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                                itemCount: _visibleOrders.length + 1,
+                                // A banner and a loading row sit above the rows, which stay
+                                // visible while a page or tab loads or after a failed refresh.
+                                itemCount: _visibleOrders.length + 1 + (_hasHead ? 1 : 0),
                                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                                 itemBuilder: (context, index) {
+                                  var row = index;
+                                  if (_hasHead) {
+                                    if (row == 0) return _buildHead();
+                                    row -= 1;
+                                  }
                                   // The last row is the pager, so the staff can walk the pages.
-                                  if (index == _visibleOrders.length) {
+                                  if (row == _visibleOrders.length) {
                                     return _buildPager();
                                   }
-                                  final order = _visibleOrders[index];
+                                  final order = _visibleOrders[row];
                                   return _ScrapOrderCard(
                                     order: order,
                                     onTap: () async {
@@ -435,14 +485,14 @@ class _ScrapOrderCard extends StatelessWidget {
               runSpacing: 4,
               children: [
                 _MiniStat(label: 'Lô', value: order.lotItem?.lotNumber ?? '—'),
-                _MiniStat(label: 'Số lượng', value: '${order.scrapQty}'),
+                _MiniStat(label: 'Số lượng', value: order.scrapQty?.toString() ?? '—'),
                 _MiniStat(label: 'Ảnh', value: '${order.imageCount}'),
                 _MiniStat(label: 'Người tạo', value: order.createdByUser?.fullName ?? '—'),
               ],
             ),
             const SizedBox(height: 6),
             Text(
-              'Ngày tạo: ${formatDateTime(order.createdAt)}',
+              'Ngày tạo: ${formatDateTimeShort(order.createdAt)}',
               style: const TextStyle(fontSize: 11, color: AppTheme.muted),
             ),
           ],

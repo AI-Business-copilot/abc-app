@@ -12,8 +12,10 @@ class AuditsService {
   final _dio = ApiClient().dio;
 
   /// `GET /inventory/audits` — list items do not carry `auditType`.
-  Future<({List<StockAudit> audits, PaginationInfo pagination})> listAudits({
+  /// The `statusCounts` map (keyed by status, plus `ALL`) feeds the counts on the status chips.
+  Future<({List<StockAudit> audits, PaginationInfo pagination, Map<String, int> statusCounts})> listAudits({
     String? status,
+    String? search,
     int page = 1,
     int pageSize = 20,
   }) async {
@@ -21,12 +23,14 @@ class AuditsService {
       '/inventory/audits',
       queryParameters: {
         if (status != null && status.isNotEmpty) 'status': status,
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
         'page': page,
         'pageSize': pageSize,
       },
     );
     final data = (response.data as Map<String, dynamic>?) ?? const {};
     final items = (data['items'] as List?) ?? const [];
+    final counts = (data['statusCounts'] as Map<String, dynamic>?) ?? const {};
     return (
       audits: items
           .whereType<Map<String, dynamic>>()
@@ -35,6 +39,7 @@ class AuditsService {
       pagination: PaginationInfo.fromJson(
         (data['pagination'] as Map<String, dynamic>?) ?? const {},
       ),
+      statusCounts: counts.map((key, value) => MapEntry(key, value is int ? value : 0)),
     );
   }
 
@@ -87,6 +92,9 @@ class AuditsService {
     AuditScopeType scopeType = AuditScopeType.fullStore,
     String? categoryId,
     String? shelfCellId,
+    List<String> productIds = const [],
+    List<String> variantIds = const [],
+    List<String> lotItemIds = const [],
     List<AuditItemAssignment> items = const [],
   }) async {
     final response = await _dio.post(
@@ -98,6 +106,11 @@ class AuditsService {
           'categoryId': categoryId,
         if (scopeType == AuditScopeType.shelf && shelfCellId != null)
           'shelfCellId': shelfCellId,
+        if (scopeType == AuditScopeType.manual) ...{
+          'productIds': productIds,
+          'variantIds': variantIds,
+          'lotItemIds': lotItemIds,
+        },
         if (items.isNotEmpty)
           'items': items.map((item) => item.toJson()).toList(),
       },
@@ -143,6 +156,7 @@ class AuditsService {
     List<String> itemIds,
     String assignedToUserId, {
     required String secondCounterUserId,
+    void Function(int assigned)? onProgress,
   }) async {
     var assigned = 0;
     for (final chunk in _chunks(itemIds, maxBatchAssignItems)) {
@@ -156,6 +170,7 @@ class AuditsService {
       );
       final data = (response.data as Map<String, dynamic>?) ?? const {};
       assigned += (data['assigned'] as num?)?.toInt() ?? chunk.length;
+      onProgress?.call(assigned);
     }
     return assigned;
   }
@@ -275,8 +290,13 @@ class AuditsService {
   }
 
   /// `PATCH /inventory/audits/:id/items/:itemId/approve`
-  Future<ApproveItemResult> approveItem(String auditId, String itemId) async {
-    final response = await _dio.patch('/inventory/audits/$auditId/items/$itemId/approve');
+  /// When the two counters disagreed, [countSource] (`FIRST_COUNTER` / `SECOND_COUNTER`) picks
+  /// whose number is official.
+  Future<ApproveItemResult> approveItem(String auditId, String itemId, {String? countSource}) async {
+    final response = await _dio.patch(
+      '/inventory/audits/$auditId/items/$itemId/approve',
+      data: countSource == null ? null : {'countSource': countSource},
+    );
     return ApproveItemResult.fromJson((response.data as Map<String, dynamic>?) ?? const {});
   }
 

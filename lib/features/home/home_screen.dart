@@ -8,9 +8,11 @@ import 'package:abc_app/features/auth/screens/login_screen.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/auth/widgets/abc_logo.dart';
 import 'package:abc_app/features/home/home_dashboard_tab.dart';
+import 'package:abc_app/features/inventory/inventory_navigation.dart';
 import 'package:abc_app/features/invoices/screens/invoices_screen.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/management/screens/management_hub_screen.dart';
+import 'package:abc_app/features/notifications/notifications_screen.dart';
 import 'package:abc_app/features/products/screens/add_product_screen.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/products/screens/product_catalog_tab.dart';
@@ -28,6 +30,12 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   String _businessName = 'Cửa hàng';
   final _authService = AuthService();
+  final Set<int> _visited = {0};
+
+  /// The lot a notification asked to open in the lots tree.
+  String? _lotsFocusId;
+  /// The sub-tab of Lô & Hủy hàng a notification asked for: 0 = Lô hàng, 1 = Phiếu hủy.
+  int _lotsTabIndex = 0;
 
   @override
   void initState() {
@@ -42,6 +50,16 @@ class _HomeScreenState extends State<HomeScreen> {
         _businessName = name;
       });
     }
+  }
+
+  Future<void> _openInventoryTarget(InventoryTarget target) async {
+    setState(() {
+      _currentIndex = target.tab;
+      _visited.add(target.tab);
+      if (target.lotsFocusId != null) _lotsFocusId = target.lotsFocusId;
+      _lotsTabIndex = target.scrapId != null ? 1 : 0;
+    });
+    await target.open(context);
   }
 
   Future<void> _handleSignOut() async {
@@ -317,14 +335,26 @@ class _HomeScreenState extends State<HomeScreen> {
         return HomeDashboardTab(
           businessName: _businessName,
           onOpenMenu: _openQuickMenu,
-          onSelectTab: (idx) => setState(() => _currentIndex = idx),
+          onSelectTab: (idx) {
+            setState(() {
+              _currentIndex = idx;
+              _visited.add(idx);
+            });
+          },
+          notificationButton: NotificationButton(onOpen: _openInventoryTarget),
         );
       case 1:
         return const ProductCatalogTab();
       case 2:
-        return const InvoicesScreen();
+        return _visited.contains(2) ? const InvoicesScreen() : const SizedBox.shrink();
+      case 3:
+        return _visited.contains(3)
+            ? LotsAndScrapScreen(initialTab: _lotsTabIndex, focusLotItemId: _lotsFocusId)
+            : const SizedBox.shrink();
+      case 4:
+        return _visited.contains(4) ? const ManagementHubScreen() : const SizedBox.shrink();
       default:
-        return const ManagementHubScreen();
+        return const SizedBox.shrink();
     }
   }
 
@@ -355,7 +385,10 @@ class _HomeScreenState extends State<HomeScreen> {
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: _PastelFloatingBottomBar(
         currentIndex: _currentIndex,
-        onTap: (idx) => setState(() => _currentIndex = idx),
+        onTap: (idx) => setState(() {
+          _currentIndex = idx;
+          _visited.add(idx);
+        }),
       ),
     );
   }

@@ -626,6 +626,22 @@ String formatDateTime(DateTime? value) {
   return '${formatDay(value)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
 
+/// Formats an ISO date as `d thg M, yyyy` (the web app's medium date).
+String formatDayMedium(DateTime? value) {
+  if (value == null) return '—';
+  final d = value.toLocal();
+  return '${d.day} thg ${d.month}, ${d.year}';
+}
+
+/// Formats an ISO date-time as `dd/MM/yyyy HH:mm`.
+String formatDateTimeShort(DateTime? value) {
+  if (value == null) return '—';
+  final d = value.toLocal();
+  final day = '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  final time = '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  return '$day $time';
+}
+
 /// Formats a number as a Vietnamese currency amount.
 String formatMoney(num value) {
   final rounded = value.round();

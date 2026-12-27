@@ -14,10 +14,10 @@ class _PoLine {
   final TextEditingController priceController;
 
   _PoLine(this.product)
-      : qtyController = TextEditingController(
-          text: product.minOrderQty.toString(),
-        ),
-        priceController = TextEditingController(text: product.supplyPrice);
+    : qtyController = TextEditingController(
+        text: product.minOrderQty.toString(),
+      ),
+      priceController = TextEditingController(text: product.supplyPrice);
 
   void dispose() {
     qtyController.dispose();
@@ -32,6 +32,7 @@ class CreatePurchaseOrderScreen extends StatefulWidget {
   final String? initialVariantId;
   final String? initialSku;
   final String? initialProductName;
+
   /// Khi tạo nhanh NCC/sản phẩm từ màn phiếu nhập, mở PO với NCC này được chọn sẵn.
   final String? initialSupplierId;
 
@@ -64,14 +65,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   String? _supplierError;
   String? _productError;
   String? _notice;
-  DateTime _expectedDate =
-      DateTime.now().add(const Duration(days: 3)).copyWith(
-    hour: 0,
-    minute: 0,
-    second: 0,
-    millisecond: 0,
-    microsecond: 0,
-  );
+  DateTime _expectedDate = DateTime.now()
+      .add(const Duration(days: 3))
+      .copyWith(hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0);
 
   bool get _canWrite => AuthService.hasPermission('inventory.receive');
 
@@ -107,10 +103,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
 
       final sku = widget.initialSku?.trim() ?? '';
       if (sku.isNotEmpty) {
-        final matched = await _findSupplierForSku(
-          sku,
-          widget.initialVariantId,
-        );
+        final matched = await _findSupplierForSku(sku, widget.initialVariantId);
         if (!mounted) return;
         await _selectSupplier(
           matched ?? (_suppliers.isEmpty ? null : _suppliers.first),
@@ -126,11 +119,11 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
           _addLine(_findProduct(sku), closePicker: false);
         }
       } else if (widget.initialSupplierId != null) {
-        final preset = suppliers.where(
-          (s) => s.id == widget.initialSupplierId,
-        );
+        final preset = suppliers.where((s) => s.id == widget.initialSupplierId);
         await _selectSupplier(
-          preset.isEmpty ? (_suppliers.isEmpty ? null : _suppliers.first) : preset.first,
+          preset.isEmpty
+              ? (_suppliers.isEmpty ? null : _suppliers.first)
+              : preset.first,
         );
         if (!mounted) return;
         if (widget.initialVariantId != null) {
@@ -238,13 +231,13 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
             final filtered = plain.isEmpty
                 ? _products
                 : _products
-                    .where(
-                      (p) =>
-                          p.sku.toLowerCase().contains(plain) ||
-                          p.displayName.toLowerCase().contains(plain) ||
-                          p.supplierSku.toLowerCase().contains(plain),
-                    )
-                    .toList();
+                      .where(
+                        (p) =>
+                            p.sku.toLowerCase().contains(plain) ||
+                            p.displayName.toLowerCase().contains(plain) ||
+                            p.supplierSku.toLowerCase().contains(plain),
+                      )
+                      .toList();
 
             return SafeArea(
               child: SizedBox(
@@ -255,10 +248,14 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                       child: TextField(
                         autofocus: true,
-                        onChanged: (value) => setSheetState(() => query = value),
+                        onChanged: (value) =>
+                            setSheetState(() => query = value),
                         decoration: InputDecoration(
                           hintText: 'Tìm SKU hoặc tên hàng',
-                          prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 18,
+                          ),
                           isDense: true,
                         ),
                       ),
@@ -273,63 +270,65 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                               ),
                             )
                           : filtered.isEmpty
-                              ? const Center(
-                                  child: Padding(
-                                    padding: EdgeInsets.all(24),
-                                    child: Text(
-                                      'NCC này chưa có SKU nào để đặt.',
-                                      style: TextStyle(
-                                        color: AppTheme.muted,
-                                        fontSize: 13,
-                                      ),
+                          ? const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Text(
+                                  'NCC này chưa có SKU nào để đặt.',
+                                  style: TextStyle(
+                                    color: AppTheme.muted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, _) => const Divider(
+                                height: 1,
+                                color: AppTheme.border,
+                              ),
+                              itemBuilder: (context, index) {
+                                final product = filtered[index];
+                                final added = _lines.any(
+                                  (line) =>
+                                      line.product.variantId ==
+                                      product.variantId,
+                                );
+                                return ListTile(
+                                  title: Text(
+                                    product.displayName,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                )
-                              : ListView.separated(
-                                  itemCount: filtered.length,
-                                  separatorBuilder: (_, _) =>
-                                      const Divider(height: 1, color: AppTheme.border),
-                                  itemBuilder: (context, index) {
-                                    final product = filtered[index];
-                                    final added = _lines.any(
-                                      (line) =>
-                                          line.product.variantId ==
-                                          product.variantId,
-                                    );
-                                    return ListTile(
-                                      title: Text(
-                                        product.displayName,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
+                                  subtitle: Text(
+                                    '${product.sku} • Tồn ${product.onHand} '
+                                    '• Tối thiểu ${product.minOrderQty} '
+                                    '${product.unitOfMeasure}',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  trailing: added
+                                      ? const Icon(
+                                          Icons.check_circle_rounded,
+                                          color: AppTheme.success,
+                                          size: 20,
+                                        )
+                                      : Text(
+                                          formatDecimalMoney(
+                                            product.supplyPrice,
+                                          ),
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppTheme.accent,
+                                          ),
                                         ),
-                                      ),
-                                      subtitle: Text(
-                                        '${product.sku} • Tồn ${product.onHand} '
-                                        '• Tối thiểu ${product.minOrderQty} '
-                                        '${product.unitOfMeasure}',
-                                        style: const TextStyle(fontSize: 11),
-                                      ),
-                                      trailing: added
-                                          ? const Icon(
-                                              Icons.check_circle_rounded,
-                                              color: AppTheme.success,
-                                              size: 20,
-                                            )
-                                          : Text(
-                                              formatDecimalMoney(product.supplyPrice),
-                                              style: const TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: AppTheme.accent,
-                                              ),
-                                            ),
-                                      onTap: added
-                                          ? null
-                                          : () => _addLine(product),
-                                    );
-                                  },
-                                ),
+                                  onTap: added ? null : () => _addLine(product),
+                                );
+                              },
+                            ),
                     ),
                   ],
                 ),
@@ -361,15 +360,26 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
 
   String? _validate() {
     if (!_canWrite) return 'Bạn không có quyền inventory.receive để đặt hàng.';
-    if (_codeController.text.trim().isEmpty) return 'Mã PO không được để trống.';
+    if (_codeController.text.trim().isEmpty)
+      return 'Mã PO không được để trống.';
     if (_selectedSupplier == null) return 'Hãy chọn nhà cung cấp.';
     if (_lines.isEmpty) return 'Hãy thêm ít nhất một SKU vào đơn.';
-    final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
-    if (_expectedDate.isBefore(today)) return 'Ngày giao dự kiến không được trước hôm nay.';
+    final today = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    );
+    if (_expectedDate.isBefore(today))
+      return 'Ngày giao dự kiến không được trước hôm nay.';
 
     for (final line in _lines) {
       final qty = int.tryParse(line.qtyController.text.trim());
-      if (qty == null || !isValidOrderQty(qty, line.product.minOrderQty, line.product.orderMultiple)) {
+      if (qty == null ||
+          !isValidOrderQty(
+            qty,
+            line.product.minOrderQty,
+            line.product.orderMultiple,
+          )) {
         return '${line.product.sku}: số lượng phải ≥ ${line.product.minOrderQty} '
             'và là bội số của ${line.product.orderMultiple}.';
       }
@@ -434,9 +444,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: const Text('Tạo đơn đặt hàng'),
-      ),
+      appBar: AppBar(title: const Text('Tạo đề nghị mua')),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -446,10 +454,13 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Icon(Icons.send_rounded, size: 18),
-            label: Text(_submitting ? 'Đang gửi đơn...' : 'Gửi đơn đặt hàng'),
+            label: Text(_submitting ? 'Đang lưu…' : 'Lưu đề nghị mua'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accent,
               foregroundColor: Colors.white,
@@ -460,42 +471,45 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
       ),
       body: _supplierLoading
           ? const Center(
-              child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent),
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppTheme.accent,
+              ),
             )
           : _supplierError != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _supplierError!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppTheme.muted),
-                        ),
-                        const SizedBox(height: 12),
-                        OutlinedButton(
-                          onPressed: _loadSuppliers,
-                          child: const Text('Thử lại'),
-                        ),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _supplierError!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppTheme.muted),
                     ),
-                  ),
-                )
-              : _suppliers.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Chưa có nhà cung cấp nào trong hệ thống.\n'
-                          'Hãy tạo NCC trên web trước khi đặt hàng.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: AppTheme.muted),
-                        ),
-                      ),
-                    )
-                  : _buildForm(),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _loadSuppliers,
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : _suppliers.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Chưa có nhà cung cấp nào trong hệ thống.\n'
+                  'Hãy tạo NCC trên web trước khi đặt hàng.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: AppTheme.muted),
+                ),
+              ),
+            )
+          : _buildForm(),
     );
   }
 
@@ -539,12 +553,17 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
               decoration: InputDecoration(
                 labelText: 'Mã PO',
                 hintText: 'PO-YYYYMMDD-XXXX',
-                prefixIcon: const Icon(Icons.confirmation_number_outlined, size: 18),
+                prefixIcon: const Icon(
+                  Icons.confirmation_number_outlined,
+                  size: 18,
+                ),
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.autorenew_rounded, size: 18),
                   tooltip: 'Đổi mã gợi ý',
                   onPressed: () {
-                    setState(() => _codeController.text = generatePurchaseCode());
+                    setState(
+                      () => _codeController.text = generatePurchaseCode(),
+                    );
                   },
                 ),
                 isDense: true,
@@ -608,7 +627,11 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                       DateFormat('dd/MM/yyyy').format(_expectedDate),
                       style: const TextStyle(fontSize: 13),
                     ),
-                    const Icon(Icons.calendar_month_outlined, size: 17, color: AppTheme.muted),
+                    const Icon(
+                      Icons.calendar_month_outlined,
+                      size: 17,
+                      color: AppTheme.muted,
+                    ),
                   ],
                 ),
               ),
@@ -650,14 +673,20 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   _productError!,
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.danger),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.danger,
+                  ),
                 ),
               ),
             if (_productLoading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
                 child: Center(
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppTheme.accent,
+                  ),
                 ),
               ),
             if (!_productLoading && _lines.isEmpty)
@@ -714,13 +743,20 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                 Expanded(
                   child: Text(
                     '${line.product.displayName} (${line.product.sku})',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 17, color: AppTheme.danger),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 17,
+                    color: AppTheme.danger,
+                  ),
                   tooltip: 'Bỏ SKU này',
                   visualDensity: VisualDensity.compact,
                   onPressed: () {
@@ -744,7 +780,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                   flex: 3,
                   child: TextField(
                     controller: line.priceController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Đơn giá',
                       isDense: true,
@@ -763,8 +801,12 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                         height: 34,
                         child: IconButton(
                           padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.remove_circle_outline, size: 19),
-                          onPressed: () => _changeQty(line, -line.product.orderMultiple),
+                          icon: const Icon(
+                            Icons.remove_circle_outline,
+                            size: 19,
+                          ),
+                          onPressed: () =>
+                              _changeQty(line, -line.product.orderMultiple),
                         ),
                       ),
                       Expanded(
@@ -786,7 +828,8 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
                         child: IconButton(
                           padding: EdgeInsets.zero,
                           icon: const Icon(Icons.add_circle_outline, size: 19),
-                          onPressed: () => _changeQty(line, line.product.orderMultiple),
+                          onPressed: () =>
+                              _changeQty(line, line.product.orderMultiple),
                         ),
                       ),
                     ],

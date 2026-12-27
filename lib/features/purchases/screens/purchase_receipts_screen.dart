@@ -58,11 +58,11 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   bool get _canWrite => AuthService.hasPermission('inventory.receive');
 
   PurchaseDateRange get _dateRange => resolvePurchaseDateRange(
-        range: _range,
-        customFrom: _customRange?.start,
-        customTo: _customRange?.end,
-        season: _season,
-      );
+    range: _range,
+    customFrom: _customRange?.start,
+    customTo: _customRange?.end,
+    season: _season,
+  );
 
   PurchaseReceiptSummary get _summary =>
       PurchaseReceiptSummary.fromReceipts(_receipts);
@@ -71,13 +71,15 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
     final list = List<PurchaseReceipt>.from(_receipts);
     int byDate(PurchaseReceipt a, PurchaseReceipt b) =>
         DateTime.tryParse(a.receivedAt)?.compareTo(
-              DateTime.tryParse(b.receivedAt) ?? DateTime.fromMillisecondsSinceEpoch(0),
-            ) ?? 0;
-    int byCode(PurchaseReceipt a, PurchaseReceipt b) => a.code.compareTo(b.code);
-    int byAmount(PurchaseReceipt a, PurchaseReceipt b) =>
-        decimalMoneyToCents(a.totalAmount).compareTo(
-          decimalMoneyToCents(b.totalAmount),
-        );
+          DateTime.tryParse(b.receivedAt) ??
+              DateTime.fromMillisecondsSinceEpoch(0),
+        ) ??
+        0;
+    int byCode(PurchaseReceipt a, PurchaseReceipt b) =>
+        a.code.compareTo(b.code);
+    int byAmount(PurchaseReceipt a, PurchaseReceipt b) => decimalMoneyToCents(
+      a.totalAmount,
+    ).compareTo(decimalMoneyToCents(b.totalAmount));
 
     switch (_sort) {
       case PurchaseReceiptSort.newest:
@@ -157,15 +159,14 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
     setState(() => _loadingDetails = true);
     final results = await Future.wait(
       targets.map(
-        (r) => _service.getReceipt(r.id).onError<PurchaseReceipt>((error, _) => r),
+        (r) =>
+            _service.getReceipt(r.id).onError<PurchaseReceipt>((error, _) => r),
       ),
     );
     if (!mounted || token != _detailToken) return;
     final byId = {for (final r in results) r.id: r};
     setState(() {
-      _receipts = [
-        for (final r in _receipts) byId[r.id] ?? r,
-      ];
+      _receipts = [for (final r in _receipts) byId[r.id] ?? r];
       _loadingDetails = false;
     });
   }
@@ -208,25 +209,38 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Chọn mùa nhập hàng',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                child: Text(
+                  'Chọn mùa nhập hàng',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
               ),
             ),
             for (final season in PurchaseSeason.values)
               ListTile(
                 dense: true,
-                leading:
-                    const Icon(Icons.eco_outlined, size: 20, color: AppTheme.accent),
-                title: Text(season.label,
-                    style: const TextStyle(
-                        fontSize: 13.5, fontWeight: FontWeight.w700)),
+                leading: const Icon(
+                  Icons.eco_outlined,
+                  size: 20,
+                  color: AppTheme.accent,
+                ),
+                title: Text(
+                  season.label,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 subtitle: Text(
                   '${season.monthsLabel} · ${_seasonYears(season, anchor)}',
                   style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
                 ),
-                trailing: _range == PurchaseTimeRange.season && _season == season
-                    ? const Icon(Icons.check_circle_rounded,
-                        size: 18, color: AppTheme.accent)
+                trailing:
+                    _range == PurchaseTimeRange.season && _season == season
+                    ? const Icon(
+                        Icons.check_circle_rounded,
+                        size: 18,
+                        color: AppTheme.accent,
+                      )
                     : null,
                 onTap: () => Navigator.of(ctx).pop(season),
               ),
@@ -294,8 +308,10 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Sắp xếp phiếu nhập',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                child: Text(
+                  'Sắp xếp phiếu nhập',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
               ),
             ),
             for (final option in PurchaseReceiptSort.values)
@@ -308,8 +324,10 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                   size: 18,
                   color: option == _sort ? AppTheme.accent : AppTheme.subtle,
                 ),
-                title: Text(option.label,
-                    style: const TextStyle(fontSize: 13.5)),
+                title: Text(
+                  option.label,
+                  style: const TextStyle(fontSize: 13.5),
+                ),
                 onTap: () => Navigator.of(ctx).pop(option),
               ),
             const SizedBox(height: 8),
@@ -340,18 +358,26 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Thêm mới',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                child: Text(
+                  'Thêm mới',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.inventory_2_outlined, color: AppTheme.accent),
+              leading: const Icon(
+                Icons.inventory_2_outlined,
+                color: AppTheme.accent,
+              ),
               title: const Text('Tạo phiếu nhập hàng'),
               subtitle: const Text('Nhận hàng từ đơn đặt hàng có sẵn'),
               onTap: () => Navigator.of(ctx).pop('receipt'),
             ),
             ListTile(
-              leading: const Icon(Icons.shopping_cart_outlined, color: AppTheme.accent),
+              leading: const Icon(
+                Icons.shopping_cart_outlined,
+                color: AppTheme.accent,
+              ),
               title: const Text('Tạo đơn đặt hàng NCC'),
               subtitle: const Text('Lập PO mới, có thêm NCC và sản phẩm'),
               onTap: () => Navigator.of(ctx).pop('order'),
@@ -384,19 +410,19 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
       MaterialPageRoute(builder: (_) => const CreatePurchaseOrderScreen()),
     );
     if (created == true && mounted) {
-      _showMessage('Đã gửi đơn đặt hàng nhà cung cấp.');
+      _showMessage(
+        'Đã tạo đề nghị mua. Chủ cửa hàng cần duyệt trước khi nhận hàng.',
+      );
     }
   }
 
-  void _openDetail(PurchaseReceipt receipt) {
-    Navigator.of(context).push(
+  Future<void> _openDetail(PurchaseReceipt receipt) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PurchaseReceiptDetailScreen(
-          id: receipt.id,
-          code: receipt.code,
-        ),
+        builder: (_) => PurchaseReceiptDetail(api: _service, id: receipt.id),
       ),
     );
+    if (mounted) _load();
   }
 
   void _showMessage(String text) {
@@ -411,7 +437,8 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
       return const Scaffold(
         backgroundColor: AppTheme.background,
         body: PermissionDeniedView(
-          message: 'Bạn cần quyền inventory.read + finance.read để xem phiếu nhập.',
+          message:
+              'Bạn cần quyền inventory.read + finance.read để xem phiếu nhập.',
         ),
       );
     }
@@ -450,47 +477,28 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
 
   Widget _buildSearch() {
     return Container(
-      color: AppTheme.background,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-          boxShadow: AppTheme.softShadow,
-        ),
-        child: TextField(
-          controller: _searchController,
-          textInputAction: TextInputAction.search,
-          onChanged: _onSearchChanged,
-          onSubmitted: (value) {
-            _debounce?.cancel();
-            setState(() => _keyword = value.trim());
-            _load();
-          },
-          decoration: InputDecoration(
-            hintText: 'Tìm mã phiếu, NCC, mã PO hoặc SKU',
-            prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppTheme.muted),
-            suffixIcon: _searchController.text.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 17),
-                    tooltip: 'Xóa tìm kiếm',
-                    onPressed: _clearSearch,
-                  ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-              borderSide: const BorderSide(color: AppTheme.border),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-              borderSide: const BorderSide(color: AppTheme.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-              borderSide: const BorderSide(color: AppTheme.accent, width: 1.5),
-            ),
-            isDense: true,
-          ),
+      color: AppTheme.surface,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: TextField(
+        controller: _searchController,
+        textInputAction: TextInputAction.search,
+        onChanged: _onSearchChanged,
+        onSubmitted: (value) {
+          _debounce?.cancel();
+          setState(() => _keyword = value.trim());
+          _load();
+        },
+        decoration: InputDecoration(
+          hintText: 'Tìm mã phiếu, NCC, mã PO hoặc SKU',
+          prefixIcon: const Icon(Icons.search_rounded, size: 19),
+          suffixIcon: _searchController.text.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 17),
+                  tooltip: 'Xóa tìm kiếm',
+                  onPressed: _clearSearch,
+                ),
+          isDense: true,
         ),
       ),
     );
@@ -499,7 +507,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   Widget _buildFilters() {
     final range = _dateRange;
     return Container(
-      color: AppTheme.background,
+      color: AppTheme.surface,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,15 +522,20 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                 final option = PurchaseTimeRange.values[index];
                 final active = option == _range;
                 return ChoiceChip(
-                  label: Text(option.label,
-                      style: TextStyle(
-                          fontSize: 11.5,
-                          color: active ? Colors.white : AppTheme.muted)),
+                  label: Text(
+                    option.label,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: active ? Colors.white : AppTheme.muted,
+                    ),
+                  ),
                   selected: active,
                   onSelected: (_) => _onRange(option),
                   backgroundColor: AppTheme.background,
                   selectedColor: AppTheme.accent,
-                  side: BorderSide(color: active ? AppTheme.accent : AppTheme.border),
+                  side: BorderSide(
+                    color: active ? AppTheme.accent : AppTheme.border,
+                  ),
                   showCheckmark: false,
                   visualDensity: VisualDensity.compact,
                 );
@@ -537,7 +550,10 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                   onTap: _pickSort,
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTheme.background,
                       borderRadius: BorderRadius.circular(8),
@@ -545,16 +561,24 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.swap_vert_rounded,
-                            size: 15, color: AppTheme.subtle),
+                        const Icon(
+                          Icons.swap_vert_rounded,
+                          size: 15,
+                          color: AppTheme.subtle,
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: Text(_sort.label,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11.5)),
+                          child: Text(
+                            _sort.label,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
                         ),
-                        const Icon(Icons.expand_more_rounded,
-                            size: 14, color: AppTheme.subtle),
+                        const Icon(
+                          Icons.expand_more_rounded,
+                          size: 14,
+                          color: AppTheme.subtle,
+                        ),
                       ],
                     ),
                   ),
@@ -577,8 +601,9 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                               ? 'Tất cả'
                               : receiptStatusLabel(option),
                           style: TextStyle(
-                              fontSize: 11.5,
-                              color: active ? Colors.white : AppTheme.muted),
+                            fontSize: 11.5,
+                            color: active ? Colors.white : AppTheme.muted,
+                          ),
                         ),
                         selected: active,
                         onSelected: (_) =>
@@ -586,7 +611,8 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                         backgroundColor: AppTheme.background,
                         selectedColor: AppTheme.accent,
                         side: BorderSide(
-                            color: active ? AppTheme.accent : AppTheme.border),
+                          color: active ? AppTheme.accent : AppTheme.border,
+                        ),
                         showCheckmark: false,
                         visualDensity: VisualDensity.compact,
                       );
@@ -599,14 +625,17 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              Icon(Icons.date_range_rounded,
-                  size: 12, color: AppTheme.subtle),
+              Icon(Icons.date_range_rounded, size: 12, color: AppTheme.subtle),
               const SizedBox(width: 4),
-              Text(range.label,
-                  style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
+              Text(
+                range.label,
+                style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+              ),
               const SizedBox(width: 6),
-              Text('· ${range.rangeText}',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.subtle)),
+              Text(
+                '· ${range.rangeText}',
+                style: const TextStyle(fontSize: 11, color: AppTheme.subtle),
+              ),
             ],
           ),
         ],
@@ -618,11 +647,12 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
     final summary = _summary;
     final missingDetail = _receipts.length > _maxDetailFetches;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: AppTheme.pastelCream,
-        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Row(
         children: [
@@ -645,8 +675,8 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                 note: _loadingDetails
                     ? 'Đang đếm dòng hàng…'
                     : missingDetail
-                        ? '$_maxDetailFetches phiếu đầu'
-                        : 'Đã nhận',
+                    ? '$_maxDetailFetches phiếu đầu'
+                    : 'Đã nhận',
               ),
             ),
           ),
@@ -679,19 +709,28 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label,
-            style: const TextStyle(fontSize: 9.5, color: AppTheme.subtle)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 9.5, color: AppTheme.subtle),
+        ),
         const SizedBox(height: 3),
-        Text(value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w800, color: color)),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(note ?? '',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10, color: AppTheme.muted)),
+        Text(
+          note ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 10, color: AppTheme.muted),
+        ),
       ],
     );
   }
@@ -699,7 +738,10 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   Widget _buildList() {
     if (_loading && _receipts.isEmpty) {
       return const Center(
-        child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent),
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: AppTheme.accent,
+        ),
       );
     }
     if (_error != null && _receipts.isEmpty) {
@@ -709,11 +751,17 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off_rounded, size: 38, color: AppTheme.subtle),
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 38,
+                color: AppTheme.subtle,
+              ),
               const SizedBox(height: 10),
-              Text(_error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppTheme.muted, fontSize: 13)),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppTheme.muted, fontSize: 13),
+              ),
               const SizedBox(height: 12),
               OutlinedButton(onPressed: _load, child: const Text('Thử lại')),
             ],
@@ -729,14 +777,20 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.inventory_2_outlined,
-                  size: 42, color: AppTheme.subtle),
+              const Icon(
+                Icons.inventory_2_outlined,
+                size: 42,
+                color: AppTheme.subtle,
+              ),
               const SizedBox(height: 10),
-              const Text('Chưa có phiếu nhập hàng',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                      color: AppTheme.primary)),
+              const Text(
+                'Chưa có phiếu nhập hàng',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: AppTheme.primary,
+                ),
+              ),
               const SizedBox(height: 6),
               const Text(
                 'Đổi bộ lọc hoặc tạo phiếu nhập từ một đơn đặt hàng.',
@@ -777,21 +831,17 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   Widget _buildCard(PurchaseReceipt receipt) {
     final status = receiptStatusColor(receipt.status);
     final cancelled = receipt.status.toUpperCase() == 'CANCELLED';
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-        border: Border.all(color: AppTheme.border),
-        boxShadow: AppTheme.softShadow,
+    return Card(
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppTheme.border),
       ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-          onTap: () => _openDetail(receipt),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _openDetail(receipt),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -804,21 +854,28 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: cancelled ? AppTheme.subtle : AppTheme.primary,
-                        decoration: cancelled ? TextDecoration.lineThrough : null,
+                        decoration: cancelled
+                            ? TextDecoration.lineThrough
+                            : null,
                       ),
                     ),
                   ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: status.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       receiptStatusLabel(receipt.status),
-                      style:
-                          TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: status),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: status,
+                      ),
                     ),
                   ),
                 ],
@@ -826,13 +883,20 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Icon(Icons.confirmation_number_outlined,
-                      size: 13, color: AppTheme.subtle),
+                  Icon(
+                    Icons.confirmation_number_outlined,
+                    size: 13,
+                    color: AppTheme.subtle,
+                  ),
                   const SizedBox(width: 5),
                   Expanded(
-                    child: Text(receipt.code,
-                        style: const TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    child: Text(
+                      receipt.code,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Text(
                     formatPurchaseDate(receipt.receivedAt, withTime: true),
@@ -843,48 +907,63 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Icon(Icons.business_outlined, size: 13, color: AppTheme.subtle),
+                  Icon(
+                    Icons.business_outlined,
+                    size: 13,
+                    color: AppTheme.subtle,
+                  ),
                   const SizedBox(width: 5),
                   Expanded(
-                    child: Text(receipt.supplierName,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5, color: AppTheme.muted)),
+                    child: Text(
+                      receipt.supplierName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.muted,
+                      ),
+                    ),
                   ),
                 ],
               ),
               if (receipt.poCode.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text('PO: ${receipt.poCode}',
-                    style: const TextStyle(fontSize: 11, color: AppTheme.subtle)),
+                Text(
+                  'PO: ${receipt.poCode}',
+                  style: const TextStyle(fontSize: 11, color: AppTheme.subtle),
+                ),
               ],
               const SizedBox(height: 7),
               const Divider(height: 1, color: AppTheme.border),
               const SizedBox(height: 7),
               Row(
                 children: [
-                  _cardMeta(Icons.inventory_2_outlined,
-                      '${receipt.itemCount} dòng hàng'),
+                  _cardMeta(
+                    Icons.inventory_2_outlined,
+                    '${receipt.itemCount} dòng hàng',
+                  ),
                   const SizedBox(width: 14),
-                  _cardMeta(Icons.numbers_rounded,
-                      '${receipt.totalQty} sản phẩm'),
+                  _cardMeta(
+                    Icons.numbers_rounded,
+                    '${receipt.totalQty} sản phẩm',
+                  ),
                   const Spacer(),
                   Text(
                     receipt.debtAmount == '0.00'
                         ? 'Đã trả đủ'
                         : 'Còn nợ ${formatDecimalMoney(receipt.debtAmount)}',
                     style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: receipt.debtAmount == '0.00'
-                            ? AppTheme.accent
-                            : AppTheme.primary),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: receipt.debtAmount == '0.00'
+                          ? AppTheme.accent
+                          : AppTheme.primary,
+                    ),
                   ),
                 ],
               ),
             ],
           ),
         ),
-      ),
       ),
     );
   }

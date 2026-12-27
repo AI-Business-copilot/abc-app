@@ -337,15 +337,15 @@ String purchaseStatusLabel(String status) {
 Color purchaseStatusColor(String status) {
   switch (status.toUpperCase()) {
     case 'COMPLETED':
-      return const Color(0xFF0E8A62);
+      return const Color(0xFF047857);
     case 'ORDERED':
-      return const Color(0xFF0E648F);
+      return const Color(0xFF1D4ED8);
     case 'PARTIALLY_RECEIVED':
-      return const Color(0xFFB86B00);
+      return const Color(0xFFB45309);
     case 'CANCELLED':
-      return const Color(0xFFEA3A2C);
+      return const Color(0xFFC1121F);
     default:
-      return const Color(0xFF7A828E);
+      return const Color(0xFF64748B);
   }
 }
 

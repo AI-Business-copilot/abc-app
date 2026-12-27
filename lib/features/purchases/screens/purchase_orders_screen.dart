@@ -126,17 +126,20 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
       MaterialPageRoute(builder: (_) => const CreatePurchaseOrderScreen()),
     );
     if (created == true && mounted) {
-      _showMessage('Đã gửi đơn đặt hàng nhà cung cấp.');
+      _showMessage(
+        'Đã tạo đề nghị mua. Chủ cửa hàng cần duyệt trước khi nhận hàng.',
+      );
       _load();
     }
   }
 
-  void _openDetail(PurchaseOrder order) {
-    Navigator.of(context).push(
+  Future<void> _openDetail(PurchaseOrder order) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PurchaseOrderDetailScreen(id: order.id, code: order.code),
+        builder: (_) => PurchaseOrderDetail(api: _service, id: order.id),
       ),
     );
+    if (mounted) _load();
   }
 
   void _showMessage(String text) {
@@ -151,7 +154,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
       return const Scaffold(
         backgroundColor: AppTheme.background,
         body: PermissionDeniedView(
-          message: 'Bạn cần quyền inventory.read + finance.read để xem đơn đặt hàng.',
+          message:
+              'Bạn cần quyền inventory.read + finance.read để xem đơn đặt hàng.',
         ),
       );
     }
@@ -247,7 +251,9 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
               decoration: BoxDecoration(
                 color: active ? AppTheme.accent : AppTheme.background,
                 borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: active ? AppTheme.accent : AppTheme.border),
+                border: Border.all(
+                  color: active ? AppTheme.accent : AppTheme.border,
+                ),
               ),
               child: Text(
                 label,
@@ -267,7 +273,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
   Widget _buildList() {
     if (_loading) {
       return const Center(
-        child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent),
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: AppTheme.accent,
+        ),
       );
     }
     if (_error != null) {
@@ -277,7 +286,11 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off_rounded, size: 38, color: AppTheme.subtle),
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 38,
+                color: AppTheme.subtle,
+              ),
               const SizedBox(height: 10),
               Text(
                 _error!,
@@ -285,7 +298,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                 style: const TextStyle(color: AppTheme.muted, fontSize: 13),
               ),
               const SizedBox(height: 12),
-              OutlinedButton(onPressed: () => _load(), child: const Text('Thử lại')),
+              OutlinedButton(
+                onPressed: () => _load(),
+                child: const Text('Thử lại'),
+              ),
             ],
           ),
         ),
@@ -298,7 +314,11 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.shopping_cart_outlined, size: 42, color: AppTheme.subtle),
+              const Icon(
+                Icons.shopping_cart_outlined,
+                size: 42,
+                color: AppTheme.subtle,
+              ),
               const SizedBox(height: 10),
               const Text(
                 'Chưa có đơn đặt hàng nào',
@@ -393,7 +413,11 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
               ),
               child: Text(
                 purchaseStatusLabel(order.status),
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: color),
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
               ),
             ),
           ],
