@@ -10,6 +10,8 @@ class SupplierItem {
   final String note;
   final String debtAmount;
   final bool isActive;
+  final String paymentTerms;
+  final int? paymentDueDays;
 
   const SupplierItem({
     required this.id,
@@ -23,6 +25,8 @@ class SupplierItem {
     required this.note,
     required this.debtAmount,
     required this.isActive,
+    this.paymentTerms = '',
+    this.paymentDueDays,
   });
 
   factory SupplierItem.fromJson(Map<String, dynamic> json) {
@@ -38,6 +42,8 @@ class SupplierItem {
       note: json['note']?.toString() ?? '',
       debtAmount: json['debtAmount']?.toString() ?? '0.00',
       isActive: json['isActive'] as bool? ?? true,
+      paymentTerms: json['paymentTerms']?.toString() ?? '',
+      paymentDueDays: (json['paymentDueDays'] as num?)?.toInt(),
     );
   }
 }

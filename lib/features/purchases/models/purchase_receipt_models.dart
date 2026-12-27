@@ -4,7 +4,8 @@ import 'package:abc_app/core/utils/money_format.dart';
 /// Sinh mã phiếu nhập gợi ý: PN-yyyyMMdd-XXXX.
 String generateReceiptCode([DateTime? now]) {
   final d = now ?? DateTime.now();
-  final stamp = '${d.year.toString().padLeft(4, '0')}'
+  final stamp =
+      '${d.year.toString().padLeft(4, '0')}'
       '${d.month.toString().padLeft(2, '0')}'
       '${d.day.toString().padLeft(2, '0')}';
   final suffix = DateTime.now().microsecondsSinceEpoch
@@ -98,6 +99,8 @@ class PurchaseReceipt {
   final String totalAmount;
   final String paidAmount;
   final String debtAmount;
+  final String? payableAmount;
+  String get outstandingAmount => payableAmount ?? debtAmount;
   final String createdByName;
   final List<PurchaseReceiptItem> items;
 
@@ -116,6 +119,7 @@ class PurchaseReceipt {
     required this.totalAmount,
     required this.paidAmount,
     required this.debtAmount,
+    this.payableAmount,
     required this.createdByName,
     this.items = const [],
   });
@@ -155,6 +159,7 @@ class PurchaseReceipt {
       totalAmount: json['totalAmount']?.toString() ?? '0.00',
       paidAmount: json['paidAmount']?.toString() ?? '0.00',
       debtAmount: json['debtAmount']?.toString() ?? '0.00',
+      payableAmount: json['payableAmount']?.toString(),
       createdByName: creator['fullName']?.toString() ?? '',
       items: rawItems
           .whereType<Map<String, dynamic>>()
@@ -193,7 +198,9 @@ class PurchaseReceiptSummary {
 
   /// Phiếu RECEIVED được tính vào tổng tiền hàng; phiếu CANCELLED chỉ đếm số phiếu.
   factory PurchaseReceiptSummary.fromReceipts(List<PurchaseReceipt> receipts) {
-    final active = receipts.where((r) => r.status.toUpperCase() != 'CANCELLED').toList();
+    final active = receipts
+        .where((r) => r.status.toUpperCase() != 'CANCELLED')
+        .toList();
     return PurchaseReceiptSummary(
       receiptCount: receipts.length,
       cancelledCount: receipts.length - active.length,
@@ -205,13 +212,13 @@ class PurchaseReceiptSummary {
   }
 
   PurchaseReceiptSummary copyWithQty(int qty) => PurchaseReceiptSummary(
-        receiptCount: receiptCount,
-        cancelledCount: cancelledCount,
-        totalQty: qty,
-        totalAmount: totalAmount,
-        paidAmount: paidAmount,
-        debtAmount: debtAmount,
-      );
+    receiptCount: receiptCount,
+    cancelledCount: cancelledCount,
+    totalQty: qty,
+    totalAmount: totalAmount,
+    paidAmount: paidAmount,
+    debtAmount: debtAmount,
+  );
 }
 
 String receiptStatusLabel(String status) {

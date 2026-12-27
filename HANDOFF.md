@@ -1,6 +1,6 @@
 # Tờ ghi chú nhanh — `abc-app` (dành cho session mới)
 
-> **Snapshot:** 2026-12-26 · nhánh `feat/mobile-catalog-and-tools` · HEAD `bd6258d`
+> **Snapshot:** 2026-12-27 · nhánh `feat/mobile-catalog-and-tools` · đã merge `origin/dev` (`686e4ca`)
 > Đọc file này trước khi sửa code (~3 phút). Chi tiết hơn: [`README.md`](./README.md) và [`../AGENTS.md`](../AGENTS.md).
 > Khi kết thúc một phiên làm việc, cập nhật mục **Đang làm / Còn lại** ở dưới để phiên sau không phải đoán lại.
 
@@ -29,9 +29,10 @@ lib/core/
   auth/permission_gate.dart, theme/app_theme.dart (pastel bento), widgets/app_widgets.dart (dùng chung)
 lib/features/<domain>/      screens/ services/ models/ widgets/
   auth  home  products  invoices  purchases  audits  lots  scrap  alerts  kpi  management  settings
+  commerce  sales  inventory  notifications  payments  (từ dev F03/F04)
 ```
 
-`HomeScreen` có **4 tab** (0 `HomeDashboardTab` Bento 10 ô + quick menu, 1 `ProductCatalogTab`, 2 `InvoicesScreen`, 3 `ManagementHubScreen`) và nút FAB giữa mở thao tác nhanh.
+`HomeScreen` giữ **4 tab** pastel (0 `HomeDashboardTab` Bento + quick menu, 1 `ProductCatalogTab`, 2 `InvoicesScreen`, 3 `ManagementHubScreen`) và nút FAB giữa mở thao tác nhanh, **không** dùng thanh 9 tab của `dev`. Các luồng mới từ `dev` (`PurchasesScreen` F03, `SalesScreen` F04, `NotificationsScreen`, `ServerSettingsScreen`) nằm trong menu nhanh góc trên phải; `BankSettingsScreen` (Owner) nằm trong tab Quản lý.
 
 **Luồng xác thực:** Supabase Auth (email + Google OAuth PKCE, `io.supabase.abcapps://login-callback`) → `/auth/me` → lưu `active_business_id` trong SharedPreferences → mọi request Dio gắn `Authorization: Bearer <token>` + `x-business-id`.
 
@@ -52,33 +53,25 @@ flutter test test/preview           # golden test pixel — CHỈ chạy ở má
 
 ## 4. Trạng thái: đã làm / đang làm / còn lại
 
-### ✅ Đã làm (đã commit trên `bd6258d`)
+### ✅ Đã làm (đã commit & push)
 - **MOB-01** Đăng nhập email/Google OAuth native + chọn cửa hàng + màn hình Cài đặt đổi địa chỉ backend.
 - **MOB-02** Tra cứu/quản lý sản phẩm, biến thể, danh mục & thuộc tính, upload ảnh, quét/in tem mã vạch.
 - **MOB-04 / F07** Kiểm kê: tạo đợt, phân công đếm, đếm thực tế (kèm ảnh), duyệt chênh lệch + `RealtimeService`.
 - **F08** Lô & hủy hàng: gán kệ, gán task hủy, in nhãn lô, tạo/duyệt phiếu hủy kèm ảnh chứng từ.
-- **MOB-05** Cảnh báo lô cận hạn / tồn dưới ngưỡng an toàn. **MOB-06** Dashboard KPI từ báo cáo bán hàng thật, biểu đồ tương tác, sổ quỹ/ca trực, khách hàng/NCC, hóa đơn, nhập kho.
-- **UI** Pastel Bento áp dụng toàn app (`78be6e0`), kiểm thử smoke + golden, hạ tầng CI/PR template/release APK.
-- Kiểm tra tại snapshot: `flutter analyze` **0 issue**; unit test (không tính `test/preview/`) **đều pass**.
+- **MOB-05 / MOB-06** Cảnh báo, báo cáo, sổ quỹ/ca trực, khách hàng/NCC, hóa đơn, nhập kho; UI Pastel Bento + CI/PR template/release APK.
+- **7 commit gần nhất (`e4b4a17`..`562031e`)**: fallback địa chỉ backend + thông báo lỗi rõ, chống đăng nhập chạy 2 lần, gỡ POS/AI Advisor/KPI khỏi điều hướng, bỏ "Mở ca" trong sổ quỹ, sửa extended FAB cụt chữ & bỏ `—` ở chi tiết NCC, đồng bộ logo menu với login, thêm `HANDOFF.md`/`AGENTS.md`.
+- Kiểm tra tại snapshot: `flutter analyze` **0 issue**; unit test (không tính `test/preview/`) **118 entry đều pass**; golden pass.
 
-### 🔧 Đang làm — **THAY ĐỔI CHƯA COMMIT trong working copy** (ưu tiên xử lý trước)
-1. **Gỡ bỏ POS & AI Advisor khỏi app** (xóa 6 file `lib/features/pos/*`, `lib/features/ai_advisor/*`; bỏ ô/quick-action/hub tương ứng trong `home_dashboard_tab.dart`, `home_screen.dart`, `management_hub_screen.dart`; cập nhật kỳ vọng `test/pastel_ui_smoke_test.dart`).
-   - ⚠️ Xung đột phạm vi: `MOB-03` (POS) và `MOB-07` (AI Advisor) vẫn được đánh dấu **đã xong** trong `IMPLEMENTATION_PLAN.md` và `PROJECT_KNOWLEDGE_BASE.md`. **Cần xác nhận với người dùng** đây là thu hẹp phạm vi có chủ đích hay chỉ dọn code tạm, trước khi commit/revert.
-2. **Cải thiện kết nối & đăng nhập** (đã có test đi kèm `test/core/network_fallback_test.dart` — file mới, chưa track):
-   - `api_client.dart`: danh sách địa chỉ dự phòng (`ServerAddressStore.candidates()`), nhớ địa chỉ kết nối được trong phiên, `connectTimeout` 15s → 5s, chỉ retry `GET/HEAD` lỗi `connectionTimeout/connectionError`.
-   - `server_address_store.dart`: thêm `candidates()` / `buildCandidates()` thuần để test.
-   - `api_error.dart`: thông báo lỗi tiếng Việt theo `DioExceptionType` thay vì chuỗi thô.
-   - `app_config.dart`: đổi IP LAN `192.168.1.40` → `192.168.88.168`.
-   - `login_screen.dart`: gom luồng `completeSignIn` bằng `_finishSignInFuture` để tránh chạy 2 lần / kẹt spinner giữa nút bấm và `onAuthStateChange`; `auth_service.dart` dùng `apiErrorMessage`.
-   - `../docs/PROJECT_KNOWLEDGE_BASE.md` (ngày 17/12) **đã phản ánh** các thay đổi mạng này.
-3. **Chỉnh UI theo yêu cầu (26/12, cũng chưa commit):** bỏ ô KPI khỏi `HomeDashboardTab` & `ManagementHubScreen`; bỏ nút/tính năng "Mở ca" trong `cashbook_screen.dart`; đổi logo trong menu nhanh (`home_screen.dart`) thành `AbcLogo(size: 34)` giống màn hình đăng nhập, hết overflow; `supplier_detail_screen.dart` bỏ hẳn dòng trường trống thay vì `'—'`; sửa gốc `floatingActionButtonTheme` trong `app_theme.dart` (bỏ `CircleBorder` ép làm cụt chữ extended FAB → nút "In phiếu" và "Thêm nhà cung cấp" hiện đủ chữ); đổi nhãn FAB NCC thành `'Thêm nhà cung cấp'`; thêm `test/ui_fixes_test.dart`, cập nhật `test/pastel_ui_smoke_test.dart`.
+### 🔧 Đang làm — merge `origin/dev` (`686e4ca`, PR #7/#8)
+- Kéo `dev` vào nhánh này, **giữ shell pastel 4 tab** (không lấy thanh 9 tab của `dev`, không khôi phục KPI vào hub). Các luồng mới từ `dev` (F03/F04 `PurchasesScreen`/`SalesScreen`, `NotificationsScreen`, `ServerSettingsScreen`) gắn vào menu nhanh; `BankSettingsScreen` (Owner) vào tab Quản lý.
+- Giải quyết xung đột: `README.md`, `api_client.dart`, `audits_list_screen.dart` (đã tự/được giải trước), `home_screen.dart`, `management_hub_screen.dart`, `print_lot_labels_screen.dart` (giữ `RadioGroup` cho Flutter 3.41 + gọi `_savePreferences()`).
+- Bổ sung `_hasUnassigned` bị rơi khi auto-merge, chuyển các `Radio` deprecated sang `RadioGroup`, sửa lint từ code `dev` để `flutter analyze` sạch.
+- `pubspec.yaml`: giữ `pdf: ^3.12.0`, `archive: 4.0.2` + thêm `crypto`, `file_selector` từ `dev` — **`dev` bumps `pdf 3.13.1`/`archive 4.7.1` cần Dart ≥3.12, trong khi máy/CI đang Flutter 3.41.9 (Dart 3.11.5)**. Không nâng lên bản đó nếu chưa nâng Flutter.
 
 ### ⬜ Còn lại / cần làm (theo thứ tự ưu tiên)
-1. **Quyết định số phận của POS + AI Advisor** (xem mục 🔧) rồi **commit hoặc revert** toàn bộ working copy — đừng để thay đổi này nằm lửng qua session khác.
-2. **Build APK & test luồng thật với `abc-backend`** (`IMPLEMENTATION_PLAN.md` Giai đoạn 4 còn ô này chưa tick): đăng nhập, đổi cửa hàng, quét mã, kiểm kê, lô/hủy, sổ quỹ, báo cáo trên máy thật.
-3. Chạy `flutter test test/preview` trên máy dev để đối chiếu golden sau thay đổi UI; cập nhật ảnh golden nếu có chủ đích.
-4. Cấp workspace (ngoài repo này): 2 test backend đang fail, Operating Expenses & Audit Log, NFR P95, Docker/Redis, bổ sung màn hình `MOB-xx`/`AI-xx` vào Report3 & cập nhật Report5 — xem `../IMPLEMENTATION_PLAN.md`.
-5. Lưu ý lịch sử git: `origin/main` đã **revert PR #6 (fo3-fo4)** bằng `cd56a76`; nhánh này đã merge `origin/main` tại `bd6258d`, nên hai nhánh đang cùng cấu trúc `lib/features/*` (không có `commerce/`, `sales/`). Tránh kéo/cherry-pick nhầm code cũ của PR #6.
+1. **Commit merge `origin/dev`** và push; sau đó kiểm tra trên máy thật các luồng F03/F04 vừa gắn vào menu nhanh (đặc biệt `SalesScreen` = POS mới từ `dev`: nếu không muốn có POS, gỡ tile này).
+2. **Build APK & test luồng thật với `abc-backend`**: đăng nhập, đổi cửa hàng, quét mã, kiểm kê, lô/hủy, sổ quỹ, báo cáo trên máy thật.
+3. Cấp workspace (ngoài repo này): 2 test backend đang fail, Operating Expenses & Audit Log, NFR P95, Docker/Redis, bổ sung màn hình `MOB-xx`/`AI-xx` vào Report3 & cập nhật Report5 — xem `../IMPLEMENTATION_PLAN.md`.
 
 ## 5. Bẫy & quy ước (đừng lặp lại)
 - **Timeout client > server**; không hạ `receiveTimeout` xuống dưới 25s nếu không muốn nuốt lỗi thật từ server.

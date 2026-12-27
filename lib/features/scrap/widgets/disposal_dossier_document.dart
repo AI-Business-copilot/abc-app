@@ -85,7 +85,8 @@ class DisposalDossierDocument {
         _sectionTitle('Thành lập hội đồng kiểm kê'),
         _table([
           _field('Trưởng hội đồng', report.step1Council.leader),
-          _field('Kế toán', report.step1Council.accountant),
+          _field('Người đại diện', report.step1Council.accountant),
+          _field('Người giám sát', report.step1Council.supervisor),
           _field('Ngày lập biên bản', _formatDateTime(report.step1Council.createdDate)),
         ]),
 
@@ -104,9 +105,11 @@ class DisposalDossierDocument {
 
         _sectionTitle('Quyết định tiêu hủy'),
         _table([
-          _field('Nguyên nhân (mã)', causeLabel),
+          _field('Nguyên nhân', causeLabel),
+          if (report.step3Decision.causeDetail != null &&
+              report.step3Decision.causeDetail!.isNotEmpty)
+            _field('Chi tiết', report.step3Decision.causeDetail),
           _field('Phương thức tiêu hủy', methodLabel),
-          _field('Địa điểm tiêu hủy', report.step3Decision.disposalLocation),
           _field('Thành viên hội đồng', report.step3Decision.witnesses.join(', ')),
           _field('Người quyết định', report.step3Decision.approvedBy),
           _field('Ngày quyết định', _formatDateTime(report.step3Decision.approvedDate)),
@@ -125,6 +128,10 @@ class DisposalDossierDocument {
         _table([
           _field('Mã số thuế doanh nghiệp', report.taxFields.businessTaxCode),
           _field('Tổng giá trị tổn thất', _formatMoney(report.taxFields.totalLossValue)),
+          _field('Đã được bồi thường', _formatMoney(report.taxFields.compensatedAmount)),
+          _field('Đã trích lập dự phòng', _formatMoney(report.taxFields.provisionAmount)),
+          _field('Tổn thất được trừ', _formatMoney(report.taxFields.deductibleLoss)),
+          _field('Căn cứ pháp lý', report.taxFields.taxLegislation),
         ]),
 
         pw.SizedBox(height: 22),
@@ -134,8 +141,9 @@ class DisposalDossierDocument {
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             _signatureBlock('NGƯỜI LẬP BIÊN BẢN', '(Ký, ghi rõ họ tên)'),
+            _signatureBlock('NGƯỜI GIÁM SÁT', '(Ký, ghi rõ họ tên)'),
             _signatureBlock(
-              'NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT',
+              'NGƯỜI ĐẠI DIỆN',
               '(Ký, ghi rõ họ tên, đóng dấu)',
             ),
           ],
@@ -210,14 +218,17 @@ class DisposalDossierDocument {
 /// A value that was never recorded says so, so a gap in the dossier is visible.
 String _formatDate(DateTime? value) {
   if (value == null) return 'Chưa ghi nhận';
-  return '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+  final d = value.toLocal();
+  // Same shape as the web dossier (`Intl` vi-VN, dateStyle medium): 21 thg 12, 2026.
+  return '${d.day} thg ${d.month}, ${d.year}';
 }
 
 String _formatDateTime(DateTime? value) {
   if (value == null) return 'Chưa ghi nhận';
-  final date = _formatDate(value);
+  final d = value.toLocal();
+  final date = _formatDate(d);
   final time =
-      '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   return '$date $time';
 }
 
@@ -226,5 +237,6 @@ String _formatMoney(num value) => '${NumberFormat('#,##0', 'vi_VN').format(value
 /// The condition of the goods, as the lot status. An unrecorded condition says so.
 String _lotStatusText(String condition) {
   if (condition.isEmpty || condition == 'UNRECORDED') return 'Chưa ghi nhận';
+  if (condition == 'DEFECTIVE') return 'Hư hỏng';
   return LotStatus.fromCode(condition).label;
 }

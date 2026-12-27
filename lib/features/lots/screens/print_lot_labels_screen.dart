@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/pdf/pdf_fonts.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
@@ -29,12 +30,15 @@ class PrintLotLabelsScreen extends StatefulWidget {
 
 /// The size of one label.
 enum _LabelSize {
+  receipt80,
   roll50x30,
   roll35x22,
   a4;
 
   String get label {
     switch (this) {
+      case _LabelSize.receipt80:
+        return 'Hóa đơn receipt 80 mm';
       case _LabelSize.roll50x30:
         return 'Decal cuộn 50 × 30 mm';
       case _LabelSize.roll35x22:
@@ -46,6 +50,8 @@ enum _LabelSize {
 
   String get hint {
     switch (this) {
+      case _LabelSize.receipt80:
+        return 'Máy in hóa đơn nhiệt khổ 80 mm';
       case _LabelSize.roll50x30:
         return 'Máy in nhiệt Xprinter / Bixolon 1 hàng';
       case _LabelSize.roll35x22:
@@ -69,11 +75,27 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
   late final Map<String, int> _quantities = {
     for (final lot in widget.lots) lot.id: 1,
   };
+  /// The inputs of the per-lot quantities. Controllers, not `initialValue`: the "Mỗi loại 1/2/5"
+  /// buttons must change what the fields show, and a `TextFormField` ignores a new initial value.
+  late final Map<String, TextEditingController> _quantityControllers = {
+    for (final lot in widget.lots) lot.id: TextEditingController(text: '1'),
+  };
 
   _LabelSize _labelSize = _LabelSize.roll50x30;
+  // Receipt 80 is supported by the page-format switch and the print builder.
   _A4Orientation _orientation = _A4Orientation.landscape;
+  /// How many labels fit on one row of the 80 mm receipt roll.
+  int _receiptColumns = 1;
+  /// Whether the app sends the labels straight to the printer, without the system dialog.
+  bool _silentPrint = false;
   bool _isPrinting = false;
   String? _error;
+
+  /// The preferences are remembered, so the staff does not set the same printer every time.
+  static const _prefsLabelSize = 'abc.lot-label.print.label-size';
+  static const _prefsOrientation = 'abc.lot-label.print.a4-orientation';
+  static const _prefsReceiptColumns = 'abc.lot-label.print.receipt-columns';
+  static const _prefsSilent = 'abc.lot-label.print.silent';
 
   String _shopName = 'CỬA HÀNG ERP';
 
@@ -84,6 +106,32 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
       if (!mounted || name == null || name.isEmpty) return;
       setState(() => _shopName = name);
     });
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final sizeIndex = prefs.getInt(_prefsLabelSize);
+    setState(() {
+      if (sizeIndex != null && sizeIndex >= 0 && sizeIndex < _LabelSize.values.length) {
+        _labelSize = _LabelSize.values[sizeIndex];
+      }
+      _orientation = prefs.getBool(_prefsOrientation) == true
+          ? _A4Orientation.portrait
+          : _A4Orientation.landscape;
+      _receiptColumns = prefs.getInt(_prefsReceiptColumns) == 2 ? 2 : 1;
+      _silentPrint = prefs.getBool(_prefsSilent) == true;
+    });
+    if (_silentPrint) await _loadPrinters();
+  }
+
+  Future<void> _savePreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefsLabelSize, _labelSize.index);
+    await prefs.setBool(_prefsOrientation, _orientation == _A4Orientation.portrait);
+    await prefs.setInt(_prefsReceiptColumns, _receiptColumns);
+    await prefs.setBool(_prefsSilent, _silentPrint);
   }
 
   /// The labels that actually go on the paper: one per copy the staff asked for.
@@ -102,8 +150,17 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
     setState(() {
       for (final lot in widget.lots) {
         _quantities[lot.id] = qty;
+        _quantityControllers[lot.id]?.text = '$qty';
       }
     });
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _quantityControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
   }
 
   /// Builds the PDF and hands it to the print dialog of the device.
@@ -120,11 +177,20 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
     });
     try {
       final bytes = await _buildPdf(items);
-      await Printing.layoutPdf(
-        onLayout: (_) async => bytes,
-        name: 'Tem mã lô hàng',
-        format: _pageFormat,
-      );
+      if (_silentPrint && _printer != null) {
+        await Printing.directPrintPdf(
+          printer: _printer!,
+          name: 'Tem mã lô hàng',
+          format: _pageFormat,
+          onLayout: (_) async => bytes,
+        );
+      } else {
+        await Printing.layoutPdf(
+          onLayout: (_) async => bytes,
+          name: 'Tem mã lô hàng',
+          format: _pageFormat,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = apiErrorMessage(e));
@@ -133,9 +199,57 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
     }
   }
 
+  /// The printer the silent mode sends to. Null until one is picked.
+  Printer? _printer;
+  List<Printer> _printers = const [];
+  static const _prefsPrinterUrl = 'abc.lot-label.print.printer';
+
+  /// Reads the printers of the device, so the silent mode has one to send to.
+  Future<void> _loadPrinters() async {
+    try {
+      final printers = await Printing.listPrinters();
+      final prefs = await SharedPreferences.getInstance();
+      final savedUrl = prefs.getString(_prefsPrinterUrl);
+      if (!mounted) return;
+      Printer? chosen;
+      for (final printer in printers) {
+        if (printer.url == savedUrl) {
+          chosen = printer;
+          break;
+        }
+      }
+      chosen ??= _defaultPrinter(printers);
+      setState(() {
+        _printers = printers;
+        _printer = chosen;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _printers = const []);
+    }
+  }
+
+  Printer? _defaultPrinter(List<Printer> printers) {
+    for (final printer in printers) {
+      if (printer.isDefault) return printer;
+    }
+    return printers.isEmpty ? null : printers.first;
+  }
+
+  Future<void> _setPrinter(Printer? printer) async {
+    setState(() => _printer = printer);
+    final prefs = await SharedPreferences.getInstance();
+    if (printer == null) {
+      await prefs.remove(_prefsPrinterUrl);
+    } else {
+      await prefs.setString(_prefsPrinterUrl, printer.url);
+    }
+  }
+
   /// The page format the print dialog opens with.
   PdfPageFormat get _pageFormat {
     switch (_labelSize) {
+      case _LabelSize.receipt80:
+        return PdfPageFormat(80 * PdfPageFormat.mm, 150 * PdfPageFormat.mm);
       case _LabelSize.roll50x30:
         return PdfPageFormat(50 * PdfPageFormat.mm, 30 * PdfPageFormat.mm);
       case _LabelSize.roll35x22:
@@ -182,6 +296,43 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
           ],
         ),
       );
+    } else if (_labelSize == _LabelSize.receipt80) {
+      // The receipt roll prints the labels in rows, one or two per row, like the sale receipt.
+      const perRow = 2;
+      final columns = _receiptColumns == 2 ? perRow : 1;
+      final rows = (items.length / columns).ceil();
+      for (var row = 0; row < rows; row++) {
+        final chunk = items.skip(row * columns).take(columns).toList();
+        document.addPage(
+          pw.Page(
+            pageFormat: _pageFormat,
+            margin: pw.EdgeInsets.zero,
+            build: (context) => pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                for (final lot in chunk)
+                  pw.Expanded(
+                    child: pw.Container(
+                      padding: pw.EdgeInsets.symmetric(
+                        horizontal: 1.5 * PdfPageFormat.mm,
+                        vertical: 2 * PdfPageFormat.mm,
+                      ),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border(
+                          bottom: pw.BorderSide(color: PdfColors.grey500, width: 0.4),
+                          right: chunk.length > 1
+                              ? const pw.BorderSide(color: PdfColors.grey500, width: 0.4)
+                              : pw.BorderSide.none,
+                        ),
+                      ),
+                      child: _thermalLabel(lot),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      }
     } else {
       for (final lot in items) {
         document.addPage(
@@ -245,16 +396,27 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                 fontWeight: pw.FontWeight.bold,
               ),
             ),
+            if (lot.attributeText.isNotEmpty)
+              pw.Text(
+                lot.attributeText,
+                maxLines: 1,
+                overflow: pw.TextOverflow.clip,
+                style: pw.TextStyle(fontSize: small ? 5 : 5.8),
+              ),
           ],
         ),
         // The QR holds the code of the lot item and nothing else: the app looks up the rest.
-        pw.BarcodeWidget(
-          barcode: pw.Barcode.qrCode(),
-          data: lot.barcode ?? '',
-          drawText: false,
-          width: small ? 12 * PdfPageFormat.mm : 18 * PdfPageFormat.mm,
-          height: small ? 12 * PdfPageFormat.mm : 18 * PdfPageFormat.mm,
-        ),
+        // A label without a code says so instead of printing an empty square.
+        if (lot.barcode == null || lot.barcode!.isEmpty)
+          pw.Text('Chưa có mã', style: pw.TextStyle(fontSize: small ? 5.5 : 6.2))
+        else
+          pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(),
+            data: lot.barcode!,
+            drawText: false,
+            width: small ? 12 * PdfPageFormat.mm : 18 * PdfPageFormat.mm,
+            height: small ? 12 * PdfPageFormat.mm : 18 * PdfPageFormat.mm,
+          ),
         pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
@@ -368,7 +530,9 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                   RadioGroup<_LabelSize>(
                     groupValue: _labelSize,
                     onChanged: (value) {
-                      if (value != null) setState(() => _labelSize = value);
+                      if (value == null) return;
+                      setState(() => _labelSize = value);
+                      _savePreferences();
                     },
                     child: Column(
                       children: [
@@ -383,6 +547,37 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                       ],
                     ),
                   ),
+                  if (_labelSize == _LabelSize.receipt80) ...[
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Bố cục trên cuộn 80 mm:',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    RadioGroup<int>(
+                      groupValue: _receiptColumns,
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => _receiptColumns = value);
+                        _savePreferences();
+                      },
+                      child: Column(
+                        children: [
+                          RadioListTile<int>(
+                            value: 1,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('1 tem / hàng (Lớn, nét — rộng 72 mm)', style: TextStyle(fontSize: 12.5)),
+                          ),
+                          RadioListTile<int>(
+                            value: 2,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('2 tem / hàng (Tiết kiệm 50% giấy)', style: TextStyle(fontSize: 12.5)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (_labelSize == _LabelSize.a4) ...[
                     const SizedBox(height: 4),
                     RadioGroup<bool>(
@@ -392,6 +587,7 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                         setState(() => _orientation = value
                             ? _A4Orientation.landscape
                             : _A4Orientation.portrait);
+                        _savePreferences();
                       },
                       child: Row(
                         children: [
@@ -425,15 +621,15 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      for (final qty in const [1, 2, 5]) ...[
+                      for (final qty in const [1, 2, 5])
                         OutlinedButton(
                           onPressed: () => _setAllQuantities(qty),
                           child: Text('Mỗi loại $qty'),
                         ),
-                        const SizedBox(width: 8),
-                      ],
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -466,7 +662,7 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                           SizedBox(
                             width: 64,
                             child: TextFormField(
-                              initialValue: '${_quantities[lot.id] ?? 0}',
+                              controller: _quantityControllers[lot.id],
                               keyboardType: TextInputType.number,
                               textAlign: TextAlign.center,
                               decoration: const InputDecoration(
@@ -478,7 +674,7 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                               ),
                               onChanged: (value) {
                                 final qty = int.tryParse(value) ?? 0;
-                                setState(() => _quantities[lot.id] = qty < 0 ? 0 : qty);
+                                setState(() => _quantities[lot.id] = qty.clamp(0, 500));
                               },
                             ),
                           ),
@@ -488,7 +684,50 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    '3. Xem trước',
+                    '3. Tùy chọn in',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                  SwitchListTile(
+                    value: _silentPrint,
+                    onChanged: (value) {
+                      setState(() => _silentPrint = value);
+                      _savePreferences();
+                      if (value && _printers.isEmpty) _loadPrinters();
+                    },
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('In im lặng (không mở hộp thoại in)', style: TextStyle(fontSize: 13)),
+                    subtitle: const Text(
+                      'Gửi thẳng tới máy in đã chọn. Bật khi máy in tem đã được cấu hình sẵn.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  if (_silentPrint)
+                    DropdownButtonFormField<Printer>(
+                      initialValue: _printer,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Máy in'),
+                      items: _printers
+                          .map(
+                            (printer) => DropdownMenuItem(
+                              value: printer,
+                              child: Text(
+                                printer.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: _setPrinter,
+                    ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '4. Xem trước',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -524,7 +763,7 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: _isPrinting ? null : _print,
+                      onPressed: _isPrinting || items.isEmpty ? null : _print,
                       icon: _isPrinting
                           ? const SizedBox(
                               height: 16,
@@ -545,7 +784,9 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                   Text(
                     _labelSize == _LabelSize.a4
                         ? 'Chế độ A4: In trên giấy decal nhiều tem'
-                        : 'Chế độ cuộn: Mỗi tem 1 trang giấy nhiệt',
+                        : _labelSize == _LabelSize.receipt80
+                            ? 'Chế độ hóa đơn: In giống luồng in bill bán hàng (cắt sát sau tem cuối)'
+                            : 'Chế độ cuộn: Mỗi tem 1 trang giấy nhiệt',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 11, color: AppTheme.muted),
                   ),
@@ -593,13 +834,28 @@ class _LabelPreview extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
           ),
+          if (lot.attributeText.isNotEmpty)
+            Text(
+              lot.attributeText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 9.5, color: AppTheme.muted),
+            ),
           const SizedBox(height: 6),
-          QrImageView(
-            data: lot.barcode ?? '',
-            size: 92,
-            padding: EdgeInsets.zero,
-            backgroundColor: Colors.white,
-          ),
+          if (lot.barcode == null || lot.barcode!.isEmpty)
+            const SizedBox(
+              height: 92,
+              child: Center(
+                child: Text('Chưa có mã', style: TextStyle(fontSize: 10)),
+              ),
+            )
+          else
+            QrImageView(
+              data: lot.barcode!,
+              size: 92,
+              padding: EdgeInsets.zero,
+              backgroundColor: Colors.white,
+            ),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

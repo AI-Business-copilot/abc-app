@@ -103,6 +103,38 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
   }
 
   Future<void> _save() async {
+    // Same order as web: the empty list first, then each row field in turn.
+    if (_rows.isEmpty) {
+      setState(() => _error = 'Cần thêm ít nhất một dòng (nhân viên + SKU).');
+      return;
+    }
+    for (var i = 0; i < _rows.length; i++) {
+      final row = _rows[i];
+      if (row.assignedToUserId.isEmpty) {
+        setState(() => _error = 'Dòng ${i + 1}: hãy chọn nhân viên.');
+        return;
+      }
+      if (row.secondCounterUserId.isEmpty) {
+        setState(() => _error = 'Dòng ${i + 1}: hãy chọn người kiểm kê thứ hai.');
+        return;
+      }
+      if (row.secondCounterUserId == row.assignedToUserId) {
+        setState(() => _error = 'Dòng ${i + 1}: người kiểm kê thứ hai phải khác người được giao.');
+        return;
+      }
+      if (row.product == null) {
+        setState(() => _error = 'Dòng ${i + 1}: hãy chọn sản phẩm.');
+        return;
+      }
+      if (row.variant == null) {
+        setState(() => _error = 'Dòng ${i + 1}: hãy chọn SKU của sản phẩm đã chọn.');
+        return;
+      }
+      if (row.lotItemId.isEmpty) {
+        setState(() => _error = 'Dòng ${i + 1}: hãy chọn một lô có sẵn.');
+        return;
+      }
+    }
     final blocked = _rows
         .where((row) => row.product != null && !row.product!.hasLotTracking)
         .toList();
@@ -113,32 +145,7 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
       );
       return;
     }
-    final complete = _rows.where((row) => row.isComplete).toList();
-    if (complete.isEmpty) {
-      setState(() => _error = 'Cần ít nhất một dòng có nhân viên và SKU.');
-      return;
-    }
-    final missingLot = complete.any((row) => row.lotItemId.isEmpty);
-    if (missingLot) {
-      setState(() => _error = 'Bắt buộc chọn lô có sẵn cho mỗi dòng.');
-      return;
-    }
-    // The second counter must differ from the primary one.
-    final sameCounter = complete.any(
-      (row) =>
-          row.secondCounterUserId.isNotEmpty &&
-          row.secondCounterUserId == row.assignedToUserId,
-    );
-    if (sameCounter) {
-      setState(() => _error = 'Người kiểm kê thứ hai phải khác người được giao.');
-      return;
-    }
-    // Every row is counted by two people, so the second counter is required.
-    final missingSecond = complete.any((row) => row.secondCounterUserId.isEmpty);
-    if (missingSecond) {
-      setState(() => _error = 'Chọn người kiểm kê thứ hai cho mỗi dòng.');
-      return;
-    }
+    final complete = List<AuditRowDraft>.from(_rows);
     // The same SKU and lot cannot be counted twice: the server refuses it with a 409, so it is
     // caught here first to give the owner a clear message.
     final seen = <String>{};
@@ -171,7 +178,10 @@ class _AuditRowsScreenState extends State<AuditRowsScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
+      final message = apiErrorStatus(e) == 409
+          ? 'Dòng SKU và lô này đã tồn tại hoặc đang bị khóa trong đợt kiểm kê.'
+          : apiErrorMessage(e);
+      setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -540,9 +550,10 @@ class _RowEditorCardState extends State<_RowEditorCard> {
           ),
           const SizedBox(height: 4),
           DropdownButtonFormField<String>(
+            key: ValueKey('primary-${widget.members.map((m) => m.userId).join(',')}-${row.assignedToUserId}'),
             initialValue: row.assignedToUserId.isEmpty ? null : row.assignedToUserId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Nhân viên'),
+            decoration: const InputDecoration(labelText: 'Nhân viên *'),
             items: widget.members
                 .map(
                   (member) => DropdownMenuItem(
@@ -571,6 +582,7 @@ class _RowEditorCardState extends State<_RowEditorCard> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            key: ValueKey('second-${widget.members.map((m) => m.userId).join(',')}-${row.assignedToUserId}-${row.secondCounterUserId}'),
             initialValue: row.secondCounterUserId.isEmpty ? null : row.secondCounterUserId,
             isExpanded: true,
             decoration: const InputDecoration(

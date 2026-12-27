@@ -45,6 +45,13 @@ class _AuditCountImageStripState extends State<AuditCountImageStrip> {
   }
 
   Future<void> _load() async {
+    // When the item payload already carries signed links (e.g. the latest history round's
+    // archived photos after approval), keep them: the live endpoint returns [] for archived
+    // photos, so overwriting would hide the evidence the employee submitted.
+    if (widget.images.isNotEmpty) {
+      setState(() => _loading = false);
+      return;
+    }
     try {
       final images = await widget.service.getAuditCountImages(
         widget.auditId,

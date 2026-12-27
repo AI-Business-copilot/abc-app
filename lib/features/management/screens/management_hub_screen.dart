@@ -9,6 +9,8 @@ import 'customers_screen.dart';
 import 'suppliers_screen.dart';
 import 'cashbook_screen.dart';
 import 'reports_screen.dart';
+import '../../auth/services/auth_service.dart';
+import '../../payments/bank_settings_screen.dart';
 
 /// Hub "Quản lý" — lưới Bento pastel gom toàn bộ nghiệp vụ phụ & vận hành.
 class ManagementHubScreen extends StatelessWidget {
@@ -17,6 +19,14 @@ class ManagementHubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <_HubDestination>[
+      if (AuthService.isOwner)
+        _HubDestination(
+          icon: Icons.account_balance_outlined,
+          title: 'Ngân hàng nhận tiền',
+          subtitle: 'Tài khoản nhận thanh toán chuyển khoản',
+          badge: 'Ngân hàng',
+          onTap: () => _open(context, const BankSettingsScreen()),
+        ),
       _HubDestination(
         icon: Icons.people_alt_rounded,
         title: 'Khách hàng',

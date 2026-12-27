@@ -87,14 +87,25 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       });
       return;
     }
+    // The server checks submit_item when the count is sent, so the form must not open without it:
+    // counting without being able to submit would only lose the employee's work.
+    if (!AuthService.hasPermission(AppPermissions.auditSubmitItem)) {
+      setState(() {
+        _error = 'Bạn không có quyền gửi duyệt số đếm kiểm kê.';
+        _isLoading = false;
+      });
+      return;
+    }
     try {
       final item = await _service.getAuditItem(widget.auditId, widget.itemId);
       if (!mounted) return;
       // Blind counting: the server only ever sends this employee their own count,
       // so the form must start from it and never from the other counter's number.
       final ownCount = item.counts.isEmpty ? null : item.counts.first;
+      final ownQty = ownCount?.countedQty ?? item.countedQty;
+      final ownReason = ownCount?.discrepancyReason ?? item.discrepancyReason;
       // A fresh row starts from the lot's own quantity so the employee only adjusts it.
-      final isFreshRow = ownCount == null && item.discrepancyReason == null && item.countedQty == 0;
+      final isFreshRow = (ownReason == null || ownReason.isEmpty) && ownQty == 0;
       // A rejected row is counted again from scratch: the old number was refused by the owner,
       // so the box must go back to the lot's own quantity in the system.
       final wasRejected = item.rejectionReason != null && item.rejectionReason!.isNotEmpty;
@@ -111,7 +122,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
             wasRejected ? '' : ownCount?.discrepancyReason ?? item.discrepancyReason ?? '';
         _fixedLotNumberController.text = item.lotNumber ?? '';
         _expirationDate = _toDayValue(item.expirationDate);
-        _manufacturingDate = _toDayValue(item.newLotManufacturingDate ?? item.manufacturingDate);
+        _manufacturingDate = _toDayValue(item.manufacturingDate);
       });
     } catch (e) {
       if (!mounted) return;
@@ -135,7 +146,22 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       );
       if (picked == null || !mounted) return;
 
-      final size = await File(picked.path).length();
+      final bytes = await File(picked.path).readAsBytes();
+      final isJpeg = bytes.length >= 3 &&
+          bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
+      final isPng = bytes.length >= 8 &&
+          bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e &&
+          bytes[3] == 0x47 && bytes[4] == 0x0d && bytes[5] == 0x0a &&
+          bytes[6] == 0x1a && bytes[7] == 0x0a;
+      final isWebp = bytes.length >= 12 &&
+          String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+          String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
+      if (!isJpeg && !isPng && !isWebp) {
+        setState(() => _error = 'Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.');
+        return;
+      }
+
+      final size = bytes.length;
       if (size > maxAuditImageBytes) {
         setState(() => _error = 'Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.');
         return;
@@ -180,13 +206,21 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
     );
   }
 
+  /// True when the entered dates are out of order: a manufacturing date after the expiry.
+  bool get _dateOrderInvalid =>
+      _expirationDate != null &&
+      _manufacturingDate != null &&
+      _manufacturingDate!.compareTo(_expirationDate!) > 0;
+
   /// True when the count may be sent.
   ///
   /// A row with a lot must have had its label scanned first, so a label of another lot can
   /// never be counted as this one. A row without a lot has nothing to compare, so it is free.
+  /// The dates must also make sense: a manufacturing date after the expiry is never accepted.
   bool get _canSubmit {
     final item = _item;
     if (item == null) return false;
+    if (_dateOrderInvalid) return false;
     if (item.lotItemId == null) return true;
     return _scannedLotItemId == item.lotItemId;
   }
@@ -352,13 +386,28 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
     final item = _item;
     if (item == null) return;
 
-    // A row with a lot may only be sent once its own label was scanned, so a label of another
-    // lot can never be filed as this row. A row without a lot has nothing to compare.
+    // Same order as web: the scanned label, the dates, the discrepancy reason, the photos,
+    // then the numbers themselves.
     if (!_canSubmit) {
       setState(
         () => _error = 'Bạn chưa quét đúng tem của dòng này. '
             'Hãy quét tem có mã lô đúng với dòng đang đếm trước khi gửi.',
       );
+      return;
+    }
+    if (_dateOrderInvalid) {
+      setState(() => _error = 'Ngày sản xuất không được sau hạn sử dụng.');
+      return;
+    }
+    final reason = _reasonController.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = 'Vui lòng nhập lý do chênh lệch.');
+      return;
+    }
+    // Every count is the evidence of the row, so it must carry at least one photo. The photos
+    // are cleared after each save, so this always asks for a fresh one.
+    if (_photos.isEmpty) {
+      setState(() => _error = 'Bắt buộc có ít nhất một ảnh bằng chứng.');
       return;
     }
 
@@ -373,19 +422,9 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       setState(() => _error = 'Số lượng hàng hỏng phải là số lớn hơn hoặc bằng 0.');
       return;
     }
-    final reason = _reasonController.text.trim();
-    if (reason.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do chênh lệch.');
-      return;
-    }
     // Cosmetics always carry an expiry date, so the counter has to write it down.
     if (item.industryType == 'COSMETICS' && _expirationDate == null) {
       setState(() => _error = 'Mỹ phẩm bắt buộc nhập hạn sử dụng của lô.');
-      return;
-    }
-    // Broken goods are documented with photos, so the owner can see what was found.
-    if (countedDamagedQty > 0 && _photos.isEmpty) {
-      setState(() => _error = 'Khi phát hiện hàng hỏng, bắt buộc có ít nhất một ảnh bằng chứng.');
       return;
     }
 
@@ -417,7 +456,10 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
+      final message = apiErrorStatus(e) == 409
+          ? 'Không thể gửi: lô đã bị khóa, hủy, cách ly hoặc có phiếu hủy đang mở.'
+          : apiErrorMessage(e);
+      setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -565,7 +607,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
                                           color: Colors.white,
                                         ),
                                       )
-                                    : const Text('Lưu & Gửi duyệt'),
+                                    : const Text('Gửi duyệt'),
                               ),
                             ),
                           ],
@@ -669,7 +711,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
               if (!isFashion)
                 Expanded(
                   child: _DateField(
-                    label: isCosmetics ? 'Hạn sử dụng (bắt buộc)' : 'Hạn sử dụng',
+                    label: isCosmetics ? 'Hạn sử dụng (bắt buộc)' : 'Hạn sử dụng (không bắt buộc)',
                     value: _expirationDate,
                     onChanged: (value) => setState(() => _expirationDate = value),
                   ),
@@ -731,11 +773,6 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
   }
 
   Widget _buildCounterSection(StockAuditItem item) {
-    final diff = int.tryParse(_countController.text.trim());
-    final damaged = int.tryParse(_damagedCountController.text.trim()) ?? 0;
-    final showDiff = diff != null;
-    // The total is derived, never typed: usable + broken.
-    final total = (diff ?? 0) + damaged;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -813,15 +850,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            'Tổng số lượng bàn giao: $total',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
-          ),
-          const Text(
-            'Tổng = số lượng sử dụng được + số lượng hàng hỏng. Tổng được tính tự động.',
-            style: TextStyle(fontSize: 11, color: AppTheme.muted),
-          ),
-          if (showDiff) ...[
+          if (int.tryParse(_countController.text.trim()) case final int diff?) ...[
             const SizedBox(height: 8),
             Text(
               'Chênh lệch: ${diff - _systemQty >= 0 ? '+' : ''}${diff - _systemQty}',
@@ -837,10 +866,8 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
     );
   }
 
-  /// The evidence photos of the broken goods. A photo is required when broken goods were counted.
+  /// The evidence photos of the count. At least one photo is required for every count.
   Widget _buildPhotoSection() {
-    final damaged = int.tryParse(_damagedCountController.text.trim()) ?? 0;
-    final required = damaged > 0;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -853,29 +880,37 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
         children: [
           Row(
             children: [
-              const Text(
-                'Ảnh bằng chứng hàng hỏng',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
-              ),
-              if (required)
-                const Text(
-                  ' *',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.danger),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'Ảnh bằng chứng'),
+                      TextSpan(
+                        text: ' *',
+                        style: TextStyle(color: AppTheme.danger),
+                      ),
+                    ],
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
                 ),
-              const Spacer(),
-              Text(
-                '${_photos.length}/$maxAuditImages ảnh • JPEG, PNG, WebP • tối đa 5 MB',
-                style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+              ),
+              // The long format hint is clipped on a narrow phone instead of pushing the row.
+              Flexible(
+                child: Text(
+                  '${_photos.length}/$maxAuditImages ảnh • JPEG, PNG, WebP • tối đa 5 MB',
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+                ),
               ),
             ],
           ),
-          if (required) ...[
-            const SizedBox(height: 4),
-            const Text(
-              'Bạn đã đếm ra hàng hỏng, nên cần ít nhất một ảnh để chủ cửa hàng đối chiếu.',
-              style: TextStyle(fontSize: 11, color: AppTheme.warning),
-            ),
-          ],
+          const SizedBox(height: 4),
+          const Text(
+            'Cần ít nhất một ảnh cho mỗi lần đếm.',
+            style: TextStyle(fontSize: 11, color: AppTheme.warning),
+          ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _isSaving || _photos.length >= maxAuditImages ? null : _showPhotoOptions,

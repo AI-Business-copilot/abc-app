@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
-import 'package:abc_app/core/network/api_error.dart';
-import 'package:abc_app/core/theme/app_theme.dart';
+import 'package:abc_app/core/network/api_error.dart';import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
@@ -29,13 +28,14 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isEditing = false;
+  bool _showPreview = false;
   String? _error;
   String? _notice;
 
   ScrapCauseCode? _causeCode;
   DisposalMethod? _disposalMethod;
   DateTime? _disposalDate;
-  final _disposalLocationController = TextEditingController();
+  final _causeDetailController = TextEditingController();
   final _witnessNamesController = TextEditingController();
   final _provisionController = TextEditingController();
 
@@ -47,7 +47,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
 
   @override
   void dispose() {
-    _disposalLocationController.dispose();
+    _causeDetailController.dispose();
     _witnessNamesController.dispose();
     _provisionController.dispose();
     super.dispose();
@@ -64,9 +64,9 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
       setState(() {
         _report = report;
         _causeCode = report.step3Decision.causeCode;
+        _causeDetailController.text = report.step3Decision.causeDetail ?? '';
         _disposalMethod = report.step3Decision.disposalMethod;
         _disposalDate = report.step5Disposal.actualDate;
-        _disposalLocationController.text = report.step3Decision.disposalLocation ?? '';
         _witnessNamesController.text = report.step3Decision.witnesses.join(', ');
         _provisionController.text = report.taxFields.provisionAmount.toStringAsFixed(0);
       });
@@ -88,8 +88,8 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
       await _service.recordScrapDossier(
         widget.scrapOrderId,
         causeCode: _causeCode,
+        causeDetail: _causeDetailController.text,
         disposalMethod: _disposalMethod,
-        disposalLocation: _disposalLocationController.text,
         disposalDate: _disposalDate,
         witnessNames: _witnessNamesController.text,
         provisionAmount: double.tryParse(_provisionController.text),
@@ -109,27 +109,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
   }
 
   /// Records the day the goods were physically destroyed.
-  Future<void> _confirmDisposal() async {
-    setState(() {
-      _isSaving = true;
-      _error = null;
-    });
-    try {
-      await _service.confirmScrapDisposal(
-        widget.scrapOrderId,
-        disposalDate: _disposalDate,
-      );
-      await _load();
-      if (!mounted) return;
-      setState(() => _notice = 'Đã xác nhận ngày tiêu hủy.');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
+  ///
   /// Builds the PDF and hands it to the system share sheet.
   Future<void> _sharePdf() async {
     final report = _report;
@@ -176,9 +156,20 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
             : report == null
                 ? Padding(
                     padding: const EdgeInsets.all(16),
-                    child: MessageBanner(
-                      message: _error ?? 'Không tìm thấy hồ sơ tiêu hủy.',
-                      isError: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MessageBanner(
+                          message: _error ?? 'Không tìm thấy hồ sơ tiêu hủy.',
+                          isError: true,
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Thử lại'),
+                        ),
+                      ],
                     ),
                   )
                 : ListView(
@@ -193,6 +184,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
                       _buildTaxCard(report),
                       const SizedBox(height: 12),
                       _buildActions(),
+                      if (_showPreview) _buildPreview(report),
                     ],
                   ),
       ),
@@ -248,7 +240,8 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
           ),
           const SizedBox(height: 8),
           _Row(label: 'Trưởng hội đồng', value: _orMissing(report.step1Council.leader)),
-          _Row(label: 'Kế toán', value: _orMissing(report.step1Council.accountant)),
+          _Row(label: 'Người đại diện', value: _orMissing(report.step1Council.accountant)),
+          _Row(label: 'Người giám sát', value: _orMissing(report.step1Council.supervisor)),
           _Row(label: 'Tên hàng hóa', value: _orMissing(report.step2Inspection.productName)),
           _Row(label: 'Mã sản phẩm (SKU)', value: _orMissing(report.step2Inspection.sku)),
           _Row(label: 'Số lô', value: _orMissing(report.step2Inspection.lotNumber)),
@@ -261,12 +254,15 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
             value: formatMoney(report.taxFields.totalLossValue),
           ),
           _Row(
+            label: 'Nguyên nhân',
+            value: report.step3Decision.causeCode?.label ?? 'Chưa ghi nhận',
+          ),
+          if (report.step3Decision.causeDetail != null &&
+              report.step3Decision.causeDetail!.isNotEmpty)
+            _Row(label: 'Chi tiết', value: report.step3Decision.causeDetail!),
+          _Row(
             label: 'Phương thức tiêu hủy',
             value: report.step3Decision.disposalMethod?.label ?? 'Chưa ghi nhận',
-          ),
-          _Row(
-            label: 'Địa điểm tiêu hủy',
-            value: _orMissing(report.step3Decision.disposalLocation),
           ),
           _Row(
             label: 'Thành viên hội đồng',
@@ -276,7 +272,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
           ),
           _Row(
             label: 'Ngày tiêu hủy thực tế',
-            value: formatDay(report.step5Disposal.actualDate),
+            value: formatDayMedium(report.step5Disposal.actualDate),
           ),
           _Row(
             label: 'Người xác nhận',
@@ -346,6 +342,13 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
                 onChanged: (value) => setState(() => _causeCode = value),
               ),
               const SizedBox(height: 10),
+              TextField(
+                controller: _causeDetailController,
+                maxLength: 500,
+                style: const TextStyle(fontSize: 14),
+                decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng'),
+              ),
+              const SizedBox(height: 10),
               DropdownButtonFormField<DisposalMethod>(
                 initialValue: _disposalMethod,
                 isExpanded: true,
@@ -359,12 +362,6 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
                     )
                     .toList(),
                 onChanged: (value) => setState(() => _disposalMethod = value),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _disposalLocationController,
-                style: const TextStyle(fontSize: 14),
-                decoration: const InputDecoration(labelText: 'Địa điểm tiêu hủy'),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -416,8 +413,6 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
   }
 
   Widget _buildActions() {
-    final canConfirm = AuthService.isOwner &&
-        AuthService.hasPermission(AppPermissions.scrapApprove);
     return Column(
       children: [
         SizedBox(
@@ -428,18 +423,44 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
             label: const Text('Tải / chia sẻ PDF biên bản'),
           ),
         ),
-        if (canConfirm) ...[
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _isSaving ? null : _confirmDisposal,
-              icon: const Icon(Icons.event_available_rounded, size: 18),
-              label: const Text('Xác nhận ngày tiêu hủy'),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() => _showPreview = !_showPreview),
+            icon: Icon(
+              _showPreview ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+              size: 18,
             ),
+            label: Text(_showPreview ? 'Ẩn xem trước' : 'Xem trước biên bản'),
           ),
-        ],
+        ),
       ],
+    );
+  }
+
+  /// The same document as the PDF, page by page, so the Owner checks it before printing.
+  Widget _buildPreview(DisposalDossierReport report) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: AppTheme.border),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        clipBehavior: Clip.antiAlias,
+        height: 480,
+        child: PdfPreview(
+          build: (_) => DisposalDossierDocument.buildBytes(report),
+          allowPrinting: false,
+          allowSharing: false,
+          canChangePageFormat: false,
+          canChangeOrientation: false,
+          canDebug: false,
+          useActions: false,
+          pdfFileName: 'bien-ban-tieu-huy-${report.scrapCode}.pdf',
+        ),
+      ),
     );
   }
 

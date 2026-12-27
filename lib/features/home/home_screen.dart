@@ -14,8 +14,13 @@ import 'package:abc_app/features/management/screens/management_hub_screen.dart';
 import 'package:abc_app/features/products/screens/add_product_screen.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/products/screens/product_catalog_tab.dart';
+import 'package:abc_app/features/inventory/inventory_navigation.dart';
+import 'package:abc_app/features/notifications/notifications_screen.dart';
 import 'package:abc_app/features/purchases/screens/create_purchase_order_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchases_screen.dart';
+import 'package:abc_app/features/sales/screens/sales_screen.dart';
+import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -28,6 +33,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   String _businessName = 'Cửa hàng';
   final _authService = AuthService();
+
+  /// Lô / tab mà thông báo yêu cầu mở trong Lô & Hủy hàng (từ dev F07/F08).
+  String? _lotsFocusId;
+  int _lotsTabIndex = 0;
 
   @override
   void initState() {
@@ -42,6 +51,25 @@ class _HomeScreenState extends State<HomeScreen> {
         _businessName = name;
       });
     }
+  }
+
+  /// Xử lý liên kết kho từ hộp thở thông báo: mở đúng màn hình đếm/hủy/lô.
+  Future<void> _openInventoryTarget(InventoryTarget target) async {
+    if (target.auditId != null || target.scrapId != null) {
+      await target.open(context);
+      return;
+    }
+    setState(() {
+      _lotsFocusId = target.lotsFocusId;
+      _lotsTabIndex = 0;
+    });
+    _pushScreen(
+      LotsAndScrapScreen(
+        initialTab: _lotsTabIndex,
+        focusLotItemId: _lotsFocusId,
+      ),
+      title: 'Lô & Phiếu hủy',
+    );
   }
 
   Future<void> _handleSignOut() async {
@@ -186,6 +214,53 @@ class _HomeScreenState extends State<HomeScreen> {
                     const AlertsScreen(),
                     title: 'Cảnh báo kho',
                   );
+                },
+              ),
+              const SizedBox(height: 8),
+              _MenuTile(
+                icon: Icons.shopping_cart_outlined,
+                bg: AppTheme.pastelBlush,
+                ink: AppTheme.pastelBlushInk,
+                title: 'Mua hàng & Thanh toán NCC',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pushScreen(const PurchasesScreen(), title: 'Mua hàng');
+                },
+              ),
+              const SizedBox(height: 8),
+              _MenuTile(
+                icon: Icons.point_of_sale_outlined,
+                bg: AppTheme.pastelMint,
+                ink: AppTheme.pastelMintInk,
+                title: 'Bán hàng tại quầy',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pushScreen(const SalesScreen(), title: 'Bán hàng');
+                },
+              ),
+              const SizedBox(height: 8),
+              _MenuTile(
+                icon: Icons.mark_email_unread_outlined,
+                bg: AppTheme.pastelSky,
+                ink: AppTheme.pastelSkyInk,
+                title: 'Hộp thông báo',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pushScreen(
+                    NotificationsScreen(onOpen: _openInventoryTarget),
+                    title: 'Thông báo',
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              _MenuTile(
+                icon: Icons.settings_outlined,
+                bg: AppTheme.surface,
+                ink: AppTheme.muted,
+                title: 'Cài đặt máy chủ',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pushScreen(const ServerSettingsScreen(), title: 'Cài đặt máy chủ');
                 },
               ),
               const SizedBox(height: 16),

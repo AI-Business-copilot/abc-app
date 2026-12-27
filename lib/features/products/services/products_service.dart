@@ -170,7 +170,10 @@ class ProductsService {
       '/products/templates/$templateId/variants/generate',
       data: {
         'attributes': attributes,
-        'defaults': {'basePrice': ?basePrice, 'costPrice': ?costPrice},
+        'defaults': {
+          'basePrice': ?basePrice,
+          'costPrice': ?costPrice,
+        },
         'barcodeType': 'EAN13',
       },
     );

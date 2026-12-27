@@ -1,4 +1,5 @@
 import 'package:abc_app/core/network/api_client.dart';
+import 'package:abc_app/features/audits/models/audit_models.dart' show StaffMember;
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 
 /// Thin Dio wrapper around the F08 scrap order endpoints (JSON only).
@@ -55,15 +56,17 @@ class ScrapService {
   /// `PATCH /inventory/scrap-orders/:id` — only the creator can change a pending order.
   ///
   /// The server writes the plain-text reason from the cause code, so the reason is never sent.
-  /// The quantity cannot be changed: the order always covers the whole stock of the lot item.
+  /// Quantities are fixed at creation for both whole-lot and partial orders.
   Future<ScrapOrder> updateScrapOrder(
     String id, {
     ScrapCauseCode? causeCode,
+    String? causeDetail,
   }) async {
     final response = await _dio.patch(
       '/inventory/scrap-orders/$id',
       data: {
-        'causeCode': ?causeCode?.code,
+        if (causeCode != null) 'causeCode': causeCode.code,
+        if (causeDetail != null) 'causeDetail': causeDetail.trim(),
       },
     );
     return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
@@ -75,8 +78,9 @@ class ScrapService {
   Future<ScrapOrder> recordScrapDossier(
     String id, {
     ScrapCauseCode? causeCode,
+    /// The detail of the damage, for the causes that ask for it.
+    String? causeDetail,
     DisposalMethod? disposalMethod,
-    String? disposalLocation,
     DateTime? disposalDate,
     double? compensatedAmount,
     String? witnessNames,
@@ -87,8 +91,9 @@ class ScrapService {
       '/inventory/scrap-orders/$id/dossier',
       data: {
         if (causeCode != null) 'causeCode': causeCode.code,
+        if (causeDetail != null && causeDetail.trim().isNotEmpty)
+          'causeDetail': causeDetail.trim(),
         if (disposalMethod != null) 'disposalMethod': disposalMethod.code,
-        if (disposalLocation != null) 'disposalLocation': disposalLocation.trim(),
         if (disposalDate != null) 'disposalDate': disposalDate.toIso8601String(),
         'compensatedAmount': ?compensatedAmount,
         if (witnessNames != null && witnessNames.trim().isNotEmpty)
@@ -127,10 +132,18 @@ class ScrapService {
 
   /// `PATCH /inventory/scrap-orders/:id/approve` — owner only.
   /// The ids must match the photos currently on the order, otherwise the server answers 409.
-  Future<ApproveScrapResult> approveScrapOrder(String id, List<String> reviewedImageIds) async {
+  /// When the two counters disagree, [countSource] says whose number is written off.
+  Future<ApproveScrapResult> approveScrapOrder(
+    String id,
+    List<String> reviewedImageIds, {
+    String? countSource,
+  }) async {
     final response = await _dio.patch(
       '/inventory/scrap-orders/$id/approve',
-      data: {'reviewedImageIds': reviewedImageIds},
+      data: {
+        'reviewedImageIds': reviewedImageIds,
+        'countSource': ?countSource,
+      },
     );
     return ApproveScrapResult.fromJson(
       (response.data as Map<String, dynamic>?) ?? const {},
@@ -168,5 +181,38 @@ class ScrapService {
     return ScrapStatistics.fromJson(
       (response.data as Map<String, dynamic>?) ?? const {},
     );
+  }
+
+  /// `PATCH /inventory/scrap-orders/:id/second-counter` — owner only, assigns the second counter.
+  Future<ScrapOrder> assignSecondCounter(String id, String userId) async {
+    final response = await _dio.patch(
+      '/inventory/scrap-orders/$id/second-counter',
+      data: {'secondCounterUserId': userId},
+    );
+    return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// `PATCH /inventory/scrap-orders/:id/second-counter/respond` — the assigned employee
+  /// accepts or declines the counting job.
+  Future<ScrapOrder> respondSecondCounter(String id, {required bool accept, String? note}) async {
+    final response = await _dio.patch(
+      '/inventory/scrap-orders/$id/second-counter/respond',
+      data: {
+        'action': accept ? 'accept' : 'decline',
+        if (!accept && note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+    return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// `GET /businesses/members` — the people the Owner can hand the counting to.
+  Future<List<StaffMember>> getMembers() async {
+    final response = await _dio.get('/businesses/members');
+    final data = (response.data as Map<String, dynamic>?) ?? const {};
+    final members = (data['members'] as List?) ?? const [];
+    return members
+        .whereType<Map<String, dynamic>>()
+        .map(StaffMember.fromJson)
+        .toList();
   }
 }
