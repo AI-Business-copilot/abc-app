@@ -521,10 +521,16 @@ class EmptyStateView extends StatelessWidget {
 
 /// Banner thông báo lỗi hoặc thành công nền pastel dịu.
 class MessageBanner extends StatelessWidget {
-  const MessageBanner({super.key, required this.message, this.isError = false});
+  const MessageBanner({
+    super.key,
+    required this.message,
+    this.isError = false,
+    this.onDismiss,
+  });
 
   final String message;
   final bool isError;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -558,6 +564,16 @@ class MessageBanner extends StatelessWidget {
               ),
             ),
           ),
+          if (onDismiss != null) ...[
+            const SizedBox(width: 8),
+            IconButton(
+              icon: Icon(Icons.close_rounded, color: color, size: 18),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              visualDensity: VisualDensity.compact,
+              onPressed: onDismiss,
+            ),
+          ],
         ],
       ),
     );
