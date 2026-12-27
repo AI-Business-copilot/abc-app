@@ -18,6 +18,7 @@ import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/products/screens/product_catalog_tab.dart';
 import 'package:abc_app/features/purchases/screens/create_purchase_order_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
+import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -204,6 +205,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     const AlertsScreen(),
                     title: 'Cảnh báo kho',
                   );
+                },
+              ),
+              const SizedBox(height: 8),
+              _MenuTile(
+                icon: Icons.settings_outlined,
+                bg: AppTheme.pastelSky,
+                ink: AppTheme.pastelSkyInk,
+                title: 'Cài đặt máy chủ',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pushScreen(const ServerSettingsScreen());
                 },
               ),
               const SizedBox(height: 16),

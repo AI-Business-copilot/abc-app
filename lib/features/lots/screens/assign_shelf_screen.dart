@@ -38,6 +38,12 @@ class _AssignShelfScreenState extends State<AssignShelfScreen> {
   @override
   void initState() {
     super.initState();
+    // The position the lot already sits on is filled in, so "Đổi ô kệ" starts from where it is.
+    final current = widget.lotItem.shelfCell;
+    if (current != null) {
+      _level = current.level;
+      _slot = current.slot;
+    }
     _load();
   }
 
@@ -45,8 +51,14 @@ class _AssignShelfScreenState extends State<AssignShelfScreen> {
     try {
       final response = await _service.getShelves();
       if (!mounted) return;
+      final currentCode = widget.lotItem.shelfCell?.shelfCode;
+      final currentShelf = currentCode == null
+          ? null
+          : response.where((shelf) => shelf.code == currentCode).firstOrNull;
       setState(() {
         _shelves = response.where((shelf) => shelf.isActive).toList();
+        // The lot's shelf is filled in once the shelves are known, by its code.
+        if (currentShelf != null && _shelfId == null) _shelfId = currentShelf.id;
         _isLoading = false;
       });
     } catch (e) {
@@ -211,7 +223,8 @@ class _AssignShelfScreenState extends State<AssignShelfScreen> {
                       (shelf) => DropdownMenuItem(
                         value: shelf.id,
                         child: Text(
-                          'Kệ ${shelf.code}${shelf.name != null && shelf.name!.isNotEmpty ? ' - ${shelf.name}' : ''}',
+                          'Kệ ${shelf.code}${shelf.name != null && shelf.name!.isNotEmpty ? ' - ${shelf.name}' : ''}'
+                          ' · ${shelf.cells.where((cell) => cell.isActive).length} ô',
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 14),
                         ),

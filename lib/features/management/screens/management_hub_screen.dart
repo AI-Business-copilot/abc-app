@@ -3,7 +3,9 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/alerts/screens/alerts_screen.dart';
 import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
+import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
+import 'package:abc_app/features/payments/bank_settings_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
 import 'customers_screen.dart';
 import 'suppliers_screen.dart';
@@ -17,6 +19,14 @@ class ManagementHubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <_HubDestination>[
+      if (AuthService.isOwner)
+        _HubDestination(
+          icon: Icons.account_balance_rounded,
+          title: 'Ngân hàng nhận tiền',
+          subtitle: 'Tài khoản nhận thanh toán chuyển khoản',
+          badge: 'Bank',
+          onTap: () => _open(context, const BankSettingsScreen()),
+        ),
       _HubDestination(
         icon: Icons.people_alt_rounded,
         title: 'Khách hàng',

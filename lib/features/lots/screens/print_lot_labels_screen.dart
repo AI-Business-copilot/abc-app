@@ -368,7 +368,9 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                   RadioGroup<_LabelSize>(
                     groupValue: _labelSize,
                     onChanged: (value) {
-                      if (value != null) setState(() => _labelSize = value);
+                      if (value == null) return;
+                      setState(() => _labelSize = value);
+                      _savePreferences();
                     },
                     child: Column(
                       children: [
@@ -392,24 +394,36 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
                         setState(() => _orientation = value
                             ? _A4Orientation.landscape
                             : _A4Orientation.portrait);
+                        _savePreferences();
                       },
-                      child: Row(
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const Text(
                             'Hướng in:',
                             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                           ),
-                          const SizedBox(width: 10),
-                          const Radio<bool>(value: true),
-                          const Text(
-                            'Khổ ngang (5 cột)',
-                            style: TextStyle(fontSize: 12.5),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Radio<bool>(value: true),
+                              const Text(
+                                'Khổ ngang (5 cột)',
+                                style: TextStyle(fontSize: 12.5),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          const Radio<bool>(value: false),
-                          const Text(
-                            'Khổ dọc (4 cột)',
-                            style: TextStyle(fontSize: 12.5),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Radio<bool>(value: false),
+                              const Text(
+                                'Khổ dọc (4 cột)',
+                                style: TextStyle(fontSize: 12.5),
+                              ),
+                            ],
                           ),
                         ],
                       ),

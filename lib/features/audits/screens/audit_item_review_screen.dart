@@ -40,11 +40,13 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   String? _membersError;
   bool _isLoading = true;
   bool _isActing = false;
+  bool _isRejecting = false;
   bool _isRecounting = false;
   String? _error;
   String? _notice;
 
   final _recountReasonController = TextEditingController();
+  final _rejectReasonController = TextEditingController();
   String? _targetUserId;
   String? _secondCounterUserId;
   /// Which counter's number the owner makes official on a conflicting row.
@@ -59,6 +61,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   @override
   void dispose() {
     _recountReasonController.dispose();
+    _rejectReasonController.dispose();
     super.dispose();
   }
 
@@ -133,6 +136,35 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                 : 'Đã duyệt dòng kiểm kê.',
           ),
         ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isActing = false);
+    }
+  }
+
+  Future<void> _reject() async {
+    final reason = _rejectReasonController.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = 'Vui lòng nhập lý do để nhân viên biết cần đếm lại gì.');
+      return;
+    }
+    if (reason.length > 1000) {
+      setState(() => _error = 'Lý do không được dài quá 1000 ký tự.');
+      return;
+    }
+    setState(() {
+      _isActing = true;
+      _error = null;
+    });
+    try {
+      await _service.rejectItem(widget.auditId, widget.itemId, reason);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã trả dòng kiểm kê lại cho nhân viên để đếm lại')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -570,6 +602,86 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          if (item.counterDetails.isNotEmpty)
+            for (final detail in item.counterDetails) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.warningBg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.warning.withValues(alpha: 0.3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Lý do kiểm kê · ${detail.counter?.name ?? 'Người kiểm kê'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.warning,
+                      ),
+                    ),
+                    if (detail.countedDamagedQty > 0)
+                      Text(
+                        'Hàng hỏng: ${detail.countedDamagedQty} sản phẩm hư hỏng',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                      ),
+                    Builder(
+                      builder: (context) {
+                        final count = item.counts
+                            .where((count) => count.counterUserId == detail.counterUserId)
+                            .firstOrNull;
+                        return Text.rich(
+                          TextSpan(
+                            children: [
+                              const TextSpan(text: 'Ngày: HSD '),
+                              TextSpan(
+                                text: formatDay(
+                                  count?.newLotExpirationDate ?? item.lotExpirationDate,
+                                ),
+                                style: TextStyle(
+                                  color: count?.newLotExpirationDate != null
+                                      ? AppTheme.warning
+                                      : AppTheme.primary,
+                                  fontWeight: count?.newLotExpirationDate != null
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                              const TextSpan(text: ' • NSX '),
+                              TextSpan(
+                                text: formatDay(
+                                  count?.newLotManufacturingDate ?? item.lotManufacturingDate,
+                                ),
+                                style: TextStyle(
+                                  color: count?.newLotManufacturingDate != null
+                                      ? AppTheme.warning
+                                      : AppTheme.primary,
+                                  fontWeight: count?.newLotManufacturingDate != null
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                            ],
+                          ),
+                          style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      detail.discrepancyReason?.isNotEmpty == true
+                          ? detail.discrepancyReason!
+                          : 'Không có lý do nào được nhập.',
+                      style: const TextStyle(fontSize: 12.5, color: AppTheme.primary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty) ...[
             Container(
               width: double.infinity,
@@ -641,6 +753,65 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   }
 
   Widget _buildReviewCard() {
+    if (_isRejecting) {
+      return Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Vì sao trả lại kết quả đếm này? *',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _rejectReasonController,
+              maxLines: 3,
+              maxLength: 1000,
+              style: const TextStyle(fontSize: 14),
+              decoration: const InputDecoration(
+                hintText: 'Ví dụ: vui lòng đếm lại kệ B2, số lượng có vẻ quá thấp.',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _isActing
+                        ? null
+                        : () => setState(() {
+                            _isRejecting = false;
+                            _error = null;
+                          }),
+                    child: const Text('Hủy'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _isActing ? null : _reject,
+                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+                    child: const Text(
+                      'Trả lại để đếm lại',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(14),
@@ -719,6 +890,23 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   child: const Text('Duyệt'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _isActing
+                      ? null
+                      : () => setState(() {
+                          _isRejecting = true;
+                          _error = null;
+                        }),
+                  style: OutlinedButton.styleFrom(foregroundColor: AppTheme.danger),
+                  child: const Text(
+                    'Trả lại',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ],
