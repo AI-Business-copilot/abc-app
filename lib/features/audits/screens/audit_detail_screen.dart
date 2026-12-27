@@ -34,7 +34,6 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
   int _total = 0;
   static const int _pageSize = 50;
   bool _isLoading = true;
-  bool _onlyMine = false;
   /// The staff the counters can be resolved against, so a name is never shown as a bare id.
   List<StaffMember> _members = const [];
   bool _isActing = false;
@@ -45,7 +44,6 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _onlyMine = AuthService.isStaff;
     _load();
     _watchRealtime();
   }
@@ -89,7 +87,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
         widget.auditId,
         page: _page,
         pageSize: _pageSize,
-        mine: _onlyMine,
+        mine: AuthService.isStaff,
       );
       // The member list only backs the counter names, so a failure leaves the item JSON in charge.
       List<StaffMember> members = _members;
@@ -248,39 +246,25 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                               ),
                             ),
                             if (AuthService.isStaff)
-                              Row(
-                                children: [
-                                  Text(
-                                    'Chỉ dòng của tôi ($_total)',
-                                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                                  ),
-                                  Switch(
-                                    value: _onlyMine,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _onlyMine = value;
-                                        _page = 1;
-                                      });
-                                      _load();
-                                    },
-                                  ),
-                                ],
+                              Text(
+                                'Chỉ dòng của tôi ($_total)',
+                                style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                               ),
                           ],
                         ),
                         const SizedBox(height: 8),
                         if (_items.isEmpty)
                           EmptyStateView(
-                            title: _onlyMine
+                            title: AuthService.isStaff
                                 ? 'Bạn chưa được giao dòng nào'
                                 : 'Chưa có dòng kiểm kê',
-                            subtitle: _onlyMine
-                                ? 'Bỏ chọn "Chỉ dòng của tôi" để xem toàn bộ đợt kiểm kê.'
+                            subtitle: AuthService.isStaff
+                                ? 'Chỉ hiển thị các dòng được giao cho bạn trong đợt kiểm kê này.'
                                 : 'Thêm SKU cần kiểm kê và giao từng dòng cho nhân viên.',
                             icon: Icons.playlist_add_check_rounded,
                             action: (audit.status == AuditStatus.draft ||
                                     audit.status == AuditStatus.inProgress) &&
-                                !_onlyMine
+                                !AuthService.isStaff
                                 ? PermissionGate(
                                     permission: AppPermissions.auditCreate,
                                     child: ElevatedButton(

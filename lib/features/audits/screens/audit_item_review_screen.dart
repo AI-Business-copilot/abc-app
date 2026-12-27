@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
@@ -29,8 +31,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
 
   StockAudit? _audit;
   StockAuditItem? _item;
+  static const int _historyPageSize = 4;
   /// The row's history. Only the owner may read it, so a staff member gets an empty list.
   List<AuditItemHistory> _histories = [];
+  int _historyPage = 1;
   List<StaffMember> _members = [];
   /// Why the member list is empty, so the dropdowns do not just look empty.
   String? _membersError;
@@ -93,6 +97,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
         _members = members;
         _membersError = membersError;
         _histories = histories;
+        _historyPage = 1;
       });
     } catch (e) {
       if (!mounted) return;
@@ -260,15 +265,15 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                                     item.countAgreement == CountAgreement.conflict) &&
                                 AuthService.hasPermission(AppPermissions.auditApproveItem))
                               _buildReviewCard(),
-                            if (audit?.status == AuditStatus.inProgress &&
-                                item.countAgreement == CountAgreement.conflict &&
-                                AuthService.hasPermission(AppPermissions.auditApproveItem))
-                              _buildRecountCard(),
                             if ((audit?.status == AuditStatus.inProgress ||
                                     audit?.status == AuditStatus.draft) &&
                                 item.itemStatus == AuditItemStatus.inProgress &&
                                 AuthService.hasPermission(AppPermissions.auditCreate))
                               _buildReassignCard(item),
+                            if (audit?.status == AuditStatus.inProgress &&
+                                item.countAgreement == CountAgreement.conflict &&
+                                AuthService.hasPermission(AppPermissions.auditApproveItem))
+                              _buildRecountCard(),
                             _buildHistoryCard(),
                           ],
                         ),
@@ -281,6 +286,12 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
 
   Widget _buildHistoryCard() {
     if (_histories.isEmpty) return const SizedBox.shrink();
+    final totalPages = math.max(1, (_histories.length / _historyPageSize).ceil());
+    final page = math.min(_historyPage, totalPages);
+    final visible = _histories
+        .skip((page - 1) * _historyPageSize)
+        .take(_historyPageSize)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -310,7 +321,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                 style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
               ),
               const SizedBox(height: 8),
-              ..._histories.map(
+              ...visible.map(
                 (history) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Container(
@@ -392,6 +403,41 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                   ),
                 ),
               ),
+              if (totalPages > 1) ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Trang $page/$totalPages',
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                    ),
+                    Row(
+                      children: [
+                        OutlinedButton(
+                          onPressed: page <= 1
+                              ? null
+                              : () => setState(() => _historyPage = page - 1),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: const Text('Trước', style: TextStyle(fontSize: 11.5)),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: page >= totalPages
+                              ? null
+                              : () => setState(() => _historyPage = page + 1),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: const Text('Sau', style: TextStyle(fontSize: 11.5)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
