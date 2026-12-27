@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
@@ -29,8 +31,10 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
 
   StockAudit? _audit;
   StockAuditItem? _item;
+  static const int _historyPageSize = 4;
   /// The row's history. Only the owner may read it, so a staff member gets an empty list.
   List<AuditItemHistory> _histories = [];
+  int _historyPage = 1;
   List<StaffMember> _members = [];
   /// Why the member list is empty, so the dropdowns do not just look empty.
   String? _membersError;
@@ -41,8 +45,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   String? _error;
   String? _notice;
 
-  final _rejectReasonController = TextEditingController();
   final _recountReasonController = TextEditingController();
+  final _rejectReasonController = TextEditingController();
   String? _targetUserId;
   String? _secondCounterUserId;
   /// Which counter's number the owner makes official on a conflicting row.
@@ -56,8 +60,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
 
   @override
   void dispose() {
-    _rejectReasonController.dispose();
     _recountReasonController.dispose();
+    _rejectReasonController.dispose();
     super.dispose();
   }
 
@@ -96,6 +100,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
         _members = members;
         _membersError = membersError;
         _histories = histories;
+        _historyPage = 1;
       });
     } catch (e) {
       if (!mounted) return;
@@ -251,48 +256,224 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: SafeArea(
-        child: _isLoading
-            ? const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
-                ),
-              )
-            : item == null
-                ? Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: MessageBanner(
-                      message: _error ?? 'Không tìm thấy dòng kiểm kê.',
-                      isError: true,
-                    ),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      if (_error != null) MessageBanner(message: _error!, isError: true),
-                      if (_notice != null) MessageBanner(message: _notice!),
-                      _buildItemCard(item, audit),
-                      if (item.countAgreement != CountAgreement.single)
-                        _buildDualCountCard(item),
-                      if (audit?.status == AuditStatus.inProgress &&
-                          (item.itemStatus == AuditItemStatus.pendingApproval ||
-                              item.countAgreement == CountAgreement.conflict) &&
-                          AuthService.hasPermission(AppPermissions.auditApproveItem))
-                        _buildReviewCard(),
-                      if (audit?.status == AuditStatus.inProgress &&
-                          item.countAgreement == CountAgreement.conflict &&
-                          AuthService.hasPermission(AppPermissions.auditApproveItem))
-                        _buildRecountCard(),
-                      if ((audit?.status == AuditStatus.inProgress ||
-                              audit?.status == AuditStatus.draft) &&
-                          item.itemStatus == AuditItemStatus.inProgress &&
-                          AuthService.hasPermission(AppPermissions.auditCreate))
-                        _buildReassignCard(item),
-                    ],
-                  ),
+      body: Column(
+        children: [
+          if (_error != null && !_isLoading && item != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: MessageBanner(
+                message: _error!,
+                isError: true,
+                onDismiss: () => setState(() => _error = null),
+              ),
+            ),
+          Expanded(
+            child: SafeArea(
+              child: _isLoading
+                  ? const Center(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+                      ),
+                    )
+                  : item == null
+                      ? Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: MessageBanner(
+                            message: _error ?? 'Không tìm thấy dòng kiểm kê.',
+                            isError: true,
+                          ),
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            if (_notice != null) MessageBanner(message: _notice!),
+                            _buildItemCard(item, audit),
+                            if (item.countAgreement != CountAgreement.single)
+                              _buildDualCountCard(item),
+                            if (audit?.status == AuditStatus.inProgress &&
+                                (item.itemStatus == AuditItemStatus.pendingApproval ||
+                                    item.countAgreement == CountAgreement.conflict) &&
+                                AuthService.hasPermission(AppPermissions.auditApproveItem))
+                              _buildReviewCard(),
+                            if ((audit?.status == AuditStatus.inProgress ||
+                                    audit?.status == AuditStatus.draft) &&
+                                item.itemStatus == AuditItemStatus.inProgress &&
+                                AuthService.hasPermission(AppPermissions.auditCreate))
+                              _buildReassignCard(item),
+                            if (audit?.status == AuditStatus.inProgress &&
+                                item.countAgreement == CountAgreement.conflict &&
+                                AuthService.hasPermission(AppPermissions.auditApproveItem))
+                              _buildRecountCard(),
+                            _buildHistoryCard(),
+                          ],
+                        ),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildHistoryCard() {
+    if (_histories.isEmpty) return const SizedBox.shrink();
+    final totalPages = math.max(1, (_histories.length / _historyPageSize).ceil());
+    final page = math.min(_historyPage, totalPages);
+    final visible = _histories
+        .skip((page - 1) * _historyPageSize)
+        .take(_historyPageSize)
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Lịch sử dòng',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.primary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Mỗi lần được duyệt, từ chối hoặc yêu cầu đếm lại đều được ghi lại kèm số của '
+                'từng người kiểm kê.',
+                style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+              ),
+              const SizedBox(height: 8),
+              ...visible.map(
+                (history) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.background,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${history.action.label} • lần ${history.revision}'
+                          '${history.createdAt == null ? '' : ' • ${formatDateTime(history.createdAt)}'}'
+                          '${history.actor == null ? '' : ' • ${history.actor!.name}'}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Số của dòng lúc đó: ${history.countedQty} dùng được'
+                          '${history.countedDamagedQty > 0 ? ', ${history.countedDamagedQty} hàng hỏng' : ''}'
+                          ' (tồn khi bắt đầu: ${history.snapshotQty})',
+                          style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                        ),
+                        for (final count in history.counts)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: _HistoryEmployeeCard(
+                              count: count,
+                              images: history.images,
+                              lotExpirationDate: history.lotExpirationDate,
+                              lotManufacturingDate: history.lotManufacturingDate,
+                            ),
+                          ),
+                        // The reason sits below the numbers and the photos.
+                        if (history.reason != null && history.reason!.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppTheme.warningBg,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppTheme.warning.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Lý do ${history.action.label.toLowerCase()}',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.warning,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  history.reason!,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppTheme.warning,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (totalPages > 1) ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Trang $page/$totalPages',
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                    ),
+                    Row(
+                      children: [
+                        OutlinedButton(
+                          onPressed: page <= 1
+                              ? null
+                              : () => setState(() => _historyPage = page - 1),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: const Text('Trước', style: TextStyle(fontSize: 11.5)),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: page >= totalPages
+                              ? null
+                              : () => setState(() => _historyPage = page + 1),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: const Text('Sau', style: TextStyle(fontSize: 11.5)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -421,8 +602,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // The row's own reason belongs to the first counter, so every counter's reason and
-          // broken goods are listed here. A staff member only ever sees their own.
           if (item.counterDetails.isNotEmpty)
             for (final detail in item.counterDetails) ...[
               Container(
@@ -450,44 +629,48 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                         'Hàng hỏng: ${detail.countedDamagedQty} sản phẩm hư hỏng',
                         style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                       ),
-                    // The dates of this counter. Both are always shown: a date the counter kept is
-                    // the lot's own value in the normal ink, a corrected one stands out.
-                    Builder(builder: (context) {
-                      final count = item.counts
-                          .where((count) => count.counterUserId == detail.counterUserId)
-                          .firstOrNull;
-                      return Text.rich(
-                        TextSpan(
-                          children: [
-                            const TextSpan(text: 'Ngày: HSD '),
-                            TextSpan(
-                              text: formatDay(count?.newLotExpirationDate ?? item.lotExpirationDate),
-                              style: TextStyle(
-                                color: count?.newLotExpirationDate != null
-                                    ? AppTheme.warning
-                                    : AppTheme.primary,
-                                fontWeight: count?.newLotExpirationDate != null
-                                    ? FontWeight.w700
-                                    : FontWeight.normal,
+                    Builder(
+                      builder: (context) {
+                        final count = item.counts
+                            .where((count) => count.counterUserId == detail.counterUserId)
+                            .firstOrNull;
+                        return Text.rich(
+                          TextSpan(
+                            children: [
+                              const TextSpan(text: 'Ngày: HSD '),
+                              TextSpan(
+                                text: formatDay(
+                                  count?.newLotExpirationDate ?? item.lotExpirationDate,
+                                ),
+                                style: TextStyle(
+                                  color: count?.newLotExpirationDate != null
+                                      ? AppTheme.warning
+                                      : AppTheme.primary,
+                                  fontWeight: count?.newLotExpirationDate != null
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                ),
                               ),
-                            ),
-                            const TextSpan(text: ' • NSX '),
-                            TextSpan(
-                              text: formatDay(count?.newLotManufacturingDate ?? item.lotManufacturingDate),
-                              style: TextStyle(
-                                color: count?.newLotManufacturingDate != null
-                                    ? AppTheme.warning
-                                    : AppTheme.primary,
-                                fontWeight: count?.newLotManufacturingDate != null
-                                    ? FontWeight.w700
-                                    : FontWeight.normal,
+                              const TextSpan(text: ' • NSX '),
+                              TextSpan(
+                                text: formatDay(
+                                  count?.newLotManufacturingDate ?? item.lotManufacturingDate,
+                                ),
+                                style: TextStyle(
+                                  color: count?.newLotManufacturingDate != null
+                                      ? AppTheme.warning
+                                      : AppTheme.primary,
+                                  fontWeight: count?.newLotManufacturingDate != null
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                      );
-                    }),
+                            ],
+                          ),
+                          style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                        );
+                      },
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       detail.discrepancyReason?.isNotEmpty == true
@@ -500,7 +683,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               ),
             ],
           if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty) ...[
-            const SizedBox(height: 12),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
@@ -526,119 +708,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                   Text(
                     item.rejectionReason!,
                     style: const TextStyle(fontSize: 12.5, color: AppTheme.danger),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (_histories.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Lịch sử dòng',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'Mỗi lần được duyệt, từ chối hoặc yêu cầu đếm lại đều được ghi lại kèm số của '
-                    'từng người kiểm kê.',
-                    style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
-                  ),
-                  const SizedBox(height: 8),
-                  ..._histories.map(
-                    (history) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.background,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppTheme.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${history.action.label} • lần ${history.revision}'
-                              '${history.createdAt == null ? '' : ' • ${formatDateTime(history.createdAt)}'}'
-                              '${history.actor == null ? '' : ' • ${history.actor!.name}'}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Số của dòng lúc đó: ${history.countedQty} dùng được'
-                              '${history.countedDamagedQty > 0 ? ', ${history.countedDamagedQty} hàng hỏng' : ''}'
-                              ' (tồn khi bắt đầu: ${history.snapshotQty})',
-                              style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
-                            ),
-                            for (final count in history.counts)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: _HistoryEmployeeCard(
-                                  count: count,
-                                  images: history.images,
-                                  lotExpirationDate: history.lotExpirationDate,
-                                  lotManufacturingDate: history.lotManufacturingDate,
-                                ),
-                              ),
-                            // The reason sits below the numbers and the photos.
-                            if (history.reason != null && history.reason!.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.warningBg,
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: AppTheme.warning.withValues(alpha: 0.3),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Lý do ${history.action.label.toLowerCase()}',
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.warning,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      history.reason!,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppTheme.warning,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -718,9 +787,9 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                     onPressed: _isActing
                         ? null
                         : () => setState(() {
-                              _isRejecting = false;
-                              _error = null;
-                            }),
+                            _isRejecting = false;
+                            _error = null;
+                          }),
                     child: const Text('Hủy'),
                   ),
                 ),
@@ -829,14 +898,15 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                   onPressed: _isActing
                       ? null
                       : () => setState(() {
-                            _isRejecting = true;
-                            _error = null;
-                          }),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.danger,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                          _isRejecting = true;
+                          _error = null;
+                        }),
+                  style: OutlinedButton.styleFrom(foregroundColor: AppTheme.danger),
+                  child: const Text(
+                    'Trả lại',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  child: const Text('Từ chối'),
                 ),
               ),
             ],

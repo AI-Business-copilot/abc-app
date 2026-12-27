@@ -128,12 +128,12 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
           ManagementStatCard(
               label: 'Lợi nhuận',
               value: _money(data.profitCents),
-              valueColor: const Color(0xFF4F46E5),
+              valueColor: AppTheme.pastelLavenderInk,
               icon: Icons.savings_outlined),
           ManagementStatCard(
               label: 'Giá vốn',
               value: _money(data.cogsCents),
-              valueColor: const Color(0xFFB45309),
+              valueColor: AppTheme.pastelCreamInk,
               icon: Icons.inventory_2_outlined),
         ]),
         const SizedBox(height: 8),
@@ -151,8 +151,9 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
       child: Column(
         children: [
@@ -187,8 +188,9 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
       child: Column(
         children: [

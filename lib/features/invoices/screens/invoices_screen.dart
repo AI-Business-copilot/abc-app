@@ -209,28 +209,47 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   Widget _buildSearch() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      color: AppTheme.surface,
-      child: TextField(
-        controller: _searchController,
-        textInputAction: TextInputAction.search,
-        onChanged: _onSearchChanged,
-        onSubmitted: (value) {
-          _debounce?.cancel();
-          setState(() => _keyword = value.trim());
-          _load();
-        },
-        decoration: InputDecoration(
-          hintText: 'Tìm mã hóa đơn, tên khách hoặc số điện thoại',
-          prefixIcon: const Icon(Icons.search_rounded, size: 19),
-          suffixIcon: _searchController.text.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 17),
-                  tooltip: 'Xóa tìm kiếm',
-                  onPressed: _clearSearch,
-                ),
-          isDense: true,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      color: AppTheme.background,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+          boxShadow: AppTheme.softShadow,
+        ),
+        child: TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: _onSearchChanged,
+          onSubmitted: (value) {
+            _debounce?.cancel();
+            setState(() => _keyword = value.trim());
+            _load();
+          },
+          decoration: InputDecoration(
+            hintText: 'Tìm mã hóa đơn, tên khách hoặc số điện thoại',
+            prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppTheme.muted),
+            suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 17),
+                    tooltip: 'Xóa tìm kiếm',
+                    onPressed: _clearSearch,
+                  ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              borderSide: const BorderSide(color: AppTheme.accent, width: 1.5),
+            ),
+            isDense: true,
+          ),
         ),
       ),
     );
@@ -238,7 +257,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   Widget _buildFilters() {
     return Container(
-      color: AppTheme.surface,
+      color: AppTheme.background,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -467,20 +486,20 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
       child: Container(
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: active ? AppTheme.accent : AppTheme.background,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: active ? AppTheme.accent : AppTheme.border),
+          color: active ? AppTheme.primary : AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+          border: Border.all(color: active ? AppTheme.primary : AppTheme.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 11.5,
-            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w600,
             color: active ? Colors.white : AppTheme.muted,
           ),
         ),
@@ -492,12 +511,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   Widget _buildSummaryBar() {
     final summary = _page.summary;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-      padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.border),
+        color: AppTheme.pastelMint,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
       ),
       child: Row(
         children: [
@@ -656,9 +674,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       color: AppTheme.accent,
       onRefresh: () => _load(),
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
         itemCount: _page.items.length + (_page.hasMore ? 1 : 0),
-        separatorBuilder: (context, index) => const SizedBox(height: 8),
+        separatorBuilder: (context, index) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           if (index == _page.items.length) {
             return Padding(
@@ -689,17 +707,22 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         ? invoice.customerDisplayName
         : '${invoice.customerDisplayName} · ${invoice.customerPhone}';
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.border),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
-      child: InkWell(
-        onTap: () => _openDetail(invoice),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openDetail(invoice),
+          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -759,6 +782,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
