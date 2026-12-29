@@ -40,13 +40,11 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   String? _membersError;
   bool _isLoading = true;
   bool _isActing = false;
-  bool _isRejecting = false;
   bool _isRecounting = false;
   String? _error;
   String? _notice;
 
   final _recountReasonController = TextEditingController();
-  final _rejectReasonController = TextEditingController();
   String? _targetUserId;
   String? _secondCounterUserId;
   /// Which counter's number the owner makes official on a conflicting row.
@@ -61,7 +59,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   @override
   void dispose() {
     _recountReasonController.dispose();
-    _rejectReasonController.dispose();
     super.dispose();
   }
 
@@ -145,36 +142,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
     }
   }
 
-  Future<void> _reject() async {
-    final reason = _rejectReasonController.text.trim();
-    if (reason.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do để nhân viên biết cần đếm lại gì.');
-      return;
-    }
-    if (reason.length > 100) {
-      setState(() => _error = 'Lý do không được dài quá 100 ký tự.');
-      return;
-    }
-    setState(() {
-      _isActing = true;
-      _error = null;
-    });
-    try {
-      await _service.rejectItem(widget.auditId, widget.itemId, reason);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã trả dòng kiểm kê lại cho nhân viên để đếm lại')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = apiErrorMessage(e));
-    } finally {
-      if (mounted) setState(() => _isActing = false);
-    }
-  }
-
-  /// The owner sends a conflicting row back to BOTH counters so they count again.
+  /// The owner sends a submitted row back to BOTH counters so they count again.
+  /// Agreed rows use the reject endpoint, which resets both counters; conflict rows use recount.
   Future<void> _requestRecount() async {
     final reason = _recountReasonController.text.trim();
     if (reason.isEmpty) {
@@ -190,7 +159,11 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       _error = null;
     });
     try {
-      await _service.requestRecount(widget.auditId, widget.itemId, reason);
+      if (_item?.countAgreement == CountAgreement.conflict) {
+        await _service.requestRecount(widget.auditId, widget.itemId, reason);
+      } else {
+        await _service.rejectItem(widget.auditId, widget.itemId, reason);
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -303,7 +276,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                                 AuthService.hasPermission(AppPermissions.auditCreate))
                               _buildReassignCard(item),
                             if (audit?.status == AuditStatus.inProgress &&
-                                item.countAgreement == CountAgreement.conflict &&
+                                item.itemStatus == AuditItemStatus.pendingApproval &&
                                 AuthService.hasPermission(AppPermissions.auditApproveItem))
                               _buildRecountCard(),
                             _buildHistoryCard(),
@@ -753,65 +726,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
   }
 
   Widget _buildReviewCard() {
-    if (_isRejecting) {
-      return Container(
-        margin: const EdgeInsets.only(top: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppTheme.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Vì sao trả lại kết quả đếm này? *',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _rejectReasonController,
-              maxLines: 3,
-              maxLength: 100,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(
-                hintText: 'Ví dụ: vui lòng đếm lại kệ B2, số lượng có vẻ quá thấp.',
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _isActing
-                        ? null
-                        : () => setState(() {
-                            _isRejecting = false;
-                            _error = null;
-                          }),
-                    child: const Text('Hủy'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: _isActing ? null : _reject,
-                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
-                    child: const Text(
-                      'Trả lại để đếm lại',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(14),
@@ -880,36 +794,16 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               ),
           ],
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _isActing ? null : _approve,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.success,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: const Text('Duyệt'),
-                ),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isActing ? null : _approve,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.success,
+                padding: const EdgeInsets.symmetric(vertical: 12),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _isActing
-                      ? null
-                      : () => setState(() {
-                          _isRejecting = true;
-                          _error = null;
-                        }),
-                  style: OutlinedButton.styleFrom(foregroundColor: AppTheme.danger),
-                  child: const Text(
-                    'Trả lại',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ],
+              child: const Text('Duyệt'),
+            ),
           ),
         ],
       ),
@@ -1149,7 +1043,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
     );
   }
 
-  /// The owner's resolution for a conflicting row: send both counters back for a recount.
+  /// The owner sends both counters back for a recount, whether their numbers agreed or not.
   Widget _buildRecountCard() {
     if (_isRecounting) {
       return Container(
@@ -1174,7 +1068,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               maxLength: 100,
               style: const TextStyle(fontSize: 14),
               decoration: const InputDecoration(
-                hintText: 'Ví dụ: hai bên đếm khác nhau, đếm lại kệ B2 cho khớp.',
+                hintText: 'Ví dụ: vui lòng kiểm kê lại kệ B2 cho chắc chắn.',
               ),
             ),
             const SizedBox(height: 8),
@@ -1218,12 +1112,12 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Hai người có số liệu khác nhau',
+            'Yêu cầu kiểm kê lại',
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.danger),
           ),
           const SizedBox(height: 4),
           const Text(
-            'Bạn là người quyết định. Cho cả hai kiểm kê đếm lại từ đầu, hoặc dùng số liệu hiện tại để duyệt.',
+            'Cho cả hai người kiểm kê đếm lại từ đầu. Hai số liệu cũ sẽ được lưu vào lịch sử.',
             style: TextStyle(fontSize: 11.5, color: AppTheme.danger),
           ),
           const SizedBox(height: 12),

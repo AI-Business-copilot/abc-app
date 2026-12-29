@@ -4,6 +4,7 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/core/widgets/image_viewer.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
+import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/screens/scrap_dossier_screen.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
@@ -351,6 +352,19 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         actions: [
           // The dossier can only be written for an approved order, so it is offered in the
           // header only then, the same gate as web.
+          if (order != null && order.lotItemId != null && order.lotItemId!.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => LotsAndScrapScreen(
+                    initialTab: 0,
+                    focusLotItemId: order.lotItemId,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.inventory_2_outlined, size: 16),
+              label: const Text('Xem lô hàng', style: TextStyle(fontSize: 12.5)),
+            ),
           if (order != null && order.status == ScrapStatus.completed)
             TextButton.icon(
               onPressed: () => _openDossier(),
@@ -394,7 +408,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                       _buildInfoCard(order),
                       const SizedBox(height: 12),
                       if (order.countHint != null ||
-                          (order.counts?.isNotEmpty ?? false) ||
+                          (order.counts.isNotEmpty) ||
                           order.createdByUser != null) ...[
                         const SizedBox(height: 12),
                         _buildCounterCards(order),

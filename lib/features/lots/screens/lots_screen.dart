@@ -1074,7 +1074,7 @@ class _LotRowState extends State<_LotRow> {
                 ),
               ],
             ),
-            if (lot.scrapOrder != null)
+            if (lot.scrapOrder != null && lot.scrapOrder!.status != 'COMPLETED')
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(

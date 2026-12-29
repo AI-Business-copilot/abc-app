@@ -197,7 +197,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
             ),
             const SizedBox(height: 12),
             LotHandlingPanel(lot: lot, onCreateScrap: canCreateScrap ? _createScrapOrder : null),
-            if (lot.scrapOrder != null) ...[
+            if (lot.scrapOrder != null && lot.scrapOrder!.status != 'COMPLETED') ...[
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(14),
