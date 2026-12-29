@@ -55,10 +55,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openInventoryTarget(InventoryTarget target) async {
     setState(() {
-      _currentIndex = target.tab;
-      _visited.add(target.tab);
-      if (target.lotsFocusId != null) _lotsFocusId = target.lotsFocusId;
-      _lotsTabIndex = target.scrapId != null ? 1 : 0;
+      if (target.tab == 3) {
+        _currentIndex = target.tab;
+        _visited.add(target.tab);
+        if (target.lotsFocusId != null) _lotsFocusId = target.lotsFocusId;
+        _lotsTabIndex = target.scrapId != null ? 1 : 0;
+      }
     });
     await target.open(context);
   }
@@ -353,7 +355,6 @@ class _HomeScreenState extends State<HomeScreen> {
               _visited.add(idx);
             });
           },
-          notificationButton: NotificationButton(onOpen: _openInventoryTarget),
         );
       case 1:
         return const ProductCatalogTab();
@@ -374,8 +375,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.background,
+        title: const Text('ABC Copilot'),
+        actions: [NotificationButton(onOpen: _openInventoryTarget)],
+      ),
       extendBody: true,
-      body: _buildBody(),
+      body: SafeArea(top: false, bottom: false, child: _buildBody()),
       floatingActionButton: Container(
         width: 58,
         height: 58,

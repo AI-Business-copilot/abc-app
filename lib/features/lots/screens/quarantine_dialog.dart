@@ -103,8 +103,8 @@ class _QuarantineDialogState extends State<_QuarantineDialog> {
           : 'Chỉ còn $_onShelf đơn vị trên kệ chưa cách ly.');
       return;
     }
-    if (_noteController.text.length > 500) {
-      setState(() => _error = 'Ghi chú tối đa 500 ký tự.');
+    if (_noteController.text.length > 100) {
+      setState(() => _error = 'Ghi chú tối đa 100 ký tự.');
       return;
     }
     setState(() {
@@ -225,7 +225,7 @@ class _QuarantineDialogState extends State<_QuarantineDialog> {
               const SizedBox(height: 8),
               TextField(
                 controller: _noteController,
-                maxLength: 500,
+                maxLength: 100,
                 enabled: !_busy,
                 decoration: InputDecoration(
                   labelText: 'Ghi chú (không bắt buộc)',

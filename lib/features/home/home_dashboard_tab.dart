@@ -37,14 +37,12 @@ class HomeDashboardTab extends StatefulWidget {
   final String businessName;
   final VoidCallback onOpenMenu;
   final ValueChanged<int> onSelectTab;
-  final Widget? notificationButton;
 
   const HomeDashboardTab({
     super.key,
     required this.businessName,
     required this.onOpenMenu,
     required this.onSelectTab,
-    this.notificationButton,
   });
 
   @override
@@ -206,7 +204,6 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  if (widget.notificationButton != null) widget.notificationButton!,
                   SoftIconButton(
                     icon: Icons.menu_rounded,
                     tooltip: 'Menu nhanh & Tài khoản',

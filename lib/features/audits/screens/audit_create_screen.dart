@@ -291,7 +291,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
               TextField(
                 controller: _noteController,
                 maxLines: 3,
-                maxLength: 1000,
+                maxLength: 100,
                 style: const TextStyle(fontSize: 14),
                 decoration: const InputDecoration(
                   hintText: 'Ví dụ: kiểm kê kho trước giờ đóng cửa',

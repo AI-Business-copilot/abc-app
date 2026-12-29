@@ -14,9 +14,15 @@ import 'package:abc_app/features/audits/services/audits_service.dart';
 
 /// F07 — the audit detail: header stats plus the list of rows.
 class AuditDetailScreen extends StatefulWidget {
-  const AuditDetailScreen({super.key, required this.auditId});
+  const AuditDetailScreen({
+    super.key,
+    required this.auditId,
+    this.initialItemId,
+  });
 
   final String auditId;
+  /// When opened from a notification about one assigned row, that row's detail screen is shown.
+  final String? initialItemId;
 
   @override
   State<AuditDetailScreen> createState() => _AuditDetailScreenState();
@@ -40,6 +46,8 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
   String? _error;
   String? _notice;
   RealtimeHandle? _realtime;
+  bool _initialItemScrolled = false;
+  final _initialItemKey = GlobalKey();
 
   @override
   void initState() {
@@ -114,6 +122,27 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
     } finally {
       if (mounted && !silent) setState(() => _isLoading = false);
     }
+    if (mounted) _scrollToInitialItem();
+  }
+
+  /// A notification can point at one assigned row: bring it into view once the list loads.
+  void _scrollToInitialItem() {
+    final itemId = widget.initialItemId;
+    if (itemId == null || _initialItemScrolled || _isLoading || _error != null) return;
+    if (!_items.any((item) => item.id == itemId)) return;
+    _initialItemScrolled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _initialItemKey.currentContext;
+      if (context != null) {
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
@@ -279,6 +308,8 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: _AuditItemCard(
+                                key: item.id == widget.initialItemId ? _initialItemKey : null,
+                                highlighted: item.id == widget.initialItemId,
                                 item: item,
                                 audit: audit,
                                 members: _members,
@@ -771,12 +802,14 @@ class _Stat extends StatelessWidget {
 
 class _AuditItemCard extends StatelessWidget {
   const _AuditItemCard({
+    super.key,
     required this.item,
     required this.audit,
     required this.members,
     required this.onChanged,
     this.onDelete,
     this.onAssign,
+    this.highlighted = false,
   });
 
   final StockAuditItem item;
@@ -788,6 +821,8 @@ class _AuditItemCard extends StatelessWidget {
   final VoidCallback? onDelete;
   /// Set for a row the owner may hand to two counters.
   final VoidCallback? onAssign;
+  /// True for the row a notification pointed at.
+  final bool highlighted;
 
   /// The name of a counter. The row usually carries it, but when only the id is sent the member
   /// list fills it in, so the owner never reads a bare "—" for someone who is assigned.
@@ -850,9 +885,12 @@ class _AuditItemCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: highlighted ? AppTheme.warningBg : AppTheme.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.border),
+        border: Border.all(
+          color: highlighted ? AppTheme.warning : AppTheme.border,
+          width: highlighted ? 1.5 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

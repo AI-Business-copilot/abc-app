@@ -344,7 +344,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: _causeDetailController,
-                maxLength: 500,
+                maxLength: 100,
                 style: const TextStyle(fontSize: 14),
                 decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng'),
               ),

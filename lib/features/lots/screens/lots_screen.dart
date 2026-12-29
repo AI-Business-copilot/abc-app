@@ -50,6 +50,9 @@ class _LotsScreenState extends State<LotsScreen> {
   String? _lastFocus;
   /// The focus the last request carried, so a plain reload does not repeat it.
   String? _askedFocus;
+  /// The focused lot already scrolled into view, so refreshes do not yank the list back.
+  String? _scrolledLotId;
+  final _highlightLotKey = GlobalKey();
 
   /// The tree opens closed: the staff sees the products, then opens the one they need. This
   /// records the explicit toggles, per product and per SKU.
@@ -113,6 +116,7 @@ class _LotsScreenState extends State<LotsScreen> {
           onToggleProduct: () => _toggle(product.id, _productOpen(product)),
           onToggleSku: (sku) => _toggle(_skuKey(product, sku), _skuOpen(product, sku)),
           highlightLotId: _highlightLotId,
+          highlightLotKey: _highlightLotKey,
           onOpenLot: (lot) async {
             await Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => LotDetailScreen(lotItem: lot)),
@@ -219,6 +223,7 @@ class _LotsScreenState extends State<LotsScreen> {
     if (widget.focusLotItemId != oldWidget.focusLotItemId) {
       _lastFocus = widget.focusLotItemId;
       _focusMissing = false;
+      _scrolledLotId = null;
       _load();
     }
   }
@@ -291,12 +296,32 @@ class _LotsScreenState extends State<LotsScreen> {
         }
         if (silent) _error = null;
       });
+      _scrollToHighlightedLot();
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = apiErrorMessage(e));
     } finally {
       if (mounted && !silent) setState(() => _isLoading = false);
     }
+  }
+
+  /// Bring the lot a notification pointed at into the middle of the list, once per value.
+  void _scrollToHighlightedLot() {
+    final lotId = _highlightLotId;
+    if (lotId == null || _scrolledLotId == lotId || _isLoading) return;
+    _scrolledLotId = lotId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _highlightLotKey.currentContext;
+      if (context != null) {
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   /// The needle of the search, in lower case.
@@ -651,6 +676,7 @@ class _ProductCard extends StatelessWidget {
     required this.onChanged,
     required this.onPrint,
     this.highlightLotId,
+    this.highlightLotKey,
   });
 
   final ProductLotGroup product;
@@ -665,6 +691,8 @@ class _ProductCard extends StatelessWidget {
   final void Function(LotItem lot) onPrint;
   /// The lot a notification points at, drawn with an accent so it is easy to spot.
   final String? highlightLotId;
+  /// The key of the highlighted lot row, used to scroll it into view.
+  final GlobalKey? highlightLotKey;
 
   @override
   Widget build(BuildContext context) {
@@ -738,6 +766,7 @@ class _ProductCard extends StatelessWidget {
                         onChanged: onChanged,
                         onPrint: onPrint,
                         highlightLotId: highlightLotId,
+                        highlightLotKey: highlightLotKey,
                       ),
                     )
                     .toList(),
@@ -761,6 +790,7 @@ class _SkuCard extends StatelessWidget {
     required this.onChanged,
     required this.onPrint,
     this.highlightLotId,
+    this.highlightLotKey,
   });
 
   final ProductSkuLots sku;
@@ -772,6 +802,7 @@ class _SkuCard extends StatelessWidget {
   final Future<void> Function(String message) onChanged;
   final void Function(LotItem lot) onPrint;
   final String? highlightLotId;
+  final GlobalKey? highlightLotKey;
 
   @override
   Widget build(BuildContext context) {
@@ -826,6 +857,7 @@ class _SkuCard extends StatelessWidget {
               (lot) => _LotRow(
                 lot: lot,
                 highlighted: lot.id == highlightLotId,
+                highlightKey: lot.id == highlightLotId ? highlightLotKey : null,
                 onTap: () => onOpenLot(lot),
                 onCreateScrap: () => onCreateScrap(lot),
                 onAssignTask: () => onAssignTask(lot),
@@ -849,6 +881,7 @@ class _LotRow extends StatefulWidget {
     required this.onChanged,
     required this.onPrint,
     this.highlighted = false,
+    this.highlightKey,
   });
 
   final LotItem lot;
@@ -861,6 +894,8 @@ class _LotRow extends StatefulWidget {
   final VoidCallback onPrint;
   /// True for the lot a notification pointed at.
   final bool highlighted;
+  /// The key of the highlighted lot row, used to scroll it into view.
+  final GlobalKey? highlightKey;
 
   @override
   State<_LotRow> createState() => _LotRowState();
@@ -947,6 +982,7 @@ class _LotRowState extends State<_LotRow> {
         _canQuarantine && !blocked && !lot.scrapOrderBlocksNew && (handling?.canQuarantine ?? false);
 
     return InkWell(
+      key: widget.highlightKey,
       onTap: widget.onTap,
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),

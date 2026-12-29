@@ -79,7 +79,7 @@ class _DisposalFieldsState extends State<DisposalFields> {
           const SizedBox(height: 12),
           TextFormField(
             initialValue: widget.causeDetail,
-            maxLength: 500,
+            maxLength: 100,
             enabled: !widget.disabled,
             decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng'),
             onChanged: widget.onCauseDetailChanged,
@@ -128,7 +128,7 @@ class DisposalValidation {
     if (causeCode!.needsDetail && detail.isEmpty) {
       return 'Vui lòng nhập chi tiết lý do hư hỏng.';
     }
-    if (detail.length > 500) return 'Chi tiết lý do hư hỏng tối đa 500 ký tự.';
+    if (detail.length > 100) return 'Chi tiết lý do hư hỏng tối đa 100 ký tự.';
     return null;
   }
 

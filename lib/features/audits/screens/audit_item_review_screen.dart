@@ -151,8 +151,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       setState(() => _error = 'Vui lòng nhập lý do để nhân viên biết cần đếm lại gì.');
       return;
     }
-    if (reason.length > 1000) {
-      setState(() => _error = 'Lý do không được dài quá 1000 ký tự.');
+    if (reason.length > 100) {
+      setState(() => _error = 'Lý do không được dài quá 100 ký tự.');
       return;
     }
     setState(() {
@@ -181,8 +181,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
       setState(() => _error = 'Vui lòng nhập lý do để cả hai người kiểm kê biết cần đếm lại gì.');
       return;
     }
-    if (reason.length > 1000) {
-      setState(() => _error = 'Lý do không được dài quá 1000 ký tự.');
+    if (reason.length > 100) {
+      setState(() => _error = 'Lý do không được dài quá 100 ký tự.');
       return;
     }
     setState(() {
@@ -773,7 +773,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             TextField(
               controller: _rejectReasonController,
               maxLines: 3,
-              maxLength: 1000,
+              maxLength: 100,
               style: const TextStyle(fontSize: 14),
               decoration: const InputDecoration(
                 hintText: 'Ví dụ: vui lòng đếm lại kệ B2, số lượng có vẻ quá thấp.',
@@ -1171,7 +1171,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             TextField(
               controller: _recountReasonController,
               maxLines: 3,
-              maxLength: 1000,
+              maxLength: 100,
               style: const TextStyle(fontSize: 14),
               decoration: const InputDecoration(
                 hintText: 'Ví dụ: hai bên đếm khác nhau, đếm lại kệ B2 cho khớp.',

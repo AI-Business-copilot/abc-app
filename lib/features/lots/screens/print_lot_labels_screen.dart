@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/pdf/pdf_fonts.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
@@ -66,6 +67,9 @@ enum _A4Orientation {
 }
 
 class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
+  static const _prefsLabelSize = 'abc.lot-label.print.label-size';
+  static const _prefsOrientation = 'abc.lot-label.print.a4-orientation';
+
   late final Map<String, int> _quantities = {
     for (final lot in widget.lots) lot.id: 1,
   };
@@ -84,6 +88,27 @@ class _PrintLotLabelsScreenState extends State<PrintLotLabelsScreen> {
       if (!mounted || name == null || name.isEmpty) return;
       setState(() => _shopName = name);
     });
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final sizeIndex = prefs.getInt(_prefsLabelSize);
+    setState(() {
+      if (sizeIndex != null && sizeIndex >= 0 && sizeIndex < _LabelSize.values.length) {
+        _labelSize = _LabelSize.values[sizeIndex];
+      }
+      _orientation = prefs.getBool(_prefsOrientation) == true
+          ? _A4Orientation.portrait
+          : _A4Orientation.landscape;
+    });
+  }
+
+  Future<void> _savePreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefsLabelSize, _labelSize.index);
+    await prefs.setBool(_prefsOrientation, _orientation == _A4Orientation.portrait);
   }
 
   /// The labels that actually go on the paper: one per copy the staff asked for.

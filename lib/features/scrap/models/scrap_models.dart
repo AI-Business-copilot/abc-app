@@ -209,10 +209,10 @@ enum ScrapCauseCode {
         return 'Hư hỏng';
       case ScrapCauseCode.damagedTransit:
         return 'Hư hỏng trong vận chuyển';
-      case ScrapCauseCode.qualityFail:
-        return 'Không đạt chất lượng';
       case ScrapCauseCode.oldStock:
         return 'Tồn kho lâu ngày';
+      default:
+        return 'Hư hỏng';
     }
   }
 }
@@ -406,6 +406,8 @@ class ScrapOrder {
   final double unitCost;
   final ScrapSource scrapSource;
   final ScrapScope scrapScope;
+  /// Whether the units came from the F07 audit-broken pool at creation. Stable after approval.
+  final bool fromAudit;
   final String? causeDetail;
 
   /// The plain-text reason of the loss. The server writes it from the cause code, so staff never
@@ -482,6 +484,7 @@ class ScrapOrder {
     required this.unitCost,
     required this.scrapSource,
     this.scrapScope = ScrapScope.lotExpired,
+    this.fromAudit = false,
     this.causeDetail,
     required this.scrapReason,
     this.causeCode,
@@ -539,6 +542,7 @@ class ScrapOrder {
       unitCost: _toDouble(json['unitCost']),
       scrapSource: ScrapSource.fromCode(json['scrapSource']?.toString()),
       scrapScope: ScrapScope.fromCode(json['scrapScope']?.toString()),
+      fromAudit: json['fromAudit'] == true,
       causeDetail: json['causeDetail']?.toString(),
       scrapReason: json['scrapReason']?.toString() ?? '',
       causeCode: ScrapCauseCode.fromCode(json['causeCode']?.toString()),
@@ -716,8 +720,9 @@ class ScrapOrderDetail extends ScrapOrder {
     super.lotItemId,
     super.scrapQty,
     required super.unitCost,
-    required super.scrapSource,
+    required     super.scrapSource,
     super.scrapScope,
+    super.fromAudit,
     super.causeDetail,
     required super.scrapReason,
     super.causeCode,
@@ -770,6 +775,7 @@ class ScrapOrderDetail extends ScrapOrder {
       unitCost: base.unitCost,
       scrapSource: base.scrapSource,
       scrapScope: base.scrapScope,
+      fromAudit: base.fromAudit,
       causeDetail: base.causeDetail,
       scrapReason: base.scrapReason,
       causeCode: base.causeCode,

@@ -980,7 +980,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
           TextField(
             controller: _reasonController,
             maxLines: 3,
-            maxLength: 1000,
+            maxLength: 100,
             style: const TextStyle(fontSize: 14),
             decoration: const InputDecoration(
               hintText: 'Ví dụ: kệ B2 bị thiếu 2 sản phẩm, đã kiểm tra lại kỹ.',
