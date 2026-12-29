@@ -132,19 +132,6 @@ enum AuditScopeType {
     }
   }
 
-  /// What the scope does, shown under the picker.
-  String get hint {
-    switch (this) {
-      case AuditScopeType.fullStore:
-        return 'Tự sinh dòng cho mọi lô hàng còn tồn kho (bỏ qua lô đã hủy hàng và lô đang cách ly).';
-      case AuditScopeType.category:
-        return 'Tự sinh dòng cho mọi lô hàng của danh mục (kèm danh mục con), bỏ qua lô đã hủy hàng và lô đang cách ly.';
-      case AuditScopeType.shelf:
-        return 'Tự sinh dòng cho mọi lô hàng đang nằm trong ô kệ đã chọn, bỏ qua lô đã hủy hàng và lô đang cách ly.';
-      case AuditScopeType.manual:
-        return 'Bạn tự chọn mặt hàng, SKU và lô cần kiểm kê. Chọn mặt hàng mà không chọn SKU thì lấy hết SKU và lô của mặt hàng đó.';
-    }
-  }
 }
 
 enum AuditItemStatus {

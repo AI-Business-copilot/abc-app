@@ -1271,11 +1271,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             'Phân công lại',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.primary),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Chuyển dòng này cho nhân viên khác khi người phụ trách đã nghỉ việc hoặc không có mặt hôm nay.',
-            style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
-          ),
           if (assigneeInactive) ...[
             const SizedBox(height: 8),
             MessageBanner(

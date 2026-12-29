@@ -181,20 +181,6 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                         if (_notice != null) MessageBanner(message: _notice!),
                         _HeaderCard(audit: audit),
                         const SizedBox(height: 12),
-                        if (audit.status == AuditStatus.draft)
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            margin: const EdgeInsets.only(bottom: 12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.background,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppTheme.border),
-                            ),
-                            child: const Text(
-                              'Đây là đợt kiểm kê nháp: nhân viên chưa thấy, nhưng các lô/SKU trong đợt đã bị khoá để F08 không lập phiếu hủy. Bạn có thể thêm, xoá dòng và xoá cả đợt cho tới khi bắt đầu kiểm kê; xoá dòng sẽ mở khoá lô tương ứng.',
-                              style: TextStyle(fontSize: 12, color: AppTheme.muted),
-                            ),
-                          ),
                         if (audit.status == AuditStatus.draft &&
                             AuthService.hasPermission(AppPermissions.auditCreate))
                           Padding(
