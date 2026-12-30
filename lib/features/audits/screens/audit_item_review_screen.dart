@@ -455,6 +455,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
 
   Widget _buildItemCard(StockAuditItem item, StockAudit? audit) {
     final diff = item.resolvedDiff;
+    final settled = item.itemStatus == AuditItemStatus.approved;
 
     // A row of a draft has not been counted yet, so it must not claim to be counting.
     final isDraftRow =
@@ -552,22 +553,22 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                 _StatCell(
                   child: _BigStat(
                     label: 'Số lượng đếm',
-                    value: '${item.countedQty}',
+                    value: settled ? '${item.countedQty}' : '—',
                     color: AppTheme.primary,
                   ),
                 ),
                 _StatCell(
                   child: _BigStat(
                     label: 'Số lượng hàng hỏng',
-                    value: '${item.countedDamagedQty}',
+                    value: settled ? '${item.countedDamagedQty}' : '—',
                     color: AppTheme.primary,
                   ),
                 ),
                 _StatCell(
                   child: _BigStat(
                     label: 'Chênh lệch',
-                    value: diff == null ? '—' : '${diff >= 0 ? '+' : ''}$diff',
-                    color: diff == null
+                    value: settled && diff != null ? '${diff >= 0 ? '+' : ''}$diff' : '—',
+                    color: !settled || diff == null
                         ? AppTheme.muted
                         : diff == 0
                             ? AppTheme.success
@@ -577,87 +578,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          if (item.counterDetails.isNotEmpty)
-            for (final detail in item.counterDetails) ...[
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.warningBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppTheme.warning.withValues(alpha: 0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Lý do kiểm kê · ${detail.counter?.name ?? 'Người kiểm kê'}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.warning,
-                      ),
-                    ),
-                    if (detail.countedDamagedQty > 0)
-                      Text(
-                        'Hàng hỏng: ${detail.countedDamagedQty} sản phẩm hư hỏng',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                      ),
-                    Builder(
-                      builder: (context) {
-                        final count = item.counts
-                            .where((count) => count.counterUserId == detail.counterUserId)
-                            .firstOrNull;
-                        return Text.rich(
-                          TextSpan(
-                            children: [
-                              const TextSpan(text: 'Ngày: HSD '),
-                              TextSpan(
-                                text: formatDay(
-                                  count?.newLotExpirationDate ?? item.lotExpirationDate,
-                                ),
-                                style: TextStyle(
-                                  color: count?.newLotExpirationDate != null
-                                      ? AppTheme.warning
-                                      : AppTheme.primary,
-                                  fontWeight: count?.newLotExpirationDate != null
-                                      ? FontWeight.w700
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                              const TextSpan(text: ' • NSX '),
-                              TextSpan(
-                                text: formatDay(
-                                  count?.newLotManufacturingDate ?? item.lotManufacturingDate,
-                                ),
-                                style: TextStyle(
-                                  color: count?.newLotManufacturingDate != null
-                                      ? AppTheme.warning
-                                      : AppTheme.primary,
-                                  fontWeight: count?.newLotManufacturingDate != null
-                                      ? FontWeight.w700
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            ],
-                          ),
-                          style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail.discrepancyReason?.isNotEmpty == true
-                          ? detail.discrepancyReason!
-                          : 'Không có lý do nào được nhập.',
-                      style: const TextStyle(fontSize: 12.5, color: AppTheme.primary),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty) ...[
             Container(
               width: double.infinity,
@@ -700,13 +620,6 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               _Field(label: 'Người kiểm kê thứ hai', value: item.secondCounter?.name ?? '—'),
               const SizedBox(height: 10),
               _Field(label: 'Người tạo', value: item.createdBy?.name ?? '—'),
-              const SizedBox(height: 10),
-              _Field(
-                label: 'Người gửi',
-                value: item.submittedBy == null
-                    ? '—'
-                    : '${item.submittedBy!.name} · ${formatDateTime(item.submittedAt)}',
-              ),
               const SizedBox(height: 10),
               _Field(
                 label: 'Người duyệt',

@@ -43,6 +43,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
 
   final _countController = TextEditingController();
   final _noteController = TextEditingController();
+  bool _showNote = false;
   final _declineController = TextEditingController();
   final List<XFile> _photos = [];
 
@@ -71,6 +72,23 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
   }
 
   bool get _canCreate => AuthService.hasPermission(AppPermissions.scrapCreate);
+
+  /// The second counter's own submitted row, not the creator's row that was written first.
+  /// Legacy rows without [ScrapOrderCount.counterUserId] fall back to the last submitted count.
+  ScrapOrderCount? _secondCount(ScrapOrderDetail order) {
+    final secondId = order.secondCounterUserId;
+    if (secondId != null && secondId.isNotEmpty) {
+      for (var i = order.counts.length - 1; i >= 0; i--) {
+        if (order.counts[i].counterUserId == secondId) return order.counts[i];
+      }
+    }
+    for (var i = order.counts.length - 1; i >= 0; i--) {
+      if (order.counts[i].counterUserId.isEmpty && order.counts[i].submittedAt != null) {
+        return order.counts[i];
+      }
+    }
+    return null;
+  }
 
   bool get _bothCounted =>
       _order.countAgreement == 'AGREED' || _order.countAgreement == 'CONFLICT';
@@ -319,6 +337,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
       );
       _countController.clear();
       _noteController.clear();
+      _showNote = false;
       _photos.clear();
       _scannedCode = null;
     }, 'Đã gửi số đếm thứ hai.');
@@ -328,7 +347,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
   Widget build(BuildContext context) {
     final order = _order;
     final myCount = _myCount;
-    final secondCount = order.counts.isEmpty ? null : order.counts.first;
+    final secondCount = _secondCount(order);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -582,12 +601,41 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               ),
             ],
             const SizedBox(height: 8),
-            TextField(
-              controller: _noteController,
-              maxLength: 100,
-              decoration: const InputDecoration(labelText: 'Ghi chú'),
-            ),
-            const SizedBox(height: 4),
+            if (!_showNote)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _showNote = true),
+                icon: const Icon(Icons.note_add_rounded, size: 18),
+                label: const Text('Thêm ghi chú'),
+              )
+            else ...[
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Ghi chú',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() {
+                      _noteController.clear();
+                      _showNote = false;
+                    }),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              TextField(
+                controller: _noteController,
+                maxLength: 100,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Ghi chú về số lượng hoặc tình trạng hàng',
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
             Row(
               children: [
                 const Expanded(

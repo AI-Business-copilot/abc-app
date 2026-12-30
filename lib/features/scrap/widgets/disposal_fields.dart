@@ -43,6 +43,16 @@ class DisposalFields extends StatefulWidget {
 }
 
 class _DisposalFieldsState extends State<DisposalFields> {
+  late bool _showDetail = widget.causeDetail.trim().isNotEmpty;
+
+  @override
+  void didUpdateWidget(DisposalFields oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.causeDetail.trim().isNotEmpty && !_showDetail) {
+      _showDetail = true;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -75,14 +85,43 @@ class _DisposalFieldsState extends State<DisposalFields> {
               .toList(),
           onChanged: widget.disabled ? null : widget.onCauseCodeChanged,
         ),
-        if (widget.causeCode?.needsDetail == true) ...[
+        if (_showDetail) ...[
           const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Chi tiết lý do hư hỏng',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                ),
+              ),
+              IconButton(
+                onPressed: widget.disabled
+                    ? null
+                    : () => setState(() {
+                          _showDetail = false;
+                          widget.onCauseDetailChanged?.call('');
+                        }),
+                icon: const Icon(Icons.close_rounded, size: 18),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
           TextFormField(
             initialValue: widget.causeDetail,
             maxLength: 100,
             enabled: !widget.disabled,
-            decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng'),
+            decoration: const InputDecoration(
+              hintText: 'Ví dụ: bị chuột gặm, móp vỏ, ôi thiu',
+            ),
             onChanged: widget.onCauseDetailChanged,
+          ),
+        ] else ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: widget.disabled ? null : () => setState(() => _showDetail = true),
+            icon: const Icon(Icons.note_add_rounded, size: 18),
+            label: const Text('Thêm chi tiết'),
           ),
         ],
         const SizedBox(height: 12),
@@ -117,17 +156,13 @@ class DisposalValidation {
     this.causeDetail = '',
   });
 
-  /// The detail of the damage, asked for the causes that mean physical damage.
   final String causeDetail;
 
-  /// The error message, or null when the fields are complete.
+  /// The error message, or null when the fields are complete. Detail is optional.
   String? get error {
     if (causeCode == null) return 'Vui lòng chọn nguyên nhân hủy hàng.';
     if (disposalMethod == null) return 'Vui lòng chọn phương thức tiêu hủy.';
     final detail = causeDetail.trim();
-    if (causeCode!.needsDetail && detail.isEmpty) {
-      return 'Vui lòng nhập chi tiết lý do hư hỏng.';
-    }
     if (detail.length > 100) return 'Chi tiết lý do hư hỏng tối đa 100 ký tự.';
     return null;
   }

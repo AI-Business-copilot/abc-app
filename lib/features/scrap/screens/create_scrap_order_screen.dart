@@ -88,7 +88,6 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       return {
         ScrapCauseCode.oldStock: 'lô hàng đã hết hạn',
         ScrapCauseCode.damaged: 'lô hàng đã hết hạn',
-        ScrapCauseCode.qualityFail: 'lô hàng đã hết hạn',
       };
     }
     return {

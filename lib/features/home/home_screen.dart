@@ -30,6 +30,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   String _businessName = 'Cửa hàng';
+  String? _userName;
   final _authService = AuthService();
   final Set<int> _visited = {0};
 
@@ -46,11 +47,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadBusinessInfo() async {
     final name = await AuthService.getActiveBusinessName();
-    if (name != null && mounted) {
-      setState(() {
-        _businessName = name;
-      });
-    }
+    final userName = await AuthService.getActiveUserName();
+    if (!mounted) return;
+    setState(() {
+      if (name != null) _businessName = name;
+      _userName = userName;
+    });
   }
 
   Future<void> _openInventoryTarget(InventoryTarget target) async {
@@ -348,6 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 0:
         return HomeDashboardTab(
           businessName: _businessName,
+          userName: _userName,
           onOpenMenu: _openQuickMenu,
           onSelectTab: (idx) {
             setState(() {

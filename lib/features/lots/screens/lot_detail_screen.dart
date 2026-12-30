@@ -101,6 +101,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     final canCreateScrap = AuthService.isStaff &&
         AuthService.hasPermission(AppPermissions.scrapCreate) &&
         !assignedToOther &&
+        !lot.isLockedForAudit &&
         !lot.scrapOrderBlocksNew &&
         (lot.damaged > 0 || lot.onHand > 0);
     // The Owner hands the lot over to one employee, who then files the scrap order.

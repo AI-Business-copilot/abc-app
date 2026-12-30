@@ -73,7 +73,7 @@ enum ScrapScope {
 
   List<ScrapCauseCode> get causes => switch (this) {
     lotExpired => [ScrapCauseCode.expired],
-    defectiveUnits => [ScrapCauseCode.damaged, ScrapCauseCode.qualityFail],
+    defectiveUnits => [ScrapCauseCode.damaged],
     sellableUnits => [ScrapCauseCode.oldStock],
   };
 }
@@ -165,7 +165,7 @@ enum ScrapCauseCode {
   qualityFail,
   oldStock;
 
-  static const selectable = [expired, oldStock, damaged, qualityFail];
+  static const selectable = [expired, oldStock, damaged];
 
   bool get needsDetail => this == damaged || this == qualityFail;
 
@@ -209,10 +209,10 @@ enum ScrapCauseCode {
         return 'Hư hỏng';
       case ScrapCauseCode.damagedTransit:
         return 'Hư hỏng trong vận chuyển';
+      case ScrapCauseCode.qualityFail:
+        return 'Không đạt chất lượng';
       case ScrapCauseCode.oldStock:
         return 'Tồn kho lâu ngày';
-      default:
-        return 'Hư hỏng';
     }
   }
 }

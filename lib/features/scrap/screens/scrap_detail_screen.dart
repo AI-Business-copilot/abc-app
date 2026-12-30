@@ -28,6 +28,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
   bool _isActing = false;
   bool _isEditing = false;
   bool _isCancelling = false;
+  bool _showRejectNote = false;
+  bool _showCancelNote = false;
   String? _error;
   String? _notice;
   /// The error of the reject / cancel forms, kept inside their own section.
@@ -98,10 +100,22 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
 
   /// The second counter's number, once they sent it.
   ///
-  /// Web shows `order.counts[0]`, so the same count is read here: both clients must show the
-  /// Owner the same number.
+  /// The creator's count row is written first when the order is created, so the second counter's
+  /// row must be picked by [ScrapOrderDetail.secondCounterUserId] rather than `counts.first`.
+  /// Legacy rows without [ScrapOrderCount.counterUserId] fall back to the last submitted count.
   ScrapOrderCount? _secondCount(ScrapOrderDetail order) {
-    return order.counts.isEmpty ? null : order.counts.first;
+    final secondId = order.secondCounterUserId;
+    if (secondId != null && secondId.isNotEmpty) {
+      for (var i = order.counts.length - 1; i >= 0; i--) {
+        if (order.counts[i].counterUserId == secondId) return order.counts[i];
+      }
+    }
+    for (var i = order.counts.length - 1; i >= 0; i--) {
+      if (order.counts[i].counterUserId.isEmpty && order.counts[i].submittedAt != null) {
+        return order.counts[i];
+      }
+    }
+    return null;
   }
 
   int _countTotal(ScrapOrderCount count) => count.countedQty + count.countedDamagedQty;
@@ -883,13 +897,41 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
             onChanged: (value) => setState(() => _reasonCode = value),
           ),
           const SizedBox(height: 10),
-          TextField(
-            controller: _rejectNoteController,
-            maxLines: 2,
-            maxLength: 100,
-            style: const TextStyle(fontSize: 14),
-            decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
-          ),
+          if (!_showRejectNote)
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _showRejectNote = true),
+              icon: const Icon(Icons.note_add_rounded, size: 18),
+              label: const Text('Thêm ghi chú'),
+            )
+          else ...[
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Ghi chú (không bắt buộc)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => setState(() {
+                    _rejectNoteController.clear();
+                    _showRejectNote = false;
+                  }),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            TextField(
+              controller: _rejectNoteController,
+              maxLines: 2,
+              maxLength: 100,
+              style: const TextStyle(fontSize: 14),
+              decoration: const InputDecoration(
+                hintText: 'Lý do từ chối bổ sung (nếu có)',
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [
@@ -916,16 +958,42 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           // was collected but never rendered, so the server always received an empty one.
           if (_isCancelling) ...[
             const SizedBox(height: 10),
-            TextField(
-              controller: _cancelNoteController,
-              maxLines: 3,
-              maxLength: 100,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(
-                labelText: 'Ghi chú (không bắt buộc, tối đa 100 ký tự)',
+            if (!_showCancelNote)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _showCancelNote = true),
+                icon: const Icon(Icons.note_add_rounded, size: 18),
+                label: const Text('Thêm ghi chú'),
+              )
+            else ...[
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Ghi chú (không bắt buộc, tối đa 100 ký tự)',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() {
+                      _cancelNoteController.clear();
+                      _showCancelNote = false;
+                    }),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 8),
+              TextField(
+                controller: _cancelNoteController,
+                maxLines: 3,
+                maxLength: 100,
+                style: const TextStyle(fontSize: 14),
+                decoration: const InputDecoration(
+                  hintText: 'Lý do hủy phiếu (nếu có)',
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(

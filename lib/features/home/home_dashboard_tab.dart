@@ -35,12 +35,14 @@ class _BentoModule {
 /// Màn hình chính dạng Bento pastel + thanh danh mục ngang (theo layout chuẩn).
 class HomeDashboardTab extends StatefulWidget {
   final String businessName;
+  final String? userName;
   final VoidCallback onOpenMenu;
   final ValueChanged<int> onSelectTab;
 
   const HomeDashboardTab({
     super.key,
     required this.businessName,
+    this.userName,
     required this.onOpenMenu,
     required this.onSelectTab,
   });
@@ -177,8 +179,8 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Chào mừng trở lại,',
+                        Text(
+                          'Chào mừng trở lại, ${widget.userName ?? ''}'.trim(),
                           style: TextStyle(
                             fontSize: 23,
                             fontWeight: FontWeight.w800,
