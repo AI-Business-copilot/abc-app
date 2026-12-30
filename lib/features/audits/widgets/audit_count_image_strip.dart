@@ -36,6 +36,7 @@ class AuditCountImageStrip extends StatefulWidget {
 class _AuditCountImageStripState extends State<AuditCountImageStrip> {
   late List<AuditItemCountImage> _images;
   bool _loading = true;
+  bool _refreshing = false;
 
   @override
   void initState() {
@@ -45,28 +46,32 @@ class _AuditCountImageStripState extends State<AuditCountImageStrip> {
   }
 
   Future<void> _load() async {
-    // When the item payload already carries signed links (e.g. the latest history round's
-    // archived photos after approval), keep them: the live endpoint returns [] for archived
-    // photos, so overwriting would hide the evidence the employee submitted.
-    if (widget.images.isNotEmpty) {
-      setState(() => _loading = false);
-      return;
-    }
+    // The links in the item payload expire after a few minutes, so always ask the server for
+    // fresh ones — including when the payload already carried archived history photos.
+    await _refresh();
+    if (!mounted) return;
+    setState(() => _loading = false);
+  }
+
+  /// Ask the server for fresh signed links and return the updated list so callers can rebuild
+  /// any open viewer with them.
+  Future<List<AuditItemCountImage>> _refresh() async {
+    if (_refreshing) return _images;
+    _refreshing = true;
     try {
       final images = await widget.service.getAuditCountImages(
         widget.auditId,
         widget.itemId,
         widget.countId,
       );
-      if (!mounted) return;
-      setState(() {
-        _images = images;
-        _loading = false;
-      });
+      if (!mounted || images.isEmpty) return _images;
+      setState(() => _images = images);
+      return images;
     } catch (_) {
-      if (!mounted) return;
-      // Keep the metadata from the item payload so the photos still show as placeholders.
-      setState(() => _loading = false);
+      // Keep the existing links/placeholders so the thumbnails stay visible.
+      return _images;
+    } finally {
+      _refreshing = false;
     }
   }
 
@@ -117,17 +122,7 @@ class _AuditCountImageStripState extends State<AuditCountImageStrip> {
                       );
                     }
                     return GestureDetector(
-                      onTap: () => ImageViewer.show(
-                        context,
-                        images: _images
-                            .map((item) => ViewerImage(
-                                  id: item.id,
-                                  url: item.url,
-                                  caption: item.uploadedByName,
-                                ))
-                            .toList(),
-                        index: index,
-                      ),
+                      onTap: () => _openViewer(context, index),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: Image.network(
@@ -135,17 +130,20 @@ class _AuditCountImageStripState extends State<AuditCountImageStrip> {
                           width: 100,
                           height: 100,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(
-                            width: 100,
-                            height: 100,
-                            color: AppTheme.background,
-                            alignment: Alignment.center,
-                            child: const Text(
-                              'Không tải được ảnh',
-                              style: TextStyle(fontSize: 10, color: AppTheme.muted),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+                          errorBuilder: (_, _, _) {
+                            _refresh();
+                            return Container(
+                              width: 100,
+                              height: 100,
+                              color: AppTheme.background,
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'Không tải được ảnh',
+                                style: TextStyle(fontSize: 10, color: AppTheme.muted),
+                                textAlign: TextAlign.center,
+                              ),
+                            );
+                          },
                           loadingBuilder: (context, child, progress) =>
                               progress == null
                                   ? child
@@ -167,6 +165,27 @@ class _AuditCountImageStripState extends State<AuditCountImageStrip> {
                 ),
         ),
       ],
+    );
+  }
+
+  Future<void> _openViewer(BuildContext context, int index) {
+    return ImageViewer.show(
+      context,
+      images: _images
+          .map((item) => ViewerImage(
+                id: item.id,
+                url: item.url,
+                caption: item.uploadedByName,
+              ))
+          .toList(),
+      index: index,
+      onImageError: () async {
+        await _refresh();
+        if (!context.mounted) return;
+        // Rebuild the dialog's image list with the fresh URLs.
+        Navigator.of(context).pop();
+        await _openViewer(context, index);
+      },
     );
   }
 }

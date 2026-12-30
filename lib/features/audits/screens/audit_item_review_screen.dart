@@ -363,6 +363,9 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                             child: _HistoryEmployeeCard(
                               count: count,
                               images: history.images,
+                              auditId: widget.auditId,
+                              itemId: widget.itemId,
+                              countId: count.id,
                               lotExpirationDate: history.lotExpirationDate,
                               lotManufacturingDate: history.lotManufacturingDate,
                             ),
@@ -1342,12 +1345,18 @@ class _HistoryEmployeeCard extends StatefulWidget {
   const _HistoryEmployeeCard({
     required this.count,
     required this.images,
+    required this.auditId,
+    required this.itemId,
+    required this.countId,
     required this.lotExpirationDate,
     required this.lotManufacturingDate,
   });
 
   final AuditItemHistoryCount count;
   final List<AuditItemCountImage> images;
+  final String auditId;
+  final String itemId;
+  final String countId;
   final DateTime? lotExpirationDate;
   final DateTime? lotManufacturingDate;
 
@@ -1357,14 +1366,42 @@ class _HistoryEmployeeCard extends StatefulWidget {
 
 class _HistoryEmployeeCardState extends State<_HistoryEmployeeCard> {
   bool _expanded = false;
+  final _service = AuditsService();
+  List<AuditItemCountImage>? _freshPhotos;
+  bool _refreshing = false;
+
+  /// Refresh signed links on demand: filed history URLs expire after a few minutes.
+  Future<List<AuditItemCountImage>> _refreshPhotos() async {
+    if (_refreshing) return _freshPhotos ?? _photos();
+    _refreshing = true;
+    try {
+      final images = await _service.getAuditCountImages(
+        widget.auditId,
+        widget.itemId,
+        widget.countId,
+      );
+      final own = images
+          .where((image) => image.uploadedBy == widget.count.counterUserId)
+          .toList();
+      if (!mounted || own.isEmpty) return _freshPhotos ?? _photos();
+      setState(() => _freshPhotos = own);
+      return own;
+    } catch (_) {
+      return _freshPhotos ?? _photos();
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  List<AuditItemCountImage> _photos() => (_freshPhotos ?? widget.images)
+      .where((image) => image.uploadedBy == widget.count.counterUserId)
+      .toList();
 
   @override
   Widget build(BuildContext context) {
     final count = widget.count;
     final name = count.counter?.name ?? 'Người kiểm kê';
-    final photos = widget.images
-        .where((image) => image.uploadedBy == count.counterUserId)
-        .toList();
+    final photos = _photos();
     final total = count.countedQty + count.countedDamagedQty;
 
     return Container(
@@ -1483,19 +1520,7 @@ class _HistoryEmployeeCardState extends State<_HistoryEmployeeCard> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: OutlinedButton.icon(
-                        onPressed: () => ImageViewer.show(
-                          context,
-                          images: photos
-                              .map(
-                                (image) => ViewerImage(
-                                  id: image.id,
-                                  url: image.url,
-                                  caption: '${image.uploadedByName} · ${formatDay(image.createdAt)}',
-                                ),
-                              )
-                              .toList(),
-                          index: 0,
-                        ),
+                        onPressed: () => _openPhotos(context),
                         icon: const Icon(Icons.visibility_outlined, size: 15),
                         label: Text('Xem ảnh (${photos.length})'),
                         style: OutlinedButton.styleFrom(
@@ -1512,6 +1537,28 @@ class _HistoryEmployeeCardState extends State<_HistoryEmployeeCard> {
           ],
         ],
       ),
+    );
+  }
+
+  Future<void> _openPhotos(BuildContext context) {
+    return ImageViewer.show(
+      context,
+      images: _photos()
+          .map(
+            (image) => ViewerImage(
+              id: image.id,
+              url: image.url,
+              caption: '${image.uploadedByName} · ${formatDay(image.createdAt)}',
+            ),
+          )
+          .toList(),
+      index: 0,
+      onImageError: () async {
+        await _refreshPhotos();
+        if (!context.mounted) return;
+        Navigator.of(context).pop();
+        await _openPhotos(context);
+      },
     );
   }
 }

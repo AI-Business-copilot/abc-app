@@ -390,7 +390,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
                         if (!hideSecond && order.secondCounterNote != null && order.secondCounterNote!.isNotEmpty)
                           'Lý do từ chối: ${order.secondCounterNote}',
                         if (AuthService.isOwner && secondCount != null)
-                          'Số đếm thứ hai: ${secondCount.countedQty + secondCount.countedDamagedQty}${secondCount.submittedAt == null ? ' (chưa gửi)' : ''}',
+                          'Số đếm thứ hai: ${secondCount.submittedAt == null ? '— (chưa gửi)' : (secondCount.countedQty + secondCount.countedDamagedQty)}',
                         if (!AuthService.isOwner && !_isCreator && myCount != null) 'Số của bạn: ${myCount.countedQty + myCount.countedDamagedQty}',
                       ],
                     ),
