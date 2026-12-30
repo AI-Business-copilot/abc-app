@@ -53,6 +53,7 @@ class _LotsScreenState extends State<LotsScreen> {
   /// The focused lot already scrolled into view, so refreshes do not yank the list back.
   String? _scrolledLotId;
   final _highlightLotKey = GlobalKey();
+  final _scrollController = ScrollController();
 
   /// The tree opens closed: the staff sees the products, then opens the one they need. This
   /// records the explicit toggles, per product and per SKU.
@@ -105,6 +106,7 @@ class _LotsScreenState extends State<LotsScreen> {
       );
     }
     return ListView.builder(
+      controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       itemCount: products.length,
       itemBuilder: (context, index) {
@@ -232,6 +234,7 @@ class _LotsScreenState extends State<LotsScreen> {
   void dispose() {
     _realtime?.dispose();
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -306,22 +309,28 @@ class _LotsScreenState extends State<LotsScreen> {
   }
 
   /// Bring the lot a notification pointed at into the middle of the list, once per value.
+  /// The expanded row only exists after the load finishes and ListView lays it out, so retry on
+  /// post-frame callbacks until the key is attached (bounded to avoid an endless loop).
   void _scrollToHighlightedLot() {
     final lotId = _highlightLotId;
     if (lotId == null || _scrolledLotId == lotId || _isLoading) return;
-    _scrolledLotId = lotId;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    var tries = 0;
+    void attempt() {
+      if (!mounted || _scrolledLotId == lotId || _isLoading) return;
       final context = _highlightLotKey.currentContext;
-      if (context != null) {
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.5,
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOut,
-        );
+      if (context == null) {
+        if (tries++ < 20) WidgetsBinding.instance.addPostFrameCallback((_) => attempt());
+        return;
       }
-    });
+      _scrolledLotId = lotId;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOut,
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => attempt());
   }
 
   /// The needle of the search, in lower case.
@@ -1074,11 +1083,15 @@ class _LotRowState extends State<_LotRow> {
                 ),
               ],
             ),
-            if (lot.scrapOrder != null && lot.scrapOrder!.status != 'COMPLETED')
+            if (lot.scrapOrder != null && lot.scrapOrder!.status == 'PENDING')
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Phiếu ${lot.scrapOrder!.scrapCode} • ${lot.scrapOrder!.statusLabel}',
+                  AuthService.isOwner ||
+                          lot.scrapOrder!.createdBy == AuthService.userId ||
+                          lot.scrapOrder!.secondCounterUserId == AuthService.userId
+                      ? 'Đang có Đơn Hủy ${lot.scrapOrder!.scrapCode}'
+                      : 'Đang có Đơn Hủy',
                   style: const TextStyle(fontSize: 10.5, color: AppTheme.accent),
                 ),
               ),
