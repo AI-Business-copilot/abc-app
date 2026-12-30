@@ -8,7 +8,10 @@ class CashbookService {
   Future<CashShiftPage> getSummary({int page = 1, int pageSize = 10}) async {
     final response = await _dio.get(
       '/cash-shifts',
-      queryParameters: {'page': page, 'pageSize': pageSize},
+      queryParameters: {
+        'page': page < 1 ? 1 : page,
+        'pageSize': pageSize.clamp(1, 50).toInt(),
+      },
     );
     final data = response.data;
     if (data is Map<String, dynamic>) return CashShiftPage.fromJson(data);
@@ -29,7 +32,10 @@ class CashbookService {
   }) async {
     final response = await _dio.get(
       '/cash-shifts/$shiftId/transactions',
-      queryParameters: {'page': page, 'pageSize': pageSize},
+      queryParameters: {
+        'page': page < 1 ? 1 : page,
+        'pageSize': pageSize.clamp(1, 50).toInt(),
+      },
     );
     final data = response.data;
     if (data is Map<String, dynamic>) return CashTransactionPage.fromJson(data);

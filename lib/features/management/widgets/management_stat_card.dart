@@ -21,11 +21,12 @@ class ManagementStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
+      padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -33,24 +34,40 @@ class ManagementStatCard extends StatelessWidget {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 13, color: AppTheme.subtle),
-                const SizedBox(width: 4),
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: (valueColor ?? AppTheme.accent).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 13,
+                    color: valueColor ?? AppTheme.accent,
+                  ),
+                ),
+                const SizedBox(width: 6),
               ],
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.muted,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 8),
           Text(
             value,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 15,
               fontWeight: FontWeight.w800,
               color: valueColor ?? AppTheme.primary,
             ),
@@ -58,7 +75,7 @@ class ManagementStatCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           if (note != null && note!.isNotEmpty) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               note!,
               style: const TextStyle(fontSize: 10, color: AppTheme.subtle),
@@ -85,7 +102,7 @@ class ManagementStatRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
+            if (i > 0) const SizedBox(width: 10),
             Expanded(child: cards[i]),
           ],
         ],

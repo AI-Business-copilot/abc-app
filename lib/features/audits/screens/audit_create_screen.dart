@@ -181,11 +181,6 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
                   if (value != null) _changeScope(value);
                 },
               ),
-              const SizedBox(height: 6),
-              Text(
-                _scopeType.hint,
-                style: const TextStyle(fontSize: 11.5, color: AppTheme.muted),
-              ),
               if (_scopeType == AuditScopeType.category) ...[
                 const SizedBox(height: 16),
                 const Text(
@@ -291,7 +286,7 @@ class _AuditCreateScreenState extends State<AuditCreateScreen> {
               TextField(
                 controller: _noteController,
                 maxLines: 3,
-                maxLength: 1000,
+                maxLength: 100,
                 style: const TextStyle(fontSize: 14),
                 decoration: const InputDecoration(
                   hintText: 'Ví dụ: kiểm kê kho trước giờ đóng cửa',

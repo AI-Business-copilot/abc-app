@@ -134,7 +134,12 @@ class _KpiDashboardScreenState extends State<KpiDashboardScreen> {
                       dense: true,
                       leading: CircleAvatar(
                         radius: 15,
-                        child: Text('${index + 1}'),
+                        backgroundColor: AppTheme.pastelTileAt(index).bg,
+                        foregroundColor: AppTheme.pastelTileAt(index).ink,
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                        ),
                       ),
                       title: Text(_data!.topEmployees[index].name),
                       subtitle: Text(
@@ -192,13 +197,13 @@ class _KpiDashboardScreenState extends State<KpiDashboardScreen> {
             ManagementStatCard(
               label: 'Lợi nhuận',
               value: _money(data.profitCents),
-              valueColor: const Color(0xFF4F46E5),
+              valueColor: AppTheme.pastelLavenderInk,
               icon: Icons.savings_outlined,
             ),
             ManagementStatCard(
               label: 'Giá vốn',
               value: _money(data.cogsCents),
-              valueColor: const Color(0xFFB45309),
+              valueColor: AppTheme.pastelCreamInk,
               icon: Icons.inventory_2_outlined,
             ),
           ],
@@ -229,8 +234,9 @@ class _KpiDashboardScreenState extends State<KpiDashboardScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -4,6 +4,7 @@ import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/core/widgets/image_viewer.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
+import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/screens/scrap_dossier_screen.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
@@ -27,6 +28,8 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
   bool _isActing = false;
   bool _isEditing = false;
   bool _isCancelling = false;
+  bool _showRejectNote = false;
+  bool _showCancelNote = false;
   String? _error;
   String? _notice;
   /// The error of the reject / cancel forms, kept inside their own section.
@@ -97,10 +100,22 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
 
   /// The second counter's number, once they sent it.
   ///
-  /// Web shows `order.counts[0]`, so the same count is read here: both clients must show the
-  /// Owner the same number.
+  /// The creator's count row is written first when the order is created, so the second counter's
+  /// row must be picked by [ScrapOrderDetail.secondCounterUserId] rather than `counts.first`.
+  /// Legacy rows without [ScrapOrderCount.counterUserId] fall back to the last submitted count.
   ScrapOrderCount? _secondCount(ScrapOrderDetail order) {
-    return order.counts.isEmpty ? null : order.counts.first;
+    final secondId = order.secondCounterUserId;
+    if (secondId != null && secondId.isNotEmpty) {
+      for (var i = order.counts.length - 1; i >= 0; i--) {
+        if (order.counts[i].counterUserId == secondId) return order.counts[i];
+      }
+    }
+    for (var i = order.counts.length - 1; i >= 0; i--) {
+      if (order.counts[i].counterUserId.isEmpty && order.counts[i].submittedAt != null) {
+        return order.counts[i];
+      }
+    }
+    return null;
   }
 
   int _countTotal(ScrapOrderCount count) => count.countedQty + count.countedDamagedQty;
@@ -351,6 +366,19 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         actions: [
           // The dossier can only be written for an approved order, so it is offered in the
           // header only then, the same gate as web.
+          if (order != null && order.lotItemId != null && order.lotItemId!.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => LotsAndScrapScreen(
+                    initialTab: 0,
+                    focusLotItemId: order.lotItemId,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.inventory_2_outlined, size: 16),
+              label: const Text('Xem lô hàng', style: TextStyle(fontSize: 12.5)),
+            ),
           if (order != null && order.status == ScrapStatus.completed)
             TextButton.icon(
               onPressed: () => _openDossier(),
@@ -393,9 +421,14 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                       const SizedBox(height: 12),
                       _buildInfoCard(order),
                       const SizedBox(height: 12),
-                      _buildDossierInfoCard(order),
+                      if (order.countHint != null ||
+                          (order.counts.isNotEmpty) ||
+                          order.createdByUser != null) ...[
+                        const SizedBox(height: 12),
+                        _buildCounterCards(order),
+                      ],
                       const SizedBox(height: 12),
-                      _buildGallery(order),
+                      _buildDossierInfoCard(order),
                       const SizedBox(height: 12),
                       ScrapCounterPanel(order: order, onChanged: _loadWithMessage),
                       if (_canEdit(order)) ...[
@@ -562,6 +595,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
               value: order.scrapQty == null ? 'Ẩn với người kiểm kê thứ hai' : '${order.scrapQty}',
             ),
             _Row(label: 'Nguồn tồn kho', value: order.scrapSource.label),
+            _Row(label: 'Loại hàng hủy', value: _counterTileLabel(order)),
             // F10: the cost price is for the Owner (finance.read) only.
             if (AuthService.hasPermission(AppPermissions.financeRead))
               _Row(label: 'Giá vốn / sản phẩm', value: formatMoney(order.unitCost)),
@@ -579,9 +613,94 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     );
   }
 
-  /// The disposal dossier: the cause of the loss, how the goods are destroyed and the council.
   /// Web shows it as its own card, apart from the order's own numbers.
+  /// One card per counter, like F07's employee count card: the counted quantity for this
+  /// order's mode, the reason and a button to view only that counter's evidence photos.
+  String _counterTileLabel(ScrapOrderDetail order) {
+    final hint = order.countHint;
+    final fromAudit = order.fromAudit || (hint?.fromAudit ?? false) || (hint?.damagedFromAudit ?? 0) > 0;
+    if (order.causeCode == ScrapCauseCode.expired) return 'Hết hạn';
+    if (order.causeCode == ScrapCauseCode.oldStock) return 'Hàng tồn kho cũ';
+    if (fromAudit) return 'Hàng hỏng từ kiểm kê';
+    return 'Hàng hỏng';
+  }
+
+  bool _canSeeOtherEmployee(ScrapOrderDetail order) =>
+      AuthService.isOwner || order.status == ScrapStatus.completed;
+
+  Widget _buildCounterCards(ScrapOrderDetail order) {
+    final canSeeOther = _canSeeOtherEmployee(order);
+    final viewerId = AuthService.userId;
+    final counts = (order.counts ?? const <ScrapOrderCount>[])
+        .where((count) => canSeeOther || count.counterUserId == viewerId)
+        .toList();
+    final creator = order.createdByUser;
+    final label = _counterTileLabel(order);
+    final cards = <Widget>[];
+
+    for (final count in counts) {
+      final photos = order.images
+          .where((image) => image.uploadedBy == count.counterUserId)
+          .toList();
+      cards.add(_CounterCard(
+        name: count.counterUser?.fullName ?? 'Người kiểm kê',
+        submittedAt: count.submittedAt,
+        value: count.countedQty + count.countedDamagedQty,
+        label: label,
+        note: count.counterUserId == order.createdBy && (count.note == null || count.note!.isEmpty)
+            ? order.causeDetail
+            : count.note,
+        creatorQty: count.counterUserId == order.createdBy ? order.scrapQty : null,
+        photos: photos,
+        onImageError: _refreshQuietly,
+      ));
+    }
+
+    // The creator has no submitted count row until they send one, so show their original number,
+    // reason and photos as a card of their own when no count row exists for them yet.
+    if (canSeeOther &&
+        !counts.any((count) => count.counterUserId == order.createdBy) &&
+        creator != null) {
+      cards.add(_CounterCard(
+        name: creator.fullName,
+        submittedAt: order.createdAt,
+        value: order.scrapQty ?? 0,
+        label: label,
+        note: order.causeDetail,
+        photos: order.images.where((image) => image.uploadedBy == creator.id).toList(),
+        onImageError: _refreshQuietly,
+      ));
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Hai người kiểm kê độc lập',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.primary),
+          ),
+          if (cards.isEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('Chưa có số đếm nào được gửi.', style: TextStyle(fontSize: 12, color: AppTheme.muted)),
+          ] else ...[
+            const SizedBox(height: 10),
+            ...cards,
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The disposal dossier: the cause of the loss, how the goods are destroyed and the council.
   Widget _buildDossierInfoCard(ScrapOrderDetail order) {
+    final canSeeOther = _canSeeOtherEmployee(order);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -606,151 +725,10 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           _Row(label: 'Thành viên hội đồng', value: order.witnessNames ?? 'Chưa ghi nhận'),
           _Row(
             label: 'Tạo bởi',
-            value: '${order.createdByUser?.fullName ?? '—'} • ${formatDateTimeShort(order.createdAt)}',
+            value: '${canSeeOther || order.createdBy == AuthService.userId ? (order.createdByUser?.fullName ?? '—') : '—'} • ${formatDateTimeShort(order.createdAt)}',
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildGallery(ScrapOrderDetail order) {
-    // Photos are grouped by the employee who took them, the same way F07 keeps the counters
-    // apart: the counters come first so the order follows the two-person counting and a counter
-    // is named even before any photo arrives. A photo is matched to a counter by the uploader,
-    // and the name falls back to the uploader's own name for a photo filed by someone else.
-    final groups = <String, List<ScrapImage>>{};
-    final names = <String, String>{};
-    final creator = order.createdByUser;
-    if (creator != null) {
-      names[creator.id] = creator.fullName;
-      groups[creator.id] = [];
-    }
-    for (final count in order.counts) {
-      names[count.counterUserId] = count.counterUser?.fullName ?? 'Người kiểm kê';
-      groups.putIfAbsent(count.counterUserId, () => []);
-    }
-    for (final image in order.images) {
-      names.putIfAbsent(
-        image.uploadedBy,
-        () => image.uploadedByName.isEmpty ? 'Nhân viên' : image.uploadedByName,
-      );
-      groups.putIfAbsent(image.uploadedBy, () => []).add(image);
-    }
-    final shown = groups.entries.where((entry) => entry.value.isNotEmpty).toList();
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Ảnh bằng chứng (${order.images.length})',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.primary),
-          ),
-          const SizedBox(height: 10),
-          if (order.images.isEmpty)
-            const Text(
-              'Phiếu này không có ảnh.',
-              style: TextStyle(fontSize: 12, color: AppTheme.muted),
-            )
-          else
-            for (final group in shown) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  '${names[group.key] ?? 'Nhân viên'} (${group.value.length})',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primary),
-                ),
-              ),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: group.value.length,
-                itemBuilder: (context, index) {
-                  final image = group.value[index];
-                  if (image.url == null) {
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: AppTheme.background,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Center(
-                        child: Icon(Icons.broken_image_outlined, size: 20, color: AppTheme.subtle),
-                      ),
-                    );
-                  }
-                  return GestureDetector(
-                    onTap: () => _openImage(context, image),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: Image.network(
-                                image.url!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) {
-                                  // The signed link lasts 5 minutes: a broken photo asks for a fresh one.
-                                  WidgetsBinding.instance.addPostFrameCallback((_) => _refreshQuietly());
-                                  return Container(
-                                    color: AppTheme.background,
-                                    child: const Icon(
-                                      Icons.broken_image_outlined,
-                                      size: 20,
-                                      color: AppTheme.subtle,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          formatDateTimeShort(image.createdAt),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 9.5, color: AppTheme.muted),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 10),
-            ],
-        ],
-      ),
-    );
-  }
-
-  void _openImage(BuildContext context, ScrapImage image) {
-    if (image.url == null) return;
-    final images = _order?.images ?? <ScrapImage>[];
-    final index = images.indexWhere((item) => item.id == image.id);
-    ImageViewer.show(
-      context,
-      images: images
-          .map((item) => ViewerImage(
-                id: item.id,
-                url: item.url,
-                caption: '${item.uploadedByName} · ${formatDateTimeShort(item.createdAt)}',
-              ))
-          .toList(),
-      index: index < 0 ? 0 : index,
-      onImageError: _refreshQuietly,
     );
   }
 
@@ -919,13 +897,41 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
             onChanged: (value) => setState(() => _reasonCode = value),
           ),
           const SizedBox(height: 10),
-          TextField(
-            controller: _rejectNoteController,
-            maxLines: 2,
-            maxLength: 500,
-            style: const TextStyle(fontSize: 14),
-            decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
-          ),
+          if (!_showRejectNote)
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _showRejectNote = true),
+              icon: const Icon(Icons.note_add_rounded, size: 18),
+              label: const Text('Thêm ghi chú'),
+            )
+          else ...[
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Ghi chú (không bắt buộc)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => setState(() {
+                    _rejectNoteController.clear();
+                    _showRejectNote = false;
+                  }),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            TextField(
+              controller: _rejectNoteController,
+              maxLines: 2,
+              maxLength: 100,
+              style: const TextStyle(fontSize: 14),
+              decoration: const InputDecoration(
+                hintText: 'Lý do từ chối bổ sung (nếu có)',
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [
@@ -952,16 +958,42 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           // was collected but never rendered, so the server always received an empty one.
           if (_isCancelling) ...[
             const SizedBox(height: 10),
-            TextField(
-              controller: _cancelNoteController,
-              maxLines: 3,
-              maxLength: 500,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(
-                labelText: 'Ghi chú (không bắt buộc, tối đa 500 ký tự)',
+            if (!_showCancelNote)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _showCancelNote = true),
+                icon: const Icon(Icons.note_add_rounded, size: 18),
+                label: const Text('Thêm ghi chú'),
+              )
+            else ...[
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Ghi chú (không bắt buộc, tối đa 100 ký tự)',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() {
+                      _cancelNoteController.clear();
+                      _showCancelNote = false;
+                    }),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 8),
+              TextField(
+                controller: _cancelNoteController,
+                maxLines: 3,
+                maxLength: 100,
+                style: const TextStyle(fontSize: 14),
+                decoration: const InputDecoration(
+                  hintText: 'Lý do hủy phiếu (nếu có)',
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -975,6 +1007,142 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
           const Text(
             'Từ chối là quyết độc. Lô hàng vẫn đang cách ly và không thể tạo phiếu hủy mới cho lô này.',
             style: TextStyle(fontSize: 11, color: AppTheme.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CounterCard extends StatelessWidget {
+  const _CounterCard({
+    required this.name,
+    required this.submittedAt,
+    required this.value,
+    required this.label,
+    required this.note,
+    required this.photos,
+    this.creatorQty,
+    this.onImageError,
+  });
+
+  final String name;
+  final DateTime? submittedAt;
+  final int value;
+  final String label;
+  final String? note;
+  final List<ScrapImage> photos;
+  final int? creatorQty;
+  final VoidCallback? onImageError;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppTheme.background,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                  ),
+                ),
+                Text(
+                  submittedAt == null ? 'Chưa nộp' : 'Đã nộp ${formatDateTimeShort(submittedAt)}',
+                  style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+                ),
+              ],
+            ),
+            if (creatorQty != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Số đếm của người lập phiếu: $creatorQty',
+                style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: _MiniStat(label: label, value: '$value')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Lý do: ${note == null || note!.isEmpty ? '—' : note}',
+              style: const TextStyle(fontSize: 11, color: AppTheme.primary),
+            ),
+            if (photos.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => ImageViewer.show(
+                    context,
+                    images: photos
+                        .map(
+                          (image) => ViewerImage(
+                            id: image.id,
+                            url: image.url,
+                            caption: '${image.uploadedByName} · ${formatDateTimeShort(image.createdAt)}',
+                          ),
+                        )
+                        .toList(),
+                    index: 0,
+                    onImageError: onImageError,
+                  ),
+                  icon: const Icon(Icons.visibility_outlined, size: 15),
+                  label: Text('Xem ảnh (${photos.length})'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    textStyle: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 9.5, color: AppTheme.muted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
           ),
         ],
       ),

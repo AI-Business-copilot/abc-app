@@ -202,7 +202,7 @@ class AuditsService {
   }
 
   /// `PATCH /inventory/audits/:id/items/:itemId` — saves the count.
-  /// `discrepancyReason` is always required by the server.
+  /// `discrepancyReason` is optional.
   /// `countedDamagedQty` is the broken goods; the total is derived on the server.
   ///
   /// When photos are attached the request goes out as `multipart/form-data`: the photos go into
@@ -214,7 +214,7 @@ class AuditsService {
     String itemId, {
     required int countedQty,
     int countedDamagedQty = 0,
-    required String discrepancyReason,
+    String? discrepancyReason,
     String? lotItemId,
     String? newLotExpirationDate,
     String? newLotManufacturingDate,
@@ -226,7 +226,7 @@ class AuditsService {
         data: {
           'countedQty': countedQty,
           'countedDamagedQty': countedDamagedQty,
-          'discrepancyReason': discrepancyReason,
+          'discrepancyReason': ?discrepancyReason,
           'lotItemId': ?lotItemId,
           'newLotExpirationDate': ?newLotExpirationDate,
           'newLotManufacturingDate': ?newLotManufacturingDate,
@@ -238,7 +238,9 @@ class AuditsService {
     final form = FormData();
     form.fields.add(MapEntry('countedQty', countedQty.toString()));
     form.fields.add(MapEntry('countedDamagedQty', countedDamagedQty.toString()));
-    form.fields.add(MapEntry('discrepancyReason', discrepancyReason.trim()));
+    if (discrepancyReason != null && discrepancyReason.trim().isNotEmpty) {
+      form.fields.add(MapEntry('discrepancyReason', discrepancyReason.trim()));
+    }
     if (lotItemId != null) {
       form.fields.add(MapEntry('lotItemId', lotItemId));
     }

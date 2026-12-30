@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:abc_app/core/config/app_config.dart';
 import 'package:abc_app/core/network/api_client.dart';
+import 'package:abc_app/core/network/api_error.dart';
 
 class BusinessInfo {
   final String id;
@@ -54,14 +55,17 @@ class AuthService {
   /// Session cache. Loaded once at start-up so permission checks can be synchronous.
   static String? _role;
   static String? _userId;
+  static String? _userName;
   static List<String> _permissions = const [];
 
   static const _kRole = 'active_business_role';
   static const _kUserId = 'active_user_id';
+  static const _kUserName = 'active_user_name';
   static const _kPermissions = 'active_business_permissions';
 
   static String? get role => _role;
   static String? get userId => _userId;
+  static String? get userName => _userName;
   static List<String> get permissions => _permissions;
   static bool get isOwner => _role == 'OWNER';
   /// Business-specific staff roles may use custom codes rather than `STAFF`.
@@ -126,7 +130,8 @@ class AuthService {
     try {
       meData = await fetchCurrentUserAndBusinesses();
     } catch (e) {
-      return 'Lỗi gọi API backend: $e';
+      // Không trả chuỗi lỗi thô của Dio ra UI: người dùng cần biết phải làm gì.
+      return 'Không thể tải thông tin cửa hàng: ${apiErrorMessage(e)}';
     }
 
     final business = meData['business'];
@@ -143,6 +148,7 @@ class AuthService {
         role: business['role']?.toString(),
         permissions: permissions,
         userId: user is Map<String, dynamic> ? user['id']?.toString() : null,
+        userName: user is Map<String, dynamic> ? user['fullName']?.toString() : null,
       );
       return null;
     }
@@ -184,9 +190,11 @@ class AuthService {
     await prefs.remove('active_business_name');
     await prefs.remove(_kRole);
     await prefs.remove(_kUserId);
+    await prefs.remove(_kUserName);
     await prefs.remove(_kPermissions);
     _role = null;
     _userId = null;
+    _userName = null;
     _permissions = const [];
     await _supabase.auth.signOut();
   }
@@ -203,6 +211,7 @@ class AuthService {
     String? role,
     List<String> permissions = const [],
     String? userId,
+    String? userName,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('active_business_id', id);
@@ -210,9 +219,11 @@ class AuthService {
     if (role != null) await prefs.setString(_kRole, role);
     await prefs.setStringList(_kPermissions, permissions);
     if (userId != null) await prefs.setString(_kUserId, userId);
+    if (userName != null) await prefs.setString(_kUserName, userName);
     _role = role ?? _role;
     _permissions = permissions;
     _userId = userId ?? _userId;
+    _userName = userName ?? _userName;
   }
 
   static Future<String?> getActiveBusinessId() async {
@@ -225,11 +236,17 @@ class AuthService {
     return prefs.getString('active_business_name');
   }
 
+  static Future<String?> getActiveUserName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kUserName);
+  }
+
   /// Reads the cached session from disk into memory.
   static Future<void> loadSession() async {
     final prefs = await SharedPreferences.getInstance();
     _role = prefs.getString(_kRole);
     _userId = prefs.getString(_kUserId);
+    _userName = prefs.getString(_kUserName);
     _permissions = prefs.getStringList(_kPermissions) ?? const [];
   }
 
@@ -252,6 +269,7 @@ class AuthService {
           role: business['role']?.toString(),
           permissions: permissions,
           userId: user is Map<String, dynamic> ? user['id']?.toString() : null,
+          userName: user is Map<String, dynamic> ? user['fullName']?.toString() : null,
         );
       } else {
         final prefs = await SharedPreferences.getInstance();

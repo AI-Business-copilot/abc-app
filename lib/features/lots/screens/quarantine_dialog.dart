@@ -38,6 +38,7 @@ class _QuarantineDialog extends StatefulWidget {
 class _QuarantineDialogState extends State<_QuarantineDialog> {
   final _service = LotsService();
   final _noteController = TextEditingController();
+  bool _showNote = false;
   final _quantityController = TextEditingController();
 
   late QuarantineReason _reason;
@@ -103,8 +104,8 @@ class _QuarantineDialogState extends State<_QuarantineDialog> {
           : 'Chỉ còn $_onShelf đơn vị trên kệ chưa cách ly.');
       return;
     }
-    if (_noteController.text.length > 500) {
-      setState(() => _error = 'Ghi chú tối đa 500 ký tự.');
+    if (_noteController.text.length > 100) {
+      setState(() => _error = 'Ghi chú tối đa 100 ký tự.');
       return;
     }
     setState(() {
@@ -223,15 +224,44 @@ class _QuarantineDialogState extends State<_QuarantineDialog> {
                 ),
               ),
               const SizedBox(height: 8),
-              TextField(
-                controller: _noteController,
-                maxLength: 500,
-                enabled: !_busy,
-                decoration: InputDecoration(
-                  labelText: 'Ghi chú (không bắt buộc)',
-                  hintText: _reason == QuarantineReason.defective ? 'Ví dụ: móp vỏ, rò rỉ' : 'Ví dụ: để ở kệ cách ly số 2',
+              if (!_showNote)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => setState(() => _showNote = true),
+                  icon: const Icon(Icons.note_add_rounded, size: 18),
+                  label: const Text('Thêm ghi chú'),
+                )
+              else ...[
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Ghi chú (không bắt buộc)',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _noteController.clear();
+                                _showNote = false;
+                              }),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
                 ),
-              ),
+                TextField(
+                  controller: _noteController,
+                  maxLength: 100,
+                  enabled: !_busy,
+                  decoration: InputDecoration(
+                    hintText: _reason == QuarantineReason.defective
+                        ? 'Ví dụ: móp vỏ, rò rỉ'
+                        : 'Ví dụ: để ở kệ cách ly số 2',
+                  ),
+                ),
+              ],
               const SizedBox(height: 4),
               const Text('Lịch sử xử lý', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
               if (_history == null)

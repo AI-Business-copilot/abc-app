@@ -62,11 +62,13 @@ class LotVariant {
   final String id;
   final String sku;
   final String productName;
+  final String? imageUrl;
 
   const LotVariant({
     required this.id,
     required this.sku,
     required this.productName,
+    this.imageUrl,
   });
 
   factory LotVariant.fromJson(Map<String, dynamic> json) {
@@ -75,6 +77,7 @@ class LotVariant {
       id: json['id']?.toString() ?? '',
       sku: json['sku']?.toString() ?? '',
       productName: template['name']?.toString() ?? '',
+      imageUrl: template['imageUrl']?.toString(),
     );
   }
 }

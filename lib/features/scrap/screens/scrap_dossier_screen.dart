@@ -36,6 +36,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
   DisposalMethod? _disposalMethod;
   DateTime? _disposalDate;
   final _causeDetailController = TextEditingController();
+  bool _showCauseDetail = false;
   final _witnessNamesController = TextEditingController();
   final _provisionController = TextEditingController();
 
@@ -65,6 +66,7 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
         _report = report;
         _causeCode = report.step3Decision.causeCode;
         _causeDetailController.text = report.step3Decision.causeDetail ?? '';
+        _showCauseDetail = _causeDetailController.text.isNotEmpty;
         _disposalMethod = report.step3Decision.disposalMethod;
         _disposalDate = report.step5Disposal.actualDate;
         _witnessNamesController.text = report.step3Decision.witnesses.join(', ');
@@ -342,12 +344,40 @@ class _ScrapDossierScreenState extends State<ScrapDossierScreen> {
                 onChanged: (value) => setState(() => _causeCode = value),
               ),
               const SizedBox(height: 10),
-              TextField(
-                controller: _causeDetailController,
-                maxLength: 500,
-                style: const TextStyle(fontSize: 14),
-                decoration: const InputDecoration(labelText: 'Chi tiết lý do hư hỏng'),
-              ),
+              if (!_showCauseDetail)
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => _showCauseDetail = true),
+                  icon: const Icon(Icons.note_add_rounded, size: 18),
+                  label: const Text('Thêm chi tiết'),
+                )
+              else ...[
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Chi tiết lý do hư hỏng',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => setState(() {
+                        _causeDetailController.clear();
+                        _showCauseDetail = false;
+                      }),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+                TextField(
+                  controller: _causeDetailController,
+                  maxLength: 100,
+                  style: const TextStyle(fontSize: 14),
+                  decoration: const InputDecoration(
+                    hintText: 'Ví dụ: bị chuột gặm, móp vỏ, ôi thiu',
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               DropdownButtonFormField<DisposalMethod>(
                 initialValue: _disposalMethod,

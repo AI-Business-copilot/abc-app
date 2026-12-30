@@ -1,9 +1,11 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
+import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/theme/product_ui.dart';
+import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/core/utils/image_url.dart';
 import 'package:abc_app/core/utils/vi_text.dart';
 import 'package:abc_app/features/products/models/product_model.dart';
@@ -27,8 +29,6 @@ const _cDanger = ProductUi.danger;
 const _cButton = ProductUi.button;
 const _cGreen = ProductUi.green;
 const _cOutPillBg = ProductUi.outPillBg;
-const _cOutTile = Color(0xFF4F5569); // nền ảnh khi hết hàng
-const _cTile = ProductUi.tile;
 
 /// Kích thước trong mockup là pixel của ảnh rộng 487px; máy thật ~406dp
 /// nên chia 1,2 để giữ đúng tỉ lệ.
@@ -357,22 +357,15 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
 
     return Scaffold(
       backgroundColor: _cBg,
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: _cButton,
-        foregroundColor: Colors.white,
-        elevation: 3,
-        shape: const CircleBorder(),
-        onPressed: _openCreate,
-        child: const Icon(Icons.add_rounded, size: 28),
-      ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             _buildHeader(),
             _buildSearchRow(),
             _buildFilterChips(counts),
             Padding(
-              padding: const EdgeInsets.fromLTRB(_kSide + 1, 19, _kSide + 1, 0),
+              padding: const EdgeInsets.fromLTRB(_kSide + 1, 14, _kSide + 1, 0),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -381,7 +374,7 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Expanded(child: _buildList(visible, searched)),
           ],
         ),
@@ -391,38 +384,43 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
 
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(17, 12, 12, 0),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Danh Sách Hàng Hóa',
-                  style: _ts(22.5, FontWeight.w700, _cInk, height: 1.12),
+                  'Danh sách hàng hóa',
+                  style: _ts(22, FontWeight.w800, _cInk, spacing: -0.4, height: 1.15),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
-                  'Quản lý và tra cứu tất cả sản phẩm trong cửa hàng',
-                  style: _ts(12, FontWeight.w600, _cSub, height: 1.3),
+                  'Quản lý và tra cứu biến thể trong kho',
+                  style: _ts(12.5, FontWeight.w500, _cSub, height: 1.3),
                 ),
               ],
             ),
           ),
-          Column(
-            children: [
-              InkWell(
-                onTap: _openFilter,
-                borderRadius: BorderRadius.circular(8),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Icon(Icons.tune_rounded, size: 19, color: _cSub),
-                ),
-              ),
-              Text('Bộ lọc', style: _ts(9, FontWeight.w600, _cSub)),
-            ],
+          const SizedBox(width: 8),
+          SoftIconButton(
+            icon: Icons.tune_rounded,
+            tooltip: 'Bộ lọc danh mục',
+            size: 42,
+            iconSize: 19,
+            onTap: _openFilter,
+          ),
+          const SizedBox(width: 8),
+          SoftIconButton(
+            icon: Icons.add_rounded,
+            tooltip: 'Thêm sản phẩm',
+            size: 42,
+            iconSize: 22,
+            backgroundColor: _cButton,
+            iconColor: Colors.white,
+            onTap: _openCreate,
           ),
         ],
       ),
@@ -431,21 +429,22 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
 
   Widget _buildSearchRow() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(_kSide + 1, 54, _kSide + 1, 0),
+      padding: const EdgeInsets.fromLTRB(_kSide + 1, 16, _kSide + 1, 0),
       child: Row(
         children: [
           Expanded(
             child: Container(
-              height: 43,
-              padding: const EdgeInsets.symmetric(horizontal: 13),
+              height: 46,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: _cCard,
-                borderRadius: BorderRadius.circular(21.5),
+                borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                 border: Border.all(color: _cLine),
+                boxShadow: AppTheme.softShadow,
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.search_rounded, size: 18, color: _cSub),
+                  const Icon(Icons.search_rounded, size: 19, color: _cSub),
                   const SizedBox(width: 9),
                   Expanded(
                     child: TextField(
@@ -455,10 +454,13 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         isDense: true,
+                        filled: false,
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                         contentPadding: EdgeInsets.zero,
                         hintText: 'Tìm kiếm sản phẩm, mã SKU, barcode...',
-                        hintStyle: _ts(13.1, FontWeight.w500, _cInk),
+                        hintStyle: _ts(13, FontWeight.w400, AppTheme.subtle),
                       ),
                       onChanged: (value) {
                         setState(() {});
@@ -469,26 +471,19 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
                   if (_searchController.text.isNotEmpty)
                     GestureDetector(
                       onTap: _clearSearch,
-                      child: const Icon(Icons.close_rounded, size: 15, color: _cSub),
+                      child: const Icon(Icons.close_rounded, size: 16, color: _cSub),
                     ),
                 ],
               ),
             ),
           ),
-          const SizedBox(width: 11),
-          InkWell(
+          const SizedBox(width: 10),
+          SoftIconButton(
+            icon: Icons.swap_vert_rounded,
+            tooltip: 'Sắp xếp',
+            size: 46,
+            iconSize: 20,
             onTap: _openSort,
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              height: 43,
-              width: 43,
-              decoration: BoxDecoration(
-                color: _cCard,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _cLine),
-              ),
-              child: const Icon(Icons.swap_vert_rounded, size: 19, color: _cSub),
-            ),
           ),
         ],
       ),
@@ -506,7 +501,7 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: SizedBox(
-        height: 30,
+        height: 36,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: _kSide + 1),
@@ -530,11 +525,11 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
               onTap: () => setState(() => _filter = filter),
               child: Container(
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 13),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: active ? _cPrimary : _cCard,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: active ? _cPrimary : _cLine),
+                  color: active ? _cInk : _cCard,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                  border: Border.all(color: active ? _cInk : _cLine),
                 ),
                 child: Text(
                   '$label (${counts[filter] ?? 0})',
@@ -578,36 +573,38 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(_kSide + 1, 0, _kSide + 1, 100),
+      padding: const EdgeInsets.fromLTRB(_kSide + 1, 0, _kSide + 1, 112),
       itemCount: visible.length,
-      itemBuilder: (context, i) => _buildCard(visible[i]),
+      itemBuilder: (context, i) => _buildCard(visible[i], i),
     );
   }
 
-  Widget _buildCard(_SkuRow row) {
+  Widget _buildCard(_SkuRow row, int index) {
     final product = row.product;
     final isOut = row.isOut;
     final unit = product.unitOfMeasure;
+    final pastel = AppTheme.pastelTileAt(index);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: _cCard,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
           // Không mở màn hình khi chạm vào thẻ sản phẩm (theo yêu cầu).
           onTap: null,
           child: Container(
-            padding: const EdgeInsets.all(13),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppTheme.radiusCard),
               border: Border.all(color: _cCardBorder),
+              boxShadow: AppTheme.softShadow,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildThumb(primaryImageUrl(product.imageUrl), isOut),
+                _buildThumb(primaryImageUrl(product.imageUrl), isOut, pastel),
                 const SizedBox(width: 13),
                 Expanded(
                   child: Column(
@@ -621,11 +618,11 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
                               product.name,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: _ts(13.8, FontWeight.w700, _cInk, height: 1.18),
+                              style: _ts(14, FontWeight.w700, _cInk, height: 1.2),
                             ),
                           ),
                           if (isOut) ...[
-                            const SizedBox(width: 5),
+                            const SizedBox(width: 6),
                             _buildOutPill('Tồn: 0 $unit'),
                           ],
                         ],
@@ -635,7 +632,7 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
                         'SKU: ${row.sku}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _ts(12.8, FontWeight.w500, isOut ? _cPrimary : _cSub),
+                        style: _ts(12.5, FontWeight.w500, isOut ? _cPrimary : _cSub),
                       ),
                       const SizedBox(height: 9),
                       Container(height: 1, color: _cLine),
@@ -643,24 +640,32 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
                       Row(
                         children: [
                           if (isOut)
-                            Text(
-                              _currency.format(row.price),
-                              style: _ts(13.7, FontWeight.w700, _cPrimary),
+                            Expanded(
+                              child: Text(
+                                _currency.format(row.price),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _ts(13.5, FontWeight.w800, _cPrimary),
+                              ),
                             )
                           else ...[
                             Text('Tồn: ', style: _ts(11.5, FontWeight.w500, _cSub)),
-                            Text(
-                              '${row.stock} $unit',
-                              style: _ts(12.5, FontWeight.w800, _cGreen),
+                            Expanded(
+                              child: Text(
+                                '${row.stock} $unit',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _ts(12.5, FontWeight.w800, _cGreen),
+                              ),
                             ),
                           ],
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           if (isOut)
                             _buildOrderButton(row)
                           else
                             Text(
                               _currency.format(row.price),
-                              style: _ts(13.7, FontWeight.w700, _cPrimary),
+                              style: _ts(13.5, FontWeight.w800, _cInk),
                             ),
                         ],
                       ),
@@ -675,50 +680,50 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
     );
   }
 
-  Widget _buildThumb(String? imageUrl, bool isOut) {
+  Widget _buildThumb(String? imageUrl, bool isOut, ({Color bg, Color ink}) pastel) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(16),
       child: SizedBox(
-        width: 84,
-        height: 84,
+        width: 82,
+        height: 82,
         child: Stack(
           fit: StackFit.expand,
           children: [
             if (isOut && (imageUrl == null || imageUrl.isEmpty))
               Container(
-                color: _cOutTile,
-                child: const Icon(Icons.inventory_2_outlined, size: 26, color: Colors.white70),
+                color: AppTheme.pastelBlush,
+                child: const Icon(Icons.inventory_2_outlined, size: 28, color: AppTheme.pastelBlushInk),
               )
             else
               Container(
-                color: _cTile,
+                color: pastel.bg,
                 child: imageUrl != null && imageUrl.isNotEmpty
                     ? Image.network(
                         imageUrl,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.image_outlined,
-                          size: 24,
-                          color: Color(0xFFB9AEA4),
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.inventory_2_outlined,
+                          size: 26,
+                          color: pastel.ink,
                         ),
                       )
-                    : const Icon(Icons.image_outlined, size: 24, color: Color(0xFFB9AEA4)),
+                    : Icon(Icons.inventory_2_outlined, size: 26, color: pastel.ink),
               ),
             if (isOut)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.topLeft,
                 child: Padding(
-                  padding: const EdgeInsets.only(left: 7),
+                  padding: const EdgeInsets.all(6),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
                       color: _cDanger,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                     ),
                     child: Text(
-                      'HẾT\nHÀNG',
+                      'HẾT',
                       textAlign: TextAlign.center,
-                      style: _ts(9, FontWeight.w800, Colors.white, spacing: 0.4, height: 1.15),
+                      style: _ts(9, FontWeight.w800, Colors.white, spacing: 0.4),
                     ),
                   ),
                 ),
@@ -731,17 +736,17 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
 
   Widget _buildOutPill(String text) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: _cOutPillBg,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline_rounded, size: 9, color: _cDanger),
+          const Icon(Icons.error_outline_rounded, size: 10, color: _cDanger),
           const SizedBox(width: 3),
-          Text(text, style: _ts(9.5, FontWeight.w700, _cDanger)),
+          Text(text, style: _ts(10, FontWeight.w700, _cDanger)),
         ],
       ),
     );
@@ -772,17 +777,17 @@ class _ProductCatalogTabState extends State<ProductCatalogTab> {
     return GestureDetector(
       onTap: () => _openPurchaseOrder(row),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: _cButton,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.shopping_cart_outlined, size: 11, color: Colors.white),
+            const Icon(Icons.shopping_cart_outlined, size: 12, color: Colors.white),
             const SizedBox(width: 4),
-            Text('Đặt NCC', style: _ts(10.5, FontWeight.w800, Colors.white)),
+            Text('Đặt NCC', style: _ts(11, FontWeight.w800, Colors.white)),
           ],
         ),
       ),

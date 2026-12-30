@@ -11,6 +11,7 @@ import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/lots/services/lots_service.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
+import 'package:abc_app/features/scrap/services/lot_label_qr.dart';
 import 'package:abc_app/features/scrap/services/scrap_service.dart';
 import 'package:abc_app/features/scrap/services/scrap_upload_service.dart';
 
@@ -42,6 +43,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
 
   final _countController = TextEditingController();
   final _noteController = TextEditingController();
+  bool _showNote = false;
   final _declineController = TextEditingController();
   final List<XFile> _photos = [];
 
@@ -71,6 +73,23 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
 
   bool get _canCreate => AuthService.hasPermission(AppPermissions.scrapCreate);
 
+  /// The second counter's own submitted row, not the creator's row that was written first.
+  /// Legacy rows without [ScrapOrderCount.counterUserId] fall back to the last submitted count.
+  ScrapOrderCount? _secondCount(ScrapOrderDetail order) {
+    final secondId = order.secondCounterUserId;
+    if (secondId != null && secondId.isNotEmpty) {
+      for (var i = order.counts.length - 1; i >= 0; i--) {
+        if (order.counts[i].counterUserId == secondId) return order.counts[i];
+      }
+    }
+    for (var i = order.counts.length - 1; i >= 0; i--) {
+      if (order.counts[i].counterUserId.isEmpty && order.counts[i].submittedAt != null) {
+        return order.counts[i];
+      }
+    }
+    return null;
+  }
+
   bool get _bothCounted =>
       _order.countAgreement == 'AGREED' || _order.countAgreement == 'CONFLICT';
 
@@ -94,7 +113,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
     return hint.fromAudit ? hint.damagedFromAudit : hint.maxSellable;
   }
 
-  bool get _fromAudit => _order.countHint?.fromAudit ?? false;
+  bool get _fromAudit => _order.fromAudit || (_order.countHint?.fromAudit ?? false);
 
   /// Only an audit pool can suggest a real number. Otherwise the counter is hinted 1, even when
   /// the shelf holds more, because the number is their own count.
@@ -164,17 +183,35 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
   }
 
   Future<void> _scanLotLabel() async {
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
-    );
+    final source = await showLotLabelSourceSheet(context);
+    if (source == null || !mounted) return;
+
+    String? code;
+    if (source == LotLabelSource.camera) {
+      code = await Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+      );
+    } else {
+      try {
+        code = await pickLotLabelQrFromGallery();
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _scannedCode = null;
+          _scanError = apiErrorMessage(e);
+        });
+        return;
+      }
+    }
     if (code == null || code.trim().isEmpty || !mounted) return;
+    final scannedCode = code.trim();
 
     setState(() {
       _isCheckingScan = true;
       _scanError = null;
     });
     try {
-      final scanned = await _lotsService.findLotItemByBarcode(code);
+      final scanned = await _lotsService.findLotItemByBarcode(scannedCode);
       if (!mounted) return;
       if (scanned == null) {
         setState(() {
@@ -191,7 +228,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
         });
         return;
       }
-      setState(() => _scannedCode = code.trim());
+      setState(() => _scannedCode = scannedCode);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -300,6 +337,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
       );
       _countController.clear();
       _noteController.clear();
+      _showNote = false;
       _photos.clear();
       _scannedCode = null;
     }, 'Đã gửi số đếm thứ hai.');
@@ -309,7 +347,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
   Widget build(BuildContext context) {
     final order = _order;
     final myCount = _myCount;
-    final secondCount = order.counts.isEmpty ? null : order.counts.first;
+    final secondCount = _secondCount(order);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -342,34 +380,43 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
             MessageBanner(message: _error!, isError: true),
             const SizedBox(height: 10),
           ],
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _InfoTile(
-                  title: 'Người lập phiếu',
-                  lines: [
-                    order.createdByUser?.fullName ?? '—',
-                    if (AuthService.isOwner) 'Số đếm: ${order.scrapQty ?? '—'}',
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _InfoTile(
-                  title: 'Người kiểm kê thứ hai',
-                  lines: [
-                    order.secondCounterUser?.fullName ?? 'Chưa giao',
-                    'Trạng thái: ${_statusLabel(order.secondCounterStatus)}',
-                    if (order.secondCounterNote != null && order.secondCounterNote!.isNotEmpty)
-                      'Lý do từ chối: ${order.secondCounterNote}',
-                    if (AuthService.isOwner && secondCount != null)
-                      'Số đếm thứ hai: ${secondCount.countedQty}${secondCount.submittedAt == null ? ' (chưa gửi)' : ''}',
-                    if (!AuthService.isOwner && myCount != null) 'Số của bạn: ${myCount.countedQty}',
-                  ],
-                ),
-              ),
-            ],
+          Builder(
+            builder: (context) {
+              final hideOther = !AuthService.isOwner && order.status != ScrapStatus.completed;
+              final hideCreator = hideOther && order.createdBy != AuthService.userId;
+              final hideSecond = hideOther && order.secondCounterUserId != AuthService.userId;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _InfoTile(
+                      title: 'Người lập phiếu',
+                      lines: [
+                        hideCreator ? '—' : (order.createdByUser?.fullName ?? '—'),
+                        if (AuthService.isOwner) 'Số đếm: ${order.scrapQty ?? '—'}',
+                        if (!AuthService.isOwner && _isCreator && myCount != null)
+                          'Số của bạn: ${myCount.countedQty + myCount.countedDamagedQty}',
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _InfoTile(
+                      title: 'Người kiểm kê thứ hai',
+                      lines: [
+                        hideSecond ? '—' : (order.secondCounterUser?.fullName ?? 'Chưa giao'),
+                        if (!hideSecond) 'Trạng thái: ${_statusLabel(order.secondCounterStatus)}',
+                        if (!hideSecond && order.secondCounterNote != null && order.secondCounterNote!.isNotEmpty)
+                          'Lý do từ chối: ${order.secondCounterNote}',
+                        if (AuthService.isOwner && secondCount != null)
+                          'Số đếm thứ hai: ${secondCount.submittedAt == null ? '— (chưa gửi)' : (secondCount.countedQty + secondCount.countedDamagedQty)}',
+                        if (!AuthService.isOwner && !_isCreator && myCount != null) 'Số của bạn: ${myCount.countedQty + myCount.countedDamagedQty}',
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           if ((AuthService.isOwner || _isCreator) && _isPending && !_bothCounted && _order.secondCounterUserId == null) ...[
             const SizedBox(height: 12),
@@ -440,7 +487,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
             const SizedBox(height: 12),
             TextField(
               controller: _declineController,
-              maxLength: 500,
+              maxLength: 100,
               maxLines: 2,
               decoration: const InputDecoration(labelText: 'Lý do từ chối'),
             ),
@@ -501,7 +548,7 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
             Text(
               _scannedCode != null
                   ? 'Đã quét đúng tem: $_scannedCode'
-                  : 'Quét tem của lô để xác nhận đúng hàng trước khi gửi số đếm.',
+                  : 'Quét tem của lô hoặc chọn ảnh tem từ thư viện để xác nhận đúng hàng trước khi gửi số đếm.',
               style: TextStyle(fontSize: 11.5, color: _scannedCode != null ? AppTheme.success : AppTheme.muted),
             ),
             if (_scanError != null) ...[
@@ -509,6 +556,19 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               Text(_scanError!, style: const TextStyle(fontSize: 11.5, color: AppTheme.danger)),
             ],
             const SizedBox(height: 10),
+            Text.rich(
+              TextSpan(
+                text: 'Loại hàng hủy: ',
+                style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                children: [
+                  TextSpan(
+                    text: scrapStockTypeLabel(_order),
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.primary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
             TextField(
               controller: _countController,
               keyboardType: TextInputType.number,
@@ -541,12 +601,41 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               ),
             ],
             const SizedBox(height: 8),
-            TextField(
-              controller: _noteController,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Ghi chú'),
-            ),
-            const SizedBox(height: 4),
+            if (!_showNote)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _showNote = true),
+                icon: const Icon(Icons.note_add_rounded, size: 18),
+                label: const Text('Thêm ghi chú'),
+              )
+            else ...[
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Ghi chú',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() {
+                      _noteController.clear();
+                      _showNote = false;
+                    }),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              TextField(
+                controller: _noteController,
+                maxLength: 100,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Ghi chú về số lượng hoặc tình trạng hàng',
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
             Row(
               children: [
                 const Expanded(
@@ -619,6 +708,16 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
         ],
       ),
     );
+  }
+
+  /// The stock type this order is scrapping, shared with the Owner's detail view.
+  String scrapStockTypeLabel(ScrapOrderDetail order) {
+    final hint = order.countHint;
+    final fromAudit = order.fromAudit || (hint?.fromAudit ?? false) || (hint?.damagedFromAudit ?? 0) > 0;
+    if (order.causeCode == ScrapCauseCode.expired) return 'Hết hạn';
+    if (order.causeCode == ScrapCauseCode.oldStock) return 'Hàng tồn kho cũ';
+    if (fromAudit) return 'Hàng hỏng từ kiểm kê';
+    return 'Hàng hỏng';
   }
 
   String _statusLabel(String? status) {

@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/core/widgets/product_image_thumb.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
@@ -39,6 +40,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
   final _countController = TextEditingController();
   final _damagedCountController = TextEditingController();
   final _reasonController = TextEditingController();
+  bool _showReason = false;
   final _fixedLotNumberController = TextEditingController();
   final _picker = ImagePicker();
   /// The evidence photos of the broken goods, sent with the count.
@@ -117,9 +119,10 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
         _damagedCountController.text =
             '${wasRejected ? 0 : ownCount?.countedDamagedQty ?? item.countedDamagedQty}';
         // The old reason describes the count that was sent back, so it no longer fits the
-        // number on screen. The row needs a reason for this new count.
+        // number on screen; start the new count without it.
         _reasonController.text =
             wasRejected ? '' : ownCount?.discrepancyReason ?? item.discrepancyReason ?? '';
+        _showReason = _reasonController.text.isNotEmpty;
         _fixedLotNumberController.text = item.lotNumber ?? '';
         _expirationDate = _toDayValue(item.expirationDate);
         _manufacturingDate = _toDayValue(item.manufacturingDate);
@@ -400,10 +403,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       return;
     }
     final reason = _reasonController.text.trim();
-    if (reason.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do chênh lệch.');
-      return;
-    }
+    // The written reason is optional; photo evidence is still mandatory.
     // Every count is the evidence of the row, so it must carry at least one photo. The photos
     // are cleared after each save, so this always asks for a fresh one.
     if (_photos.isEmpty) {
@@ -442,7 +442,7 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
         widget.itemId,
         countedQty: countedQty,
         countedDamagedQty: countedDamagedQty,
-        discrepancyReason: reason,
+        discrepancyReason: reason.isEmpty ? null : reason,
         lotItemId: item.lotItemId,
         newLotExpirationDate: expiryChanged ? _expirationDate : null,
         newLotManufacturingDate: mfgChanged ? _manufacturingDate : null,
@@ -508,26 +508,40 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              item.productName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                                color: AppTheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'SKU: ${item.sku}'
-                              '${item.attributeText.isEmpty ? '' : ' • ${item.attributeText}'}',
-                              style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                            ),
-                            const SizedBox(height: 8),
-                            StatusBadge(
-                              label: item.itemStatus.label,
-                              color: item.itemStatus == AuditItemStatus.inProgress
-                                  ? AppTheme.warning
-                                  : AppTheme.accent,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ProductImageThumb(imageUrl: item.imageUrl),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.productName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          color: AppTheme.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'SKU: ${item.sku}'
+                                        '${item.attributeText.isEmpty ? '' : ' • ${item.attributeText}'}',
+                                        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      StatusBadge(
+                                        label: item.itemStatus.label,
+                                        color: item.itemStatus == AuditItemStatus.inProgress
+                                            ? AppTheme.warning
+                                            : AppTheme.accent,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -972,24 +986,42 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Lý do chênh lệch *',
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
-          ),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _reasonController,
-            maxLines: 3,
-            maxLength: 1000,
-            style: const TextStyle(fontSize: 14),
-            decoration: const InputDecoration(
-              hintText: 'Ví dụ: kệ B2 bị thiếu 2 sản phẩm, đã kiểm tra lại kỹ.',
+          if (!_showReason)
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _showReason = true),
+              icon: const Icon(Icons.note_add_rounded, size: 18),
+              label: const Text('Thêm lý do'),
+            )
+          else ...[
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Lý do chênh lệch',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => setState(() {
+                    _reasonController.clear();
+                    _showReason = false;
+                  }),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ),
-          ),
-          const Text(
-            'Mọi dòng kiểm kê đều phải nhập lý do, kể cả khi không chênh lệch.',
-            style: TextStyle(fontSize: 11, color: AppTheme.muted),
-          ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _reasonController,
+              maxLines: 3,
+              maxLength: 100,
+              style: const TextStyle(fontSize: 14),
+              decoration: const InputDecoration(
+                hintText: 'Ví dụ: kệ B2 bị thiếu 2 sản phẩm, đã kiểm tra lại kỹ.',
+              ),
+            ),
+          ],
         ],
       ),
     );

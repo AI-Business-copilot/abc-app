@@ -5,11 +5,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/core/widgets/product_image_thumb.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
 import 'package:abc_app/features/lots/services/lots_service.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/scrap/models/scrap_models.dart';
 import 'package:abc_app/features/scrap/screens/scrap_detail_screen.dart';
+import 'package:abc_app/features/scrap/services/lot_label_qr.dart';
 import 'package:abc_app/features/scrap/services/scrap_upload_service.dart';
 import 'package:abc_app/features/scrap/widgets/disposal_fields.dart';
 
@@ -66,6 +68,13 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   bool get _fromAudit =>
       _causeCode != ScrapCauseCode.oldStock && _damagedPool > 0;
 
+  String get _stockTypeLabel {
+    if (widget.lotItem.isExpired) return 'Hết hạn';
+    if (_causeCode == ScrapCauseCode.oldStock) return 'Hàng tồn kho cũ';
+    if (_fromAudit) return 'Hàng hỏng từ kiểm kê';
+    return 'Hàng hỏng';
+  }
+
   int get _pool => _fromAudit ? _damagedPool : widget.lotItem.onHand;
 
   /// The most units an expired order may cover: the whole stock plus the units already held.
@@ -80,7 +89,6 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
       return {
         ScrapCauseCode.oldStock: 'lô hàng đã hết hạn',
         ScrapCauseCode.damaged: 'lô hàng đã hết hạn',
-        ScrapCauseCode.qualityFail: 'lô hàng đã hết hạn',
       };
     }
     return {
@@ -189,17 +197,35 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
   /// front of them are the goods this order scraps. A label of another lot does not raise the
   /// order: it stops it, so a wrong label cannot be filed as this lot.
   Future<void> _scanLotLabel() async {
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
-    );
+    final source = await showLotLabelSourceSheet(context);
+    if (source == null || !mounted) return;
+
+    String? code;
+    if (source == LotLabelSource.camera) {
+      code = await Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+      );
+    } else {
+      try {
+        code = await pickLotLabelQrFromGallery();
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _scannedCode = null;
+          _scanError = apiErrorMessage(e);
+        });
+        return;
+      }
+    }
     if (code == null || code.trim().isEmpty || !mounted) return;
+    final scannedCode = code.trim();
 
     setState(() {
       _isCheckingScan = true;
       _scanError = null;
     });
     try {
-      final scanned = await _lotsService.findLotItemByBarcode(code);
+      final scanned = await _lotsService.findLotItemByBarcode(scannedCode);
       if (!mounted) return;
       if (scanned == null) {
         setState(() {
@@ -216,7 +242,7 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
         });
         return;
       }
-      setState(() => _scannedCode = code.trim());
+      setState(() => _scannedCode = scannedCode);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -332,14 +358,28 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
                 message:
                     'Phiếu hủy trước ${previousOrder.scrapCode} đã bị xử lý (${previousOrder.statusLabel}). Lô hàng vẫn đang được cách ly, và bạn có thể tạo một phiếu hủy mới.',
               ),
-            Text(
-              '${lot.variant.productName} · ${lot.variant.sku} · lô ${lot.lotNumber}',
-              style: const TextStyle(fontSize: 13, color: AppTheme.muted),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              lot.isExpired ? 'Lô hết hạn sẽ được cách ly toàn bộ.' : 'Chỉ số lượng trên phiếu được giữ lại; phần còn lại vẫn bán được.',
-              style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ProductImageThumb(imageUrl: lot.variant.imageUrl, size: 48),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${lot.variant.productName} · ${lot.variant.sku} · lô ${lot.lotNumber}',
+                        style: const TextStyle(fontSize: 13, color: AppTheme.muted),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        lot.isExpired ? 'Lô hết hạn sẽ được cách ly toàn bộ.' : 'Chỉ số lượng trên phiếu được giữ lại; phần còn lại vẫn bán được.',
+                        style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             // The staff scans the label of the lot before the order is written.
@@ -383,7 +423,7 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
                   Text(
                     _scannedCode != null
                         ? 'Đã quét đúng tem: $_scannedCode · ${lot.variant.sku} · lô ${lot.lotNumber}'
-                        : 'Quét tem của lô ${lot.lotNumber} để xác nhận đúng hàng trước khi tạo phiếu.',
+                        : 'Quét tem của lô ${lot.lotNumber} hoặc chọn ảnh tem từ thư viện để xác nhận đúng hàng trước khi tạo phiếu.',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: _scannedCode != null ? AppTheme.success : AppTheme.muted,
@@ -412,6 +452,19 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text.rich(
+                    TextSpan(
+                      text: 'Loại hàng hủy: ',
+                      style: const TextStyle(fontSize: 12.5, color: AppTheme.muted),
+                      children: [
+                        TextSpan(
+                          text: _stockTypeLabel,
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   Text(
                     lot.isExpired
                         ? 'Số lượng hủy'

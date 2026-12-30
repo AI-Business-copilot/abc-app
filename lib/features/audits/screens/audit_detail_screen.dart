@@ -14,9 +14,15 @@ import 'package:abc_app/features/audits/services/audits_service.dart';
 
 /// F07 — the audit detail: header stats plus the list of rows.
 class AuditDetailScreen extends StatefulWidget {
-  const AuditDetailScreen({super.key, required this.auditId});
+  const AuditDetailScreen({
+    super.key,
+    required this.auditId,
+    this.initialItemId,
+  });
 
   final String auditId;
+  /// When opened from a notification about one assigned row, that row's detail screen is shown.
+  final String? initialItemId;
 
   @override
   State<AuditDetailScreen> createState() => _AuditDetailScreenState();
@@ -34,18 +40,18 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
   int _total = 0;
   static const int _pageSize = 50;
   bool _isLoading = true;
-  bool _onlyMine = false;
   /// The staff the counters can be resolved against, so a name is never shown as a bare id.
   List<StaffMember> _members = const [];
   bool _isActing = false;
   String? _error;
   String? _notice;
   RealtimeHandle? _realtime;
+  bool _initialItemScrolled = false;
+  final _initialItemKey = GlobalKey();
 
   @override
   void initState() {
     super.initState();
-    _onlyMine = AuthService.isStaff;
     _load();
     _watchRealtime();
   }
@@ -89,7 +95,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
         widget.auditId,
         page: _page,
         pageSize: _pageSize,
-        mine: _onlyMine,
+        mine: AuthService.isStaff,
       );
       // The member list only backs the counter names, so a failure leaves the item JSON in charge.
       List<StaffMember> members = _members;
@@ -116,6 +122,27 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
     } finally {
       if (mounted && !silent) setState(() => _isLoading = false);
     }
+    if (mounted) _scrollToInitialItem();
+  }
+
+  /// A notification can point at one assigned row: bring it into view once the list loads.
+  void _scrollToInitialItem() {
+    final itemId = widget.initialItemId;
+    if (itemId == null || _initialItemScrolled || _isLoading || _error != null) return;
+    if (!_items.any((item) => item.id == itemId)) return;
+    _initialItemScrolled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _initialItemKey.currentContext;
+      if (context != null) {
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
@@ -154,20 +181,6 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                         if (_notice != null) MessageBanner(message: _notice!),
                         _HeaderCard(audit: audit),
                         const SizedBox(height: 12),
-                        if (audit.status == AuditStatus.draft)
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            margin: const EdgeInsets.only(bottom: 12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.background,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppTheme.border),
-                            ),
-                            child: const Text(
-                              'Đây là đợt kiểm kê nháp: nhân viên chưa thấy, nhưng các lô/SKU trong đợt đã bị khoá để F08 không lập phiếu hủy. Bạn có thể thêm, xoá dòng và xoá cả đợt cho tới khi bắt đầu kiểm kê; xoá dòng sẽ mở khoá lô tương ứng.',
-                              style: TextStyle(fontSize: 12, color: AppTheme.muted),
-                            ),
-                          ),
                         if (audit.status == AuditStatus.draft &&
                             AuthService.hasPermission(AppPermissions.auditCreate))
                           Padding(
@@ -248,39 +261,25 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                               ),
                             ),
                             if (AuthService.isStaff)
-                              Row(
-                                children: [
-                                  Text(
-                                    'Chỉ dòng của tôi ($_total)',
-                                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                                  ),
-                                  Switch(
-                                    value: _onlyMine,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _onlyMine = value;
-                                        _page = 1;
-                                      });
-                                      _load();
-                                    },
-                                  ),
-                                ],
+                              Text(
+                                'Chỉ dòng của tôi ($_total)',
+                                style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                               ),
                           ],
                         ),
                         const SizedBox(height: 8),
                         if (_items.isEmpty)
                           EmptyStateView(
-                            title: _onlyMine
+                            title: AuthService.isStaff
                                 ? 'Bạn chưa được giao dòng nào'
                                 : 'Chưa có dòng kiểm kê',
-                            subtitle: _onlyMine
-                                ? 'Bỏ chọn "Chỉ dòng của tôi" để xem toàn bộ đợt kiểm kê.'
+                            subtitle: AuthService.isStaff
+                                ? 'Chỉ hiển thị các dòng được giao cho bạn trong đợt kiểm kê này.'
                                 : 'Thêm SKU cần kiểm kê và giao từng dòng cho nhân viên.',
                             icon: Icons.playlist_add_check_rounded,
                             action: (audit.status == AuditStatus.draft ||
                                     audit.status == AuditStatus.inProgress) &&
-                                !_onlyMine
+                                !AuthService.isStaff
                                 ? PermissionGate(
                                     permission: AppPermissions.auditCreate,
                                     child: ElevatedButton(
@@ -295,6 +294,8 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: _AuditItemCard(
+                                key: item.id == widget.initialItemId ? _initialItemKey : null,
+                                highlighted: item.id == widget.initialItemId,
                                 item: item,
                                 audit: audit,
                                 members: _members,
@@ -787,12 +788,14 @@ class _Stat extends StatelessWidget {
 
 class _AuditItemCard extends StatelessWidget {
   const _AuditItemCard({
+    super.key,
     required this.item,
     required this.audit,
     required this.members,
     required this.onChanged,
     this.onDelete,
     this.onAssign,
+    this.highlighted = false,
   });
 
   final StockAuditItem item;
@@ -804,6 +807,8 @@ class _AuditItemCard extends StatelessWidget {
   final VoidCallback? onDelete;
   /// Set for a row the owner may hand to two counters.
   final VoidCallback? onAssign;
+  /// True for the row a notification pointed at.
+  final bool highlighted;
 
   /// The name of a counter. The row usually carries it, but when only the id is sent the member
   /// list fills it in, so the owner never reads a bare "—" for someone who is assigned.
@@ -866,9 +871,12 @@ class _AuditItemCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: highlighted ? AppTheme.warningBg : AppTheme.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.border),
+        border: Border.all(
+          color: highlighted ? AppTheme.warning : AppTheme.border,
+          width: highlighted ? 1.5 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
