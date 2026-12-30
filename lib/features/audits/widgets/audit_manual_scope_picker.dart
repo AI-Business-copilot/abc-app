@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/network/api_error.dart';
-import 'package:abc_app/core/utils/image_url.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/core/widgets/product_image_thumb.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
 
@@ -131,7 +131,7 @@ class _AuditManualScopePickerState extends State<AuditManualScopePicker> {
           value: _products.containsKey(product.id),
           onChanged: disabled ? null : (_) => _toggleProduct(product),
           title: Text(product.name), subtitle: Text('${product.skuCount} SKU'),
-          secondary: primaryImageUrl(product.imageUrl) == null ? null : Image.network(primaryImageUrl(product.imageUrl)!, width: 36, height: 36, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.inventory_2_outlined)),
+          secondary: ProductImageThumb(imageUrl: product.imageUrl, size: 36),
         ),
       ])),
       if (_products.isNotEmpty) const Text('Dòng sẽ kiểm kê', style: TextStyle(fontWeight: FontWeight.w700)),

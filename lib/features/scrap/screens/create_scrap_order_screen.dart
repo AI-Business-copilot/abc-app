@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/core/widgets/product_image_thumb.dart';
 import 'package:abc_app/features/lots/models/lot_models.dart';
 import 'package:abc_app/features/lots/services/lots_service.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
@@ -357,14 +358,28 @@ class _CreateScrapOrderScreenState extends State<CreateScrapOrderScreen> {
                 message:
                     'Phiếu hủy trước ${previousOrder.scrapCode} đã bị xử lý (${previousOrder.statusLabel}). Lô hàng vẫn đang được cách ly, và bạn có thể tạo một phiếu hủy mới.',
               ),
-            Text(
-              '${lot.variant.productName} · ${lot.variant.sku} · lô ${lot.lotNumber}',
-              style: const TextStyle(fontSize: 13, color: AppTheme.muted),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              lot.isExpired ? 'Lô hết hạn sẽ được cách ly toàn bộ.' : 'Chỉ số lượng trên phiếu được giữ lại; phần còn lại vẫn bán được.',
-              style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ProductImageThumb(imageUrl: lot.variant.imageUrl, size: 48),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${lot.variant.productName} · ${lot.variant.sku} · lô ${lot.lotNumber}',
+                        style: const TextStyle(fontSize: 13, color: AppTheme.muted),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        lot.isExpired ? 'Lô hết hạn sẽ được cách ly toàn bộ.' : 'Chỉ số lượng trên phiếu được giữ lại; phần còn lại vẫn bán được.',
+                        style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             // The staff scans the label of the lot before the order is written.

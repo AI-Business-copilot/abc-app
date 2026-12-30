@@ -5,6 +5,7 @@ import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/core/widgets/image_viewer.dart';
+import 'package:abc_app/core/widgets/product_image_thumb.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
@@ -481,6 +482,8 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              ProductImageThumb(imageUrl: item.imageUrl),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

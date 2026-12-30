@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
+import 'package:abc_app/core/widgets/product_image_thumb.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/audits/models/audit_models.dart';
 import 'package:abc_app/features/audits/services/audits_service.dart';
@@ -507,26 +508,40 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              item.productName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                                color: AppTheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'SKU: ${item.sku}'
-                              '${item.attributeText.isEmpty ? '' : ' • ${item.attributeText}'}',
-                              style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                            ),
-                            const SizedBox(height: 8),
-                            StatusBadge(
-                              label: item.itemStatus.label,
-                              color: item.itemStatus == AuditItemStatus.inProgress
-                                  ? AppTheme.warning
-                                  : AppTheme.accent,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ProductImageThumb(imageUrl: item.imageUrl),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.productName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          color: AppTheme.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'SKU: ${item.sku}'
+                                        '${item.attributeText.isEmpty ? '' : ' • ${item.attributeText}'}',
+                                        style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      StatusBadge(
+                                        label: item.itemStatus.label,
+                                        color: item.itemStatus == AuditItemStatus.inProgress
+                                            ? AppTheme.warning
+                                            : AppTheme.accent,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
