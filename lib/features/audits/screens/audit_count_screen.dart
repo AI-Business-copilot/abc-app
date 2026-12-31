@@ -323,20 +323,6 @@ class _AuditCountScreenState extends State<AuditCountScreen> {
         return;
       }
 
-      if (scanned.isBlocked) {
-        setState(() {
-          _scannedBarcode = scanned.barcode ?? code.trim();
-          _scannedLotItemId = null;
-          _scanMismatch = true;
-          _scanNotice = scanned.isScrapped
-              ? 'Lô hàng này đã bị hủy nên không thể kiểm kê.'
-              : scanned.isQuarantined
-                  ? 'Lô hàng này đang cách ly nên không thể kiểm kê.'
-                  : 'Lô hàng này đang có phiếu hủy chờ duyệt nên không thể kiểm kê.';
-        });
-        return;
-      }
-
       if (scanned.lotItemId == item.lotItemId) {
         setState(() {
           _scannedBarcode = scanned.barcode ?? code.trim();

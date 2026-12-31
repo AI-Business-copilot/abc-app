@@ -435,16 +435,6 @@ class _RowEditorCardState extends State<_RowEditorCard> {
         setState(() => _scanError = 'Không tìm thấy lô hàng với mã "$code".');
         return;
       }
-      if (lot.isBlocked) {
-        setState(() {
-          _scanError = lot.isScrapped
-              ? 'Lô hàng này đã bị hủy nên không thể kiểm kê.'
-              : lot.isQuarantined
-                  ? 'Lô hàng này đang cách ly nên không thể kiểm kê.'
-                  : 'Lô hàng này đang có phiếu hủy chờ duyệt nên không thể kiểm kê.';
-        });
-        return;
-      }
       final picked = widget.row.variant;
       if (lotOnly && picked != null && picked.id != lot.variantId) {
         setState(() => _scanError = 'Mã lô này thuộc SKU khác (${lot.sku}).');
