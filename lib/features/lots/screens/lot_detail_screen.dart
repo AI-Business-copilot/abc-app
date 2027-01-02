@@ -40,7 +40,8 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
   }
 
   Future<void> _createScrapOrder() async {
-    if (await _confirmNotAuditLocked('tạo phiếu hủy hàng')) return;
+    final allowed = await _confirmNotAuditLocked('tạo phiếu hủy hàng');
+    if (!mounted || !allowed) return;
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => CreateScrapOrderScreen(lotItem: _lot),
@@ -280,7 +281,8 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                     const SizedBox(height: 10),
                     OutlinedButton(
                       onPressed: () async {
-                        if (!await _confirmNotAuditLocked('giao việc hủy hàng')) return;
+                        final allowed = await _confirmNotAuditLocked('giao việc hủy hàng');
+                        if (!mounted || !allowed) return;
                         await Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => AssignScrapTaskScreen(lotItem: lot),

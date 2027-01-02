@@ -360,8 +360,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
 
   String? _validate() {
     if (!_canWrite) return 'Bạn cần quyền xem kho và nhận hàng để tạo đề nghị mua.';
-    if (_codeController.text.trim().isEmpty)
+    if (_codeController.text.trim().isEmpty) {
       return 'Mã PO không được để trống.';
+    }
     if (_selectedSupplier == null) return 'Hãy chọn nhà cung cấp.';
     if (_lines.isEmpty) return 'Hãy thêm ít nhất một SKU vào đơn.';
     final today = DateTime(
@@ -369,8 +370,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
       DateTime.now().month,
       DateTime.now().day,
     );
-    if (_expectedDate.isBefore(today))
+    if (_expectedDate.isBefore(today)) {
       return 'Ngày giao dự kiến không được trước hôm nay.';
+    }
 
     for (final line in _lines) {
       final qty = int.tryParse(line.qtyController.text.trim());

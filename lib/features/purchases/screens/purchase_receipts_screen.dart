@@ -5,7 +5,6 @@ import 'package:abc_app/core/auth/permission_gate.dart';
 import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/utils/money_format.dart';
-import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/invoices/models/invoice_filters.dart'
     show InvoiceSeasonLabel, seasonAnchorYear, seasonRange;
 import '../models/purchase_filters.dart';

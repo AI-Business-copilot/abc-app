@@ -1,5 +1,12 @@
 # Tờ ghi chú nhanh — `abc-app` (dành cho session mới)
 
+## Cập nhật phiên 02/01/2027 — sửa lỗi analyzer của PR #12
+
+- Đã đọc log CI run `53269967892`: cài package thành công, `flutter analyze` báo 30 mục (3 warning, 27 info); bước unit test bị bỏ qua. Secret scan thành công.
+- Sửa các mục được log chỉ ra: công khai kiểu trả về counter kiểm kê, dùng initializing formal cho field riêng, bỏ import/nhánh null thừa, chuẩn hóa map có giá trị nullable và ngoặc khối; chuyển các lựa chọn radio sang `RadioGroup` với trạng thái khóa tương ứng.
+- Sửa kiểm tra quyền mở tạo phiếu hủy ở chi tiết lô: chỉ mở khi lô không khóa bởi kiểm kê. Bổ sung kiểm tra `mounted` trước điều hướng sau các tác vụ bất đồng bộ khi tạo phiếu/giao việc hủy.
+- Không chạy test, analyze, build hay app/server tại máy theo hướng dẫn người dùng. Cần kết quả CI mới để xác nhận sau khi push; chưa xác nhận toàn bộ app hoạt động trên thiết bị.
+
 ## Cập nhật phiên 02/01/2027 — chuẩn bị nhánh mua hàng và mobile commerce
 
 - Nhánh `feature/staff-purchasing-mobile-commerce` gom các thay đổi mua hàng, quét mã, giỏ bán nháp và giao diện đang có trong working copy. BE/FE cùng tên nhánh, đã đưa lên `origin/dev` mới nhất khi chuẩn bị commit; app đã đồng bộ với `origin/dev`.

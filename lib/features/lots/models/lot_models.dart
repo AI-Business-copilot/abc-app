@@ -208,13 +208,12 @@ class LotItem {
     this.held = 0,
     this.shelfCell,
     this.scrapOrder,
-    bool? scrapOrderBlocksNew,
-  this.scrapTask,
-  this.isLockedForAudit = false,
-  this.auditLock,
-  this.handling,
-  })  : _scrapOrderBlocksNew = scrapOrderBlocksNew,
-        damagedAvailable = damagedAvailable ?? damaged,
+    this._scrapOrderBlocksNew,
+    this.scrapTask,
+    this.isLockedForAudit = false,
+    this.auditLock,
+    this.handling,
+  })  : damagedAvailable = damagedAvailable ?? damaged,
         damagedFromAuditAvailable = damagedFromAuditAvailable ?? 0;
 
   factory LotItem.fromJson(Map<String, dynamic> json) {

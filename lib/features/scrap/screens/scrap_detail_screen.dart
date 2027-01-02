@@ -158,23 +158,23 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     if (chosenQty == null) return;
     final loss = order.unitCost * chosenQty;
     final second = _secondCount(order);
+    final actionMessage = _reclassifies(order)
+        ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô và tiêu hủy ngay. '
+            'Tổn thất ${formatMoney(loss)} được ghi nhận. '
+        : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
+            '${formatMoney(loss)} sẽ được ghi nhận. ';
+    final conflictMessage = _isConflict(order)
+        ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
+            '${second == null ? '—' : _countTotal(second)}). Phiếu sẽ duyệt theo số của '
+            '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
+        : '';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: const Text('Duyệt hủy hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         content: Text(
-          (_reclassifies(order)
-                  ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô và tiêu hủy ngay. '
-                      'Tổn thất ${formatMoney(loss)} được ghi nhận. '
-                  : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
-                      '${formatMoney(loss)} sẽ được ghi nhận. ') +
-              (_isConflict(order)
-                  ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
-                      '${second == null ? '—' : _countTotal(second)}). Phiếu sẽ duyệt theo số của '
-                      '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
-                  : '') +
-              'Thao tác này không thể hoàn tác.',
+          '$actionMessage${conflictMessage}Thao tác này không thể hoàn tác.',
         ),
         actions: [
           TextButton(
@@ -631,7 +631,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
   Widget _buildCounterCards(ScrapOrderDetail order) {
     final canSeeOther = _canSeeOtherEmployee(order);
     final viewerId = AuthService.userId;
-    final counts = (order.counts ?? const <ScrapOrderCount>[])
+    final counts = order.counts
         .where((count) => canSeeOther || count.counterUserId == viewerId)
         .toList();
     final creator = order.createdByUser;
@@ -841,24 +841,30 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.danger),
                   ),
                   const SizedBox(height: 4),
-                  RadioListTile<String>(
-                    value: 'CREATOR',
+                  RadioGroup<String>(
                     groupValue: _countSource,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('Số của người lập phiếu: ${order.scrapQty ?? '—'}', style: const TextStyle(fontSize: 12.5)),
-                    onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
-                  ),
-                  RadioListTile<String>(
-                    value: 'SECOND_COUNTER',
-                    groupValue: _countSource,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      'Số của người đếm thứ hai: ${second == null ? '—' : _countTotal(second)}',
-                      style: const TextStyle(fontSize: 12.5),
-                    ),
-                    onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
+                    onChanged: (value) {
+                      if (!_isActing) setState(() => _countSource = value);
+                    },
+                    child: Column(children: [
+                      RadioListTile<String>(
+                        value: 'CREATOR',
+                        enabled: !_isActing,
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('Số của người lập phiếu: ${order.scrapQty ?? '—'}', style: const TextStyle(fontSize: 12.5)),
+                      ),
+                      RadioListTile<String>(
+                        value: 'SECOND_COUNTER',
+                        enabled: !_isActing,
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Số của người đếm thứ hai: ${second == null ? '—' : _countTotal(second)}',
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    ]),
                   ),
                 ],
               ),
