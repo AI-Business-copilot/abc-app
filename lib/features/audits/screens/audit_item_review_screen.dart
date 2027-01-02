@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
@@ -666,15 +666,18 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
               'Hai người kiểm kê có số khác nhau. Chọn số đếm chính thức:',
               style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
             ),
-            for (final option in [
-              ('FIRST_COUNTER', _item?.assignedTo?.name ?? 'Người kiểm kê', _item?.counts.isNotEmpty ?? false ? _item!.counts[0] : null),
-              ('SECOND_COUNTER', _item?.secondCounter?.name ?? 'Người kiểm kê thứ hai', (_item?.counts.length ?? 0) > 1 ? _item!.counts[1] : null),
-            ])
-              RadioListTile<String>(
-                value: option.$1,
-                groupValue: _countSource,
-                onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
-                contentPadding: EdgeInsets.zero,
+            RadioGroup<String>(
+              groupValue: _countSource,
+              onChanged: _isActing ? (_) {} : (value) => setState(() => _countSource = value),
+              child: Column(
+                children: [
+                  for (final option in [
+                    ('FIRST_COUNTER', _item?.assignedTo?.name ?? 'Người kiểm kê', _item?.counts.isNotEmpty ?? false ? _item!.counts[0] : null),
+                    ('SECOND_COUNTER', _item?.secondCounter?.name ?? 'Người kiểm kê thứ hai', (_item?.counts.length ?? 0) > 1 ? _item!.counts[1] : null),
+                  ])
+                    RadioListTile<String>(
+                      value: option.$1,
+                      contentPadding: EdgeInsets.zero,
                 title: Text(
                   '${option.$2} • dùng được ${option.$3?.countedQty ?? '—'}, hàng hỏng ${option.$3?.countedDamagedQty ?? '—'}',
                   style: const TextStyle(fontSize: 13),
@@ -711,6 +714,9 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                   style: const TextStyle(fontSize: 11, color: AppTheme.muted),
                 ),
               ),
+                ],
+              ),
+            ),
           ],
           const SizedBox(height: 10),
           SizedBox(

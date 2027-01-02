@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Logo Google (chữ "G" 4 màu) vẽ bằng [CustomPainter] để không cần thêm asset.
 class GoogleLogo extends StatelessWidget {

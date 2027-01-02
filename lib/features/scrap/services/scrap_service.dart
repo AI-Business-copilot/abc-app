@@ -95,10 +95,10 @@ class ScrapService {
           'causeDetail': causeDetail.trim(),
         if (disposalMethod != null) 'disposalMethod': disposalMethod.code,
         if (disposalDate != null) 'disposalDate': disposalDate.toIso8601String(),
-        if (compensatedAmount != null) 'compensatedAmount': compensatedAmount,
+        'compensatedAmount': ?compensatedAmount,
         if (witnessNames != null && witnessNames.trim().isNotEmpty)
           'witnessNames': witnessNames.trim(),
-        if (provisionAmount != null) 'provisionAmount': provisionAmount,
+        'provisionAmount': ?provisionAmount,
       },
     );
     return ScrapOrder.fromJson((response.data as Map<String, dynamic>?) ?? const {});
@@ -142,7 +142,7 @@ class ScrapService {
       '/inventory/scrap-orders/$id/approve',
       data: {
         'reviewedImageIds': reviewedImageIds,
-        if (countSource != null) 'countSource': countSource,
+        'countSource': ?countSource,
       },
     );
     return ApproveScrapResult.fromJson(

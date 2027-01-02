@@ -7,7 +7,7 @@ import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
 import 'package:abc_app/features/commerce/widgets/shift_panel.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipt_detail_screen.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../auth/services/auth_service.dart';
 import '../../commerce/widgets/actual_time_field.dart';
 import '../models/receipt_evidence_photo.dart';

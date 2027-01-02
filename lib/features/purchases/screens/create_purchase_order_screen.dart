@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:abc_app/core/auth/permission_gate.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
@@ -360,8 +360,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
 
   String? _validate() {
     if (!_canWrite) return 'Bạn không có quyền inventory.receive để đặt hàng.';
-    if (_codeController.text.trim().isEmpty)
+    if (_codeController.text.trim().isEmpty) {
       return 'Mã PO không được để trống.';
+    }
     if (_selectedSupplier == null) return 'Hãy chọn nhà cung cấp.';
     if (_lines.isEmpty) return 'Hãy thêm ít nhất một SKU vào đơn.';
     final today = DateTime(
@@ -369,8 +370,9 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
       DateTime.now().month,
       DateTime.now().day,
     );
-    if (_expectedDate.isBefore(today))
+    if (_expectedDate.isBefore(today)) {
       return 'Ngày giao dự kiến không được trước hôm nay.';
+    }
 
     for (final line in _lines) {
       final qty = int.tryParse(line.qtyController.text.trim());

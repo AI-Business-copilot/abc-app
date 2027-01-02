@@ -10,7 +10,7 @@ import 'package:abc_app/features/commerce/widgets/variant_picker.dart';
 import 'package:abc_app/features/sales/screens/customers_screen.dart';
 import 'package:abc_app/features/sales/services/sales_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/auth/permission_gate.dart';
 import '../../auth/services/auth_service.dart';
