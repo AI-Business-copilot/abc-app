@@ -209,10 +209,10 @@ class LotItem {
     this.shelfCell,
     this.scrapOrder,
     this._scrapOrderBlocksNew,
-  this.scrapTask,
-  this.isLockedForAudit = false,
-  this.auditLock,
-  this.handling,
+    this.scrapTask,
+    this.isLockedForAudit = false,
+    this.auditLock,
+    this.handling,
   })  : damagedAvailable = damagedAvailable ?? damaged,
         damagedFromAuditAvailable = damagedFromAuditAvailable ?? 0;
 

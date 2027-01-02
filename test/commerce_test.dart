@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:abc_app/core/network/api_error.dart';
+import 'package:abc_app/core/widgets/mobile_commerce_controls.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/commerce/models/commerce_models.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_list.dart';
@@ -17,6 +18,7 @@ import 'package:abc_app/features/sales/services/sales_service.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const permissions = [
@@ -40,11 +42,38 @@ Json purchaseOrder({bool tracked = false}) => {
       'unitPrice': '0.10',
       'variant': {
         'sku': 'SKU-1',
-        'template': {'name': 'Tea', 'hasLotTracking': tracked},
+        'template': {
+          'name': 'Tea',
+          'hasLotTracking': tracked,
+          'unitOfMeasure': 'cái',
+        },
       },
     },
   ],
 };
+Json packedPurchaseOrder({bool tracked = false}) {
+  final order = purchaseOrder(tracked: tracked);
+  final item = records(order['purchaseOrderItems']).single;
+  return {
+    ...order,
+    'purchaseOrderItems': [
+      {
+        ...item,
+        'remainingQty': 8,
+        'orderedQty': 8,
+        'unitPrice': '0.33',
+        'purchaseUnit': 'Lô',
+        'purchaseQty': 2,
+        'unitsPerPurchase': 3,
+        'purchasePrice': '1.00',
+        'extraQty': 2,
+        'extraPrice': '0.10',
+        'purchaseGroup': 'Kiện A',
+      },
+    ],
+  };
+}
+
 Json saleOrder({
   String status = 'DRAFT',
   String total = '150000.00',
@@ -227,13 +256,18 @@ class FakePurchases extends PurchasesService {
   @override
   Future<Json> previewReceipt(String id, Json payload) async {
     previewPayload = payload;
+    final total = records(payload['items']).fold(Money.zero, (sum, item) {
+      final quantity = (item['purchaseQty'] ?? item['receivedQty']) as num;
+      return sum + Money.parse(item['purchasePrice'] ?? item['actualCost'])
+          .times(quantity.toInt());
+    });
     return {
       'draftToken': 'signed-token',
       'expiresAt': DateTime.now()
           .add(const Duration(hours: 1))
           .toIso8601String(),
-      'totalAmount': '0.30',
-      'debtAmount': '0.30',
+      'totalAmount': total.toString(),
+      'debtAmount': (total - Money.parse(payload['paidAmount'])).toString(),
       'receipt': payload,
     };
   }
@@ -353,6 +387,63 @@ void main() {
           {'poItemId': 'line-1', 'receivedQty': 3, 'actualCost': '0.10'},
         ],
       });
+    });
+    test('packed and loose receipt preserves exact prices and production lot', () {
+      final payload = buildReceiptPayload(
+        packedPurchaseOrder(tracked: true),
+        'PR-PACK',
+        '2.20',
+        [
+          ReceiveLine(
+            poItemId: 'line-1', qty: '2', price: '1.00',
+            purchaseUnit: 'Lô', unitsPerPurchase: '3',
+            purchaseGroup: 'Kiện A', extraQty: '2', extraPrice: '0.10',
+            lot: 'SX-1', expiration: '2099-01-01', manufacturing: '2026-01-01',
+          ),
+        ],
+      );
+      final items = records(payload['items']);
+      expect(items, [
+        {
+          'poItemId': 'line-1', 'receivedQty': 6, 'actualCost': '0.33',
+          'purchaseUnit': 'Lô', 'purchaseQty': 2, 'unitsPerPurchase': 3,
+          'purchasePrice': '1.00', 'purchaseGroup': 'Kiện A',
+          'lotNumber': 'SX-1', 'expirationDate': '2099-01-01',
+          'manufacturingDate': '2026-01-01',
+        },
+        {
+          'poItemId': 'line-1', 'receivedQty': 2, 'actualCost': '0.10',
+          'purchaseGroup': 'Kiện A', 'lotNumber': 'SX-1',
+          'expirationDate': '2099-01-01', 'manufacturingDate': '2026-01-01',
+        },
+      ]);
+      expect(payload['paidAmount'], '2.20');
+      expect(
+        () => buildReceiptPayload(packedPurchaseOrder(), 'PR', '2.21', [
+          ReceiveLine(poItemId: 'line-1', qty: '2', price: '1.00',
+            purchaseUnit: 'Lô', unitsPerPurchase: '3', extraQty: '2', extraPrice: '0.10'),
+        ]),
+        throwsFormatException,
+      );
+    });
+    test('packed and loose quantities share the remaining base-unit limit', () {
+      expect(
+        () => buildReceiptPayload(packedPurchaseOrder(), 'PR', '0', [
+          ReceiveLine(poItemId: 'line-1', qty: '2', price: '1.00',
+            purchaseUnit: 'Lô', unitsPerPurchase: '3'),
+          ReceiveLine(poItemId: 'line-1', qty: '3', price: '0.10'),
+        ]),
+        throwsFormatException,
+      );
+    });
+    test('receiving only loose extras skips the unused pack price', () {
+      final payload = buildReceiptPayload(packedPurchaseOrder(), 'PR', '0.20', [
+        ReceiveLine(poItemId: 'line-1', qty: '0', price: '',
+          purchaseUnit: 'Lô', unitsPerPurchase: '3', extraQty: '2', extraPrice: '0.10'),
+      ]);
+      expect(records(payload['items']), [
+        {'poItemId': 'line-1', 'receivedQty': 2, 'actualCost': '0.10'},
+      ]);
     });
     test(
       'split lots aggregate quantities before checking remaining amount',
@@ -744,7 +835,7 @@ void main() {
         await showScreen(tester, SaleEditorScreen(api: api));
         await tapVisible(tester, find.text('Chọn sản phẩm'));
         await tapVisible(tester, find.text('SKU-1 · Tea'));
-        final qty = find.widgetWithText(TextFormField, 'Số lượng *');
+        final qty = find.widgetWithText(TextField, 'Số lượng');
         await tester.enterText(qty, '2');
         final checkout = find.widgetWithText(
           FilledButton,
@@ -761,7 +852,10 @@ void main() {
           {'variantId': 'v1', 'quantity': 2},
         ]);
         expect(api.createCalls, 0);
-        final pending = find.widgetWithText(FilledButton, 'Đang xử lý…');
+        final pending = find.descendant(
+          of: find.byType(MobileCommerceBar),
+          matching: find.byType(FilledButton),
+        );
         expect(tester.widget<FilledButton>(pending).onPressed, isNull);
         await tester.tap(pending);
         await tester.pump();
@@ -862,7 +956,8 @@ void main() {
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(find.byType(TextFormField), findsNothing);
       await tapVisible(tester, find.text('Hiển thị mã QR thanh toán'));
-      expect(find.text('Khách quét mã và chuyển tiền'), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(find.text('Đang chờ thanh toán'), findsOneWidget);
       expect(api.transferCalls, 1);
       expect(api.payCalls, 0);
       api.transfer = {'configured': true, 'completed': true, 'status': 'PAID'};
@@ -944,15 +1039,15 @@ void main() {
           find.widgetWithText(TextFormField, 'Mã phiếu nhận *'),
           findsNothing,
         );
-        await tapVisible(tester, find.text('Điền đủ số lượng còn lại'));
+        await tapVisible(tester, find.text('Điền đủ phần còn thiếu'));
         final qty = find.widgetWithText(
-          TextFormField,
-          'Số thực nhận (0 nếu chưa giao)',
+          TextField,
+          'Thực nhận (cái)',
         );
-        expect(tester.widget<TextFormField>(qty).controller!.text, '5');
+        expect(tester.widget<TextField>(qty).controller!.text, '5');
         final paid = find.widgetWithText(
           TextFormField,
-          'Trả NCC ngay (để 0 nếu trả sau)',
+          'Trả NCC ngay',
         );
         await tester.ensureVisible(paid);
         await tester.enterText(paid, '0.10');
@@ -985,8 +1080,8 @@ void main() {
         ReceiveOrderScreen(api: api, order: purchaseOrder()),
       );
       final qty = find.widgetWithText(
-        TextFormField,
-        'Số thực nhận (0 nếu chưa giao)',
+        TextField,
+        'Thực nhận (cái)',
       );
       await tester.scrollUntilVisible(
         qty,
@@ -1011,6 +1106,35 @@ void main() {
             .onPressed,
         isNull,
       );
+    });
+    testWidgets('receiving fills packs and loose extras using the order snapshot', (tester) async {
+      final api = FakePurchases();
+      await showScreen(tester, ReceiveOrderScreen(api: api, order: packedPurchaseOrder()));
+      expect(find.text('1 Lô = 3 cái'), findsOneWidget);
+      await tapVisible(tester, find.text('Điền đủ phần còn thiếu'));
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Thực nhận (Lô)'))
+          .controller!.text, '2');
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Thực nhận lẻ (cái)'))
+          .controller!.text, '2');
+      final delivery = find.widgetWithText(TextFormField, 'Mã phiếu giao hàng / Người giao');
+      await tester.ensureVisible(delivery);
+      await tester.enterText(delivery, 'PG-PACK');
+      await tapVisible(tester, find.text('Xem trước phiếu nhận'));
+      final items = records(api.previewPayload!['items']);
+      expect(items.first, {
+        'poItemId': 'line-1', 'receivedQty': 6, 'actualCost': '0.33',
+        'purchaseUnit': 'Lô', 'purchaseQty': 2, 'unitsPerPurchase': 3,
+        'purchasePrice': '1.00', 'purchaseGroup': 'Kiện A',
+      });
+      expect(items.last, {
+        'poItemId': 'line-1', 'receivedQty': 2, 'actualCost': '0.10',
+        'purchaseGroup': 'Kiện A',
+      });
+      expect(items.length, 2);
+      expect(find.textContaining('2 Lô × 3 → 6 cái'), findsOneWidget);
+      expect(find.textContaining('Nhận lẻ: 2 cái'), findsOneWidget);
+      expect(api.confirmCalls, 0);
+      expect(tester.takeException(), isNull);
     });
     testWidgets('SKU picker fixed query filters survive list defaults', (
       tester,

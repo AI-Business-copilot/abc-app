@@ -17,7 +17,7 @@ import 'package:abc_app/features/products/screens/add_product_screen.dart';
 import 'package:abc_app/features/products/screens/barcode_scanner_screen.dart';
 import 'package:abc_app/features/products/screens/product_catalog_tab.dart';
 import 'package:abc_app/features/purchases/screens/create_purchase_order_screen.dart';
-import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_orders_screen.dart';
 import 'package:abc_app/features/settings/screens/server_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -166,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: 'Đặt hàng & Nhập kho NCC',
                 onTap: () {
                   Navigator.pop(ctx);
-                  _pushScreen(const PurchaseReceiptsScreen());
+                  _pushScreen(const PurchaseOrdersScreen());
                 },
               ),
               const SizedBox(height: 8),

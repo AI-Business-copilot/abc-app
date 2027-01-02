@@ -235,9 +235,6 @@ class _PurchaseOrderEditorState extends State<PurchaseOrderEditor>
                   ],
                 ),
               InfoRow('Tổng đặt mua', moneyLabel(sum.toString())),
-              const Text(
-                'Đề nghị mua cần chủ cửa hàng duyệt trước khi nhận hàng. Chưa tăng tồn kho hoặc công nợ.',
-              ),
               ErrorNotice(actionError),
               if (actionError != null)
                 Text(

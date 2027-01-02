@@ -6,7 +6,7 @@ import 'package:abc_app/features/audits/screens/audits_list_screen.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/lots/screens/lots_and_scrap_screen.dart';
 import 'package:abc_app/features/payments/bank_settings_screen.dart';
-import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_orders_screen.dart';
 import 'customers_screen.dart';
 import 'suppliers_screen.dart';
 import 'cashbook_screen.dart';
@@ -57,10 +57,10 @@ class ManagementHubScreen extends StatelessWidget {
       ),
       _HubDestination(
         icon: Icons.local_shipping_rounded,
-        title: 'Phiếu nhập NCC',
+        title: 'Nhập hàng NCC',
         subtitle: 'Nhận hàng & công nợ',
         badge: 'Nhập',
-        onTap: () => _open(context, const PurchaseReceiptsScreen()),
+        onTap: () => _open(context, const PurchaseOrdersScreen()),
       ),
       _HubDestination(
         icon: Icons.fact_check_rounded,

@@ -8,7 +8,7 @@ import 'package:abc_app/features/management/screens/cashbook_screen.dart';
 import 'package:abc_app/features/management/screens/customers_screen.dart';
 import 'package:abc_app/features/management/screens/reports_screen.dart';
 import 'package:abc_app/features/management/screens/suppliers_screen.dart';
-import 'package:abc_app/features/purchases/screens/purchase_receipts_screen.dart';
+import 'package:abc_app/features/purchases/screens/purchase_orders_screen.dart';
 
 enum _HomeCategory { all, sales, inventory, analytics }
 
@@ -88,11 +88,11 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
         ),
         _BentoModule(
           title: 'Nhập kho NCC',
-          subtitle: 'Phiếu nhập & đơn PO',
+          subtitle: 'Đơn mua & nhận hàng',
           badge: 'Nhập hàng',
           icon: Icons.local_shipping_rounded,
           category: _HomeCategory.inventory,
-          onTap: () => _push(const PurchaseReceiptsScreen()),
+          onTap: () => _push(const PurchaseOrdersScreen()),
         ),
         _BentoModule(
           title: 'Kiểm kê kho',

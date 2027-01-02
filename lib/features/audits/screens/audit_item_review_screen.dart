@@ -668,16 +668,18 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
             ),
             RadioGroup<String>(
               groupValue: _countSource,
-              onChanged: _isActing ? (_) {} : (value) => setState(() => _countSource = value),
-              child: Column(
-                children: [
-                  for (final option in [
-                    ('FIRST_COUNTER', _item?.assignedTo?.name ?? 'Người kiểm kê', _item?.counts.isNotEmpty ?? false ? _item!.counts[0] : null),
-                    ('SECOND_COUNTER', _item?.secondCounter?.name ?? 'Người kiểm kê thứ hai', (_item?.counts.length ?? 0) > 1 ? _item!.counts[1] : null),
-                  ])
-                    RadioListTile<String>(
-                      value: option.$1,
-                      contentPadding: EdgeInsets.zero,
+              onChanged: (value) {
+                if (!_isActing) setState(() => _countSource = value);
+              },
+              child: Column(children: [
+                for (final option in [
+                  ('FIRST_COUNTER', _item?.assignedTo?.name ?? 'Người kiểm kê', _item?.counts.isNotEmpty ?? false ? _item!.counts[0] : null),
+                  ('SECOND_COUNTER', _item?.secondCounter?.name ?? 'Người kiểm kê thứ hai', (_item?.counts.length ?? 0) > 1 ? _item!.counts[1] : null),
+                ])
+                  RadioListTile<String>(
+                value: option.$1,
+                enabled: !_isActing,
+                contentPadding: EdgeInsets.zero,
                 title: Text(
                   '${option.$2} • dùng được ${option.$3?.countedQty ?? '—'}, hàng hỏng ${option.$3?.countedDamagedQty ?? '—'}',
                   style: const TextStyle(fontSize: 13),
@@ -714,8 +716,7 @@ class _AuditItemReviewScreenState extends State<AuditItemReviewScreen> {
                   style: const TextStyle(fontSize: 11, color: AppTheme.muted),
                 ),
               ),
-                ],
-              ),
+              ]),
             ),
           ],
           const SizedBox(height: 10),

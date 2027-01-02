@@ -24,10 +24,6 @@ class ReceiptSelectedPhotos extends StatelessWidget {
     title: 'Ảnh giao nhận (${photos.length}/$maxReceiptPhotos)',
     children: [
       if (onCamera != null || onGallery != null) ...[
-        const Text(
-          'Chụp giấy giao hàng, nhãn thùng hoặc hàng thực nhận. Có ảnh thì không cần gõ mã phiếu / người giao.',
-        ),
-        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           children: [
@@ -42,10 +38,6 @@ class ReceiptSelectedPhotos extends StatelessWidget {
               label: const Text('Chọn ảnh'),
             ),
           ],
-        ),
-        const Text(
-          'Tối đa 10 ảnh · 5 MB/ảnh · JPG, PNG, WebP',
-          style: TextStyle(fontSize: 12),
         ),
       ],
       if (photos.isNotEmpty) ...[

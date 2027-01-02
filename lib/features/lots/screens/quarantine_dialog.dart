@@ -194,24 +194,26 @@ class _QuarantineDialogState extends State<_QuarantineDialog> {
               RadioGroup<QuarantineReason>(
                 groupValue: _reason,
                 onChanged: (value) {
-                  if (!_busy && value != null) _chooseReason(value);
+                  if (_busy || value == null) return;
+                  if (value == QuarantineReason.nearExpiry && _onShelf <= 0) return;
+                  _chooseReason(value);
                 },
-                child: Column(
-                  children: [
-                    RadioListTile<QuarantineReason>(
-                      value: QuarantineReason.nearExpiry,
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Cận date (vẫn trả NCC được nếu đủ điều kiện)', style: TextStyle(fontSize: 12.5)),
-                    ),
-                    RadioListTile<QuarantineReason>(
-                      value: QuarantineReason.defective,
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Hàng lỗi (không trả NCC)', style: TextStyle(fontSize: 12.5)),
-                    ),
-                  ],
-                ),
+                child: Column(children: [
+                  RadioListTile<QuarantineReason>(
+                    value: QuarantineReason.nearExpiry,
+                    enabled: !_busy && _onShelf > 0,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Cận date (vẫn trả NCC được nếu đủ điều kiện)', style: TextStyle(fontSize: 12.5)),
+                  ),
+                  RadioListTile<QuarantineReason>(
+                    value: QuarantineReason.defective,
+                    enabled: !_busy,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Hàng lỗi (không trả NCC)', style: TextStyle(fontSize: 12.5)),
+                  ),
+                ]),
               ),
               TextField(
                 controller: _quantityController,

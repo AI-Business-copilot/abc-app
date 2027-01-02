@@ -61,6 +61,7 @@ class NotificationApi extends CommerceService {
   @override
   Future<Json> read(String path, [Json query = const {}]) async => {
     'total': 1,
+    'unreadCount': 1,
     'items': [
       {
         'id': 'bank:1',
@@ -114,7 +115,11 @@ class ApprovalApi extends fixtures.FakePurchases {
     ...fixtures.purchaseOrder(),
     'status': 'DRAFT',
     'approvalFingerprint': 'reviewed-snapshot',
-    'supplier': {'name': 'NCC A', 'paymentTerms': 'Thanh toán 30 ngày'},
+    'supplier': {
+      'name': 'NCC A',
+      'paymentPolicy': 'INSTALLMENTS',
+      'maxPayments': 3,
+    },
   };
   @override
   Future<Json> orderAction(
@@ -132,7 +137,7 @@ Future<void> staff() => AuthService.saveActiveBusiness(
   'Shop',
   role: 'STAFF',
   userId: 'user-1',
-  permissions: fixtures.permissions,
+  permissions: fixtures.permissions.where((code) => code != 'finance.read').toList(),
 );
 
 void main() {
@@ -221,7 +226,7 @@ void main() {
     expect(find.textContaining('đang chờ chủ cửa hàng duyệt'), findsOneWidget);
   });
   testWidgets(
-    'owner approval submits reviewed fingerprint and supplier terms',
+    'owner approval submits reviewed fingerprint and structured supplier policy',
     (tester) async {
       final api = ApprovalApi();
       await fixtures.showScreen(
@@ -234,7 +239,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(api.decision?['expectedOrderFingerprint'], 'reviewed-snapshot');
-      expect(api.decision?['paymentTerms'], 'Thanh toán 30 ngày');
+      expect(api.decision?['paymentPolicy'], 'INSTALLMENTS');
+      expect(api.decision?['maxPayments'], 3);
+      expect(api.decision!.containsKey('paymentTerms'), isFalse);
     },
   );
   testWidgets('paid status alone cannot complete or print an order', (
@@ -338,7 +345,7 @@ void main() {
           order: fixtures.purchaseOrder(),
         ),
       );
-      final price = find.widgetWithText(TextFormField, 'Giá nhận thực tế');
+      final price = find.widgetWithText(TextFormField, 'Giá nhận / cái (đ)');
       expect(
         tester
             .widget<TextField>(
@@ -347,7 +354,7 @@ void main() {
             .readOnly,
         isTrue,
       );
-      expect(find.text('Trả NCC ngay (để 0 nếu trả sau)'), findsNothing);
+      expect(find.text('Trả NCC ngay'), findsNothing);
     },
   );
   testWidgets('supplier payment retry preserves request ID and evidence', (
@@ -385,18 +392,24 @@ void main() {
     expect(api.attempts[1], api.attempts[0]);
   });
   testWidgets('failed notification read keeps item unread', (tester) async {
+    final api = NotificationApi();
     await fixtures.showScreen(
       tester,
-      NotificationsScreen(api: NotificationApi()),
+      NotificationsScreen(api: api),
     );
     await tester.tap(find.text('Thiếu ngân hàng'));
     await tester.pumpAndSettle();
     expect(find.text('Không thể đánh dấu đã đọc'), findsOneWidget);
-    // Unread items still show the mark-read action and bold title after a failed read.
     expect(find.text('Đánh dấu đã đọc'), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.text('Thiếu ngân hàng')).style?.fontWeight,
-      FontWeight.w700,
-    );
+    expect(find.text('1 chưa đọc'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Thiếu ngân hàng')).style?.fontWeight,
+      FontWeight.w700);
+    api.fail = false;
+    await fixtures.tapVisible(tester, find.text('Đánh dấu đã đọc'));
+    expect(find.text('Không thể đánh dấu đã đọc'), findsNothing);
+    expect(find.text('Đánh dấu đã đọc'), findsNothing);
+    expect(find.text('0 chưa đọc'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Thiếu ngân hàng')).style?.fontWeight,
+      FontWeight.normal);
   });
 }

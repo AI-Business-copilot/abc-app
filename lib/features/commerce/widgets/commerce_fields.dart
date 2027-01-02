@@ -36,7 +36,6 @@ class CommerceField extends StatelessWidget {
           : TextInputType.text,
       decoration: InputDecoration(
         labelText: '$label${required ? ' *' : ''}',
-        helperText: money ? 'Ví dụ: 12500 hoặc 12500.50' : null,
         border: const OutlineInputBorder(),
       ),
       validator:

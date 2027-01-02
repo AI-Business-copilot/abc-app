@@ -38,7 +38,8 @@ class PurchaseReceiptDetail extends StatelessWidget {
             InfoRow('Ngày nhận', r['receivedAt']),
             InfoRow('Trạng thái', statusLabel(r['status'])),
             InfoRow('Tổng tiền hàng', moneyLabel(r['totalAmount'])),
-            InfoRow('Đã trả NCC', moneyLabel(r['paidAmount'])),
+            if (canPurchaseFinance)
+              InfoRow('Đã trả NCC', moneyLabel(r['paidAmount'])),
             OutlinedButton.icon(
               onPressed: () => openCommerce(
                 context,
@@ -50,13 +51,13 @@ class PurchaseReceiptDetail extends StatelessWidget {
               icon: const Icon(Icons.print_outlined),
               label: const Text('Xem & in phiếu nhận'),
             ),
-            InfoRow(
+            if (canPurchaseFinance) InfoRow(
               'Còn phải trả sau giảm trừ',
               moneyLabel(r['payableAmount'] ?? r['debtAmount']),
             ),
             if (textOf(r['deliveryReference']).isNotEmpty)
               InfoRow('Mã phiếu / Người giao', r['deliveryReference']),
-            if (r['deliveryNote'] != null)
+            if (textOf(r['deliveryNote']).trim().isNotEmpty)
               InfoRow('Ghi chú giao nhận', r['deliveryNote']),
             if (r['poId'] != null)
               TextButton(
@@ -85,7 +86,7 @@ class PurchaseReceiptDetail extends StatelessWidget {
                   child: const Text('Thanh toán thêm NCC'),
                 ),
             ],
-            TextButton(
+            if (canPurchaseFinance) TextButton(
               onPressed: () => openCommerce(
                 context,
                 RemoteDetail(
@@ -126,7 +127,10 @@ class PurchaseReceiptDetail extends StatelessWidget {
                 (l) => ListTile(
                   title: Text(variantLabel(l)),
                   subtitle: Text(
-                    '${l['receivedQty']} × ${moneyLabel(l['actualCost'])} = ${moneyLabel(l['subtotal'])}\n${object(l['lot'])['lotNumber'] ?? ''} ${dayOf(object(l['lot'])['expirationDate'])}',
+                    '${purchaseQuantityLabel(l)}\n'
+                    '${moneyLabel(l['purchasePrice'] ?? l['actualCost'])} / ${l['purchaseUnit'] ?? purchaseBaseUnit(l)} · Thành tiền ${moneyLabel(l['subtotal'])}'
+                    '${object(l['lot'])['lotNumber'] == null ? '' : '\nLô sản xuất: ${object(l['lot'])['lotNumber']} · HSD: ${dayOf(object(l['lot'])['expirationDate'])}'}'
+                    '${textOf(l['purchaseGroup']).isEmpty ? '' : '\nNhóm kiện: ${l['purchaseGroup']}'}',
                   ),
                 ),
               )
@@ -161,9 +165,7 @@ class _PurchaseReceiptDetailScreenState
   String? _error;
   bool _loading = true;
 
-  bool get _canRead =>
-      AuthService.hasPermission('inventory.read') &&
-      AuthService.hasPermission('finance.read');
+  bool get _canRead => canPurchaseRead;
 
   @override
   void initState() {
@@ -265,21 +267,24 @@ class _PurchaseReceiptDetailScreenState
                           _pdfText(item.productName, regular),
                           if (item.sku.isNotEmpty)
                             _pdfText('Mã: ${item.sku}', regular, size: 7),
+                          _pdfText(item.quantityDescription, regular, size: 7),
+                          if (item.purchaseGroup?.isNotEmpty ?? false)
+                            _pdfText('Nhóm kiện: ${item.purchaseGroup}', regular, size: 7),
                           if (item.lotNumber.isNotEmpty)
-                            _pdfText('Lô: ${item.lotNumber}', regular, size: 7),
+                            _pdfText('Lô sản xuất: ${item.lotNumber}', regular, size: 7),
                         ],
                       ),
                     ),
                     pw.Expanded(
                       flex: 2,
                       child: _pdfText(
-                        formatDecimalMoney(item.actualCost),
+                        '${formatDecimalMoney(item.receivingPrice)} / ${item.receivingUnit}',
                         regular,
                       ),
                     ),
                     pw.Expanded(
                       flex: 1,
-                      child: _pdfText('${item.receivedQty}', regular),
+                      child: _pdfText('${item.receivingQty}', regular),
                     ),
                     pw.Expanded(
                       flex: 2,
@@ -311,14 +316,14 @@ class _PurchaseReceiptDetailScreenState
                     regular,
                     width: 70 * PdfPageFormat.mm,
                   ),
-                  _pdfRow(
+                  if (canPurchaseFinance) _pdfRow(
                     'Đã trả',
                     formatDecimalMoney(receipt.paidAmount),
                     bold,
                     regular,
                     width: 70 * PdfPageFormat.mm,
                   ),
-                  _pdfRow(
+                  if (canPurchaseFinance) _pdfRow(
                     'Cần trả NCC',
                     formatDecimalMoney(receipt.outstandingAmount),
                     bold,
@@ -387,7 +392,7 @@ class _PurchaseReceiptDetailScreenState
         backgroundColor: AppTheme.background,
         body: PermissionDeniedView(
           message:
-              'Bạn cần quyền inventory.read + finance.read để xem phiếu nhập.',
+              'Bạn cần quyền xem kho và nhận hàng hoặc xem tài chính để xem phiếu nhập.',
         ),
       );
     }
@@ -646,22 +651,27 @@ class _PurchaseReceiptDetailScreenState
                     ),
                   ],
                   const SizedBox(height: 7),
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
                       _itemTag(
-                        '${formatDecimalMoney(item.actualCost)} × ${item.receivedQty} ${item.unitOfMeasure}',
+                        '${formatDecimalMoney(item.receivingPrice)} × ${item.receivingQty} ${item.receivingUnit}',
                       ),
-                      const SizedBox(width: 6),
                       _itemTag('Đã đặt ${item.orderedQty}'),
                     ],
                   ),
+                  const SizedBox(height: 5),
+                  Text(item.quantityDescription, style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
+                  if (item.purchaseGroup?.isNotEmpty ?? false)
+                    Text('Nhóm kiện: ${item.purchaseGroup}', style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
                   if (item.lotNumber.isNotEmpty ||
                       item.manufacturingDate.isNotEmpty ||
                       item.expirationDate.isNotEmpty) ...[
                     const SizedBox(height: 7),
                     Text(
                       [
-                        if (item.lotNumber.isNotEmpty) 'Lô ${item.lotNumber}',
+                        if (item.lotNumber.isNotEmpty) 'Lô sản xuất ${item.lotNumber}',
                         if (item.manufacturingDate.isNotEmpty)
                           'NSX ${formatPurchaseDate(item.manufacturingDate)}',
                         if (item.expirationDate.isNotEmpty)
@@ -710,6 +720,7 @@ class _PurchaseReceiptDetailScreenState
             _totalRow('Số lượng biến thể', '${r.itemCount}'),
             const Divider(height: 12, color: AppTheme.border),
             _totalRow('Tổng tiền hàng', formatDecimalMoney(r.totalAmount)),
+            if (canPurchaseFinance) ...[
             const SizedBox(height: 7),
             _totalRow('Đã trả', formatDecimalMoney(r.paidAmount)),
             const SizedBox(height: 7),
@@ -721,6 +732,7 @@ class _PurchaseReceiptDetailScreenState
                   : AppTheme.primary,
               bold: true,
             ),
+            ],
           ],
         ),
       ),

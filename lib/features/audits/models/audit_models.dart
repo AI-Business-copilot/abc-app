@@ -1136,7 +1136,7 @@ class StockAuditItem {
   /// Both people are always listed, even when one of them has not counted yet. A staff member
   /// receives only their own count from the server, so the other person shows without numbers,
   /// which keeps the second count blind.
-  List<CounterRow> get counterRows {
+  List<AuditItemCounterRow> get counterRows {
     final people = <UserRef?>[
       assignedTo,
       secondCounter,
@@ -1150,7 +1150,7 @@ class StockAuditItem {
           break;
         }
       }
-      return CounterRow(
+      return AuditItemCounterRow(
         id: person.id,
         name: person.name,
         count: count,
@@ -1161,7 +1161,7 @@ class StockAuditItem {
 }
 
 /// One of the row's counters, with their count when they have already counted.
-class CounterRow {
+class AuditItemCounterRow {
   final String id;
   final String name;
   final AuditItemCount? count;
@@ -1169,7 +1169,7 @@ class CounterRow {
   /// The id of the count, needed to fetch the signed links of its photos.
   final String? countId;
 
-  const CounterRow({
+  const AuditItemCounterRow({
     required this.id,
     required this.name,
     this.count,

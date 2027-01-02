@@ -187,15 +187,10 @@ class _BankTransferScreenState extends State<BankTransferScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Khách quét mã và chuyển tiền',
-                  textAlign: TextAlign.center,
-                ),
                 const SizedBox(height: 20),
                 InfoRow('Nội dung chuyển khoản', payment['reference']),
                 const Text(
-                  'Đang chờ thanh toán. Khi nhận đủ tiền, đơn tự hoàn tất và in bill theo cài đặt.',
+                  'Đang chờ thanh toán',
                   textAlign: TextAlign.center,
                 ),
               ],

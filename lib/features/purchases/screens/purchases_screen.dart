@@ -24,7 +24,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Widget build(BuildContext viewContext) {
     if (!canPurchaseRead) {
       return const PermissionDeniedView(
-        message: 'Mua hàng cần quyền xem kho và xem tài chính.',
+        message: 'Mua hàng cần quyền xem kho và nhận hàng hoặc xem tài chính.',
       );
     }
     return DefaultTabController(
@@ -79,7 +79,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                         '${o['poCode']} · ${statusLabel(o['status'])}',
                       ),
                       subtitle: Text(
-                        '${object(o['supplier'])['name']} · ${dayOf(o['orderDate'])}\nĐã nhận ${object(o['totals'])['receivedQty']}/${object(o['totals'])['orderedQty']} · ${moneyLabel(object(o['totals'])['orderedAmount'])}\nCòn nợ: ${moneyLabel(object(o['totals'])['debtAmount'])}',
+                        '${object(o['supplier'])['name']} · ${dayOf(o['orderDate'])}\nĐã nhận ${object(o['totals'])['receivedQty']}/${object(o['totals'])['orderedQty']} · ${moneyLabel(object(o['totals'])['orderedAmount'])}'
+                        '${canPurchaseFinance ? '\nCòn nợ: ${moneyLabel(object(o['totals'])['debtAmount'])}' : ''}',
                       ),
                       isThreeLine: true,
                       onTap: () async {
@@ -102,7 +103,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                         '${r['receiptCode']} · ${statusLabel(r['status'])}',
                       ),
                       subtitle: Text(
-                        '${object(r['supplier'])['name']} · ${dayOf(r['receivedAt'])}\nTiền hàng ${moneyLabel(r['totalAmount'])} · Còn nợ ${moneyLabel(r['debtAmount'])}',
+                        '${object(r['supplier'])['name']} · ${dayOf(r['receivedAt'])}\nTiền hàng ${moneyLabel(r['totalAmount'])}'
+                        '${canPurchaseFinance ? ' · Còn nợ ${moneyLabel(r['debtAmount'])}' : ''}',
                       ),
                       isThreeLine: true,
                       onTap: () async {

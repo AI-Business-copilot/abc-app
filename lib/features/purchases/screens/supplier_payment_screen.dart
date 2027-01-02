@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'dart:math';
 import '../../auth/services/auth_service.dart';
 import '../../commerce/widgets/actual_time_field.dart';
+import '../../../core/widgets/collapsible_note_field.dart';
 
 class SupplierPaymentScreen extends StatefulWidget {
   const SupplierPaymentScreen({
@@ -106,13 +107,13 @@ class _SupplierPaymentScreenState extends State<SupplierPaymentScreen>
                     enabled: !busy && !_uncertain,
                     onChanged: (v) => setState(() => _paidAt = v),
                   ),
-                  CommerceField(
-                    _reference,
-                    'Số phiếu chi / ghi chú thanh toán (tùy chọn)',
+                  CollapsibleNoteField(
+                    controller: _reference,
+                    label: 'Số phiếu chi / Ghi chú thanh toán',
                     maxLength: 255,
                     readOnly: busy || _uncertain,
                   ),
-                  const Text('Chi tiền mặt từ ca đang mở của bạn.'),
+                  const InfoRow('Phương thức', 'Tiền mặt'),
                   ErrorNotice(actionError),
                   if (_uncertain)
                     TextButton(

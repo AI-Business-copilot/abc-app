@@ -17,6 +17,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/services/auth_service.dart';
+import '../../../core/widgets/collapsible_note_field.dart';
+import '../../../core/auth/permission_gate.dart';
 
 class SuppliersScreen extends StatefulWidget {
   const SuppliersScreen({super.key});
@@ -29,6 +31,11 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   int revision = 0;
   @override
   Widget build(BuildContext viewContext) {
+    if (!canPurchaseRead || !canPurchaseFinance) {
+      return const PermissionDeniedView(
+        message: 'Bạn cần quyền xem kho và tài chính để quản lý nhà cung cấp.',
+      );
+    }
     return CommerceList(
       key: ValueKey(revision),
       load: api.suppliers,
@@ -136,7 +143,13 @@ class _SupplierEditorState extends State<SupplierEditor> with CommerceActions {
             children: [
               Text('Mã NCC: $_code'),
               for (final entry in labels.entries) ...[
-                CommerceField(
+                if (entry.key == 'note')
+                  CollapsibleNoteField(
+                    controller: fields[entry.key]!,
+                    maxLength: lengths[entry.key]!,
+                    readOnly: busy,
+                  )
+                else CommerceField(
                   fields[entry.key]!,
                   entry.value,
                   required: entry.key == 'name',
@@ -190,9 +203,6 @@ class _SupplierEditorState extends State<SupplierEditor> with CommerceActions {
               ],
               SwitchListTile(
                 title: const Text('Đang hợp tác'),
-                subtitle: const Text(
-                  'Ngừng hợp tác chặn đặt mua mới; vẫn nhận hàng và trả tiền cho đơn cũ.',
-                ),
                 value: _active,
                 onChanged: (v) => setState(() => _active = v),
               ),
@@ -525,7 +535,8 @@ class _SupplierProductsScreenState extends State<SupplierProductsScreen> {
                                 ? 'Theo cấu hình SKU'
                                 : '${c['leadTimeDays']} ngày',
                           ),
-                          InfoRow('Ghi chú', c['note']),
+                          if (textOf(c['note']).trim().isNotEmpty)
+                            InfoRow('Ghi chú', c['note']),
                           InfoRow('Cập nhật giá', c['priceUpdatedAt']),
                         ],
                       ),
@@ -667,14 +678,11 @@ class _SupplierProductEditorState extends State<SupplierProductEditor>
                   return null;
                 },
               ),
-              CommerceField(fields['note']!, 'Ghi chú', maxLength: 5000),
+              CollapsibleNoteField(controller: fields['note']!, maxLength: 5000, readOnly: busy),
               SwitchListTile(
                 title: const Text('Nhà cung cấp ưu tiên cho SKU'),
                 value: _preferred,
                 onChanged: (v) => setState(() => _preferred = v),
-              ),
-              const Text(
-                'Lưu sẽ kích hoạt lại liên kết cung cấp. Giá chào không thay giá vốn hoặc chứng từ cũ.',
               ),
               ErrorNotice(actionError),
               FilledButton(

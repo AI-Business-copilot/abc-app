@@ -33,6 +33,8 @@ class PurchaseReceiptItem {
   final String lotNumber;
   final String manufacturingDate;
   final String expirationDate;
+  final String? purchaseUnit, purchasePrice, purchaseGroup;
+  final int? purchaseQty, unitsPerPurchase;
 
   const PurchaseReceiptItem({
     required this.id,
@@ -48,7 +50,20 @@ class PurchaseReceiptItem {
     required this.lotNumber,
     required this.manufacturingDate,
     required this.expirationDate,
+    this.purchaseUnit,
+    this.purchasePrice,
+    this.purchaseGroup,
+    this.purchaseQty,
+    this.unitsPerPurchase,
   });
+
+  bool get packed => purchaseQty != null && purchaseUnit != null && unitsPerPurchase != null;
+  String get receivingUnit => packed ? purchaseUnit! : unitOfMeasure;
+  String get receivingPrice => packed ? purchasePrice ?? actualCost : actualCost;
+  int get receivingQty => packed ? purchaseQty! : receivedQty;
+  String get quantityDescription => packed
+      ? '$purchaseQty $purchaseUnit × $unitsPerPurchase → $receivedQty $unitOfMeasure'
+      : 'Nhận lẻ: $receivedQty $unitOfMeasure';
 
   factory PurchaseReceiptItem.fromJson(Map<String, dynamic> json) {
     final variant = json['variant'] is Map<String, dynamic>
@@ -78,6 +93,11 @@ class PurchaseReceiptItem {
       lotNumber: lot['lotNumber']?.toString() ?? '',
       manufacturingDate: lot['manufacturingDate']?.toString() ?? '',
       expirationDate: lot['expirationDate']?.toString() ?? '',
+      purchaseUnit: json['purchaseUnit']?.toString(),
+      purchasePrice: json['purchasePrice']?.toString(),
+      purchaseGroup: json['purchaseGroup']?.toString(),
+      purchaseQty: (json['purchaseQty'] as num?)?.toInt(),
+      unitsPerPurchase: (json['unitsPerPurchase'] as num?)?.toInt(),
     );
   }
 }

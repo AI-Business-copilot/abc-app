@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:abc_app/core/auth/permission_gate.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
+import '../../sales/screens/sales_screen.dart';
 import '../models/invoice_filters.dart';
 import '../models/invoice_models.dart';
 import '../services/invoice_service.dart';
@@ -167,6 +168,18 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     );
   }
 
+  Future<void> _openSales() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Bán hàng')),
+          body: const SalesScreen(),
+        ),
+      ),
+    );
+    if (mounted) _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_canRead()) {
@@ -183,6 +196,13 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       appBar: AppBar(
         title: const Text('Hóa đơn'),
         actions: [
+          if (AuthService.hasPermission('orders.create') &&
+              AuthService.hasPermission('inventory.read'))
+            IconButton(
+              icon: const Icon(Icons.point_of_sale_rounded),
+              tooltip: 'Bán hàng tại quầy',
+              onPressed: _openSales,
+            ),
           IconButton(
             icon: const Icon(Icons.swap_vert_rounded),
             tooltip: 'Sắp xếp',

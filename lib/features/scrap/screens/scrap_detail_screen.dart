@@ -165,23 +165,23 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     if (chosenQty == null) return;
     final loss = order.unitCost * chosenQty;
     final second = _secondCount(order);
+    final actionMessage = _reclassifies(order)
+        ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô và tiêu hủy ngay. '
+            'Tổn thất ${formatMoney(loss)} được ghi nhận. '
+        : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
+            '${formatMoney(loss)} sẽ được ghi nhận. ';
+    final conflictMessage = _isConflict(order)
+        ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
+            '${second == null ? '—' : _countTotal(second)}). Phiếu sẽ duyệt theo số của '
+            '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
+        : '';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: const Text('Duyệt hủy hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         content: Text(
-          '${_reclassifies(order)
-              ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô và tiêu hủy ngay. '
-                  'Tổn thất ${formatMoney(loss)} được ghi nhận. '
-              : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
-                  '${formatMoney(loss)} sẽ được ghi nhận. '}'
-          '${_isConflict(order)
-              ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
-                  '${second == null ? '—' : _countTotal(second)}). Phiếu sẽ duyệt theo số của '
-                  '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
-              : ''}'
-          'Thao tác này không thể hoàn tác.',
+          '$actionMessage${conflictMessage}Thao tác này không thể hoàn tác.',
         ),
         actions: [
           TextButton(
@@ -857,26 +857,28 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                   const SizedBox(height: 4),
                   RadioGroup<String>(
                     groupValue: _countSource,
-                    onChanged: _isActing ? (_) {} : (value) => setState(() => _countSource = value),
-                    child: Column(
-                      children: [
-                        RadioListTile<String>(
-                          value: 'CREATOR',
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('Số của người lập phiếu: ${order.scrapQty ?? '—'}', style: const TextStyle(fontSize: 12.5)),
+                    onChanged: (value) {
+                      if (!_isActing) setState(() => _countSource = value);
+                    },
+                    child: Column(children: [
+                      RadioListTile<String>(
+                        value: 'CREATOR',
+                        enabled: !_isActing,
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('Số của người lập phiếu: ${order.scrapQty ?? '—'}', style: const TextStyle(fontSize: 12.5)),
+                      ),
+                      RadioListTile<String>(
+                        value: 'SECOND_COUNTER',
+                        enabled: !_isActing,
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Số của người đếm thứ hai: ${second == null ? '—' : _countTotal(second)}',
+                          style: const TextStyle(fontSize: 12.5),
                         ),
-                        RadioListTile<String>(
-                          value: 'SECOND_COUNTER',
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            'Số của người đếm thứ hai: ${second == null ? '—' : _countTotal(second)}',
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ]),
                   ),
                 ],
               ),
