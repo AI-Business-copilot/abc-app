@@ -1,5 +1,13 @@
 # Tờ ghi chú nhanh — `abc-app` (dành cho session mới)
 
+## Cập nhật phiên 02/01/2027 — đồng bộ test với luồng mua/bán hiện tại
+
+- Đã đọc log CI run `53271830145` tại head `45aed48`: Analyze thành công, 110 test qua và 8 test lỗi; Secret scan thành công. Cả 8 lỗi nằm ở finder giao diện hoặc kỳ vọng nghiệp vụ cũ trong test.
+- Cập nhật nhãn số lượng/giá có đơn vị, nút điền đủ và kiểm tra QR thực tế thay cho đoạn hướng dẫn đã bỏ. Thông báo lỗi đánh dấu đã đọc được kiểm tra qua nút, số chưa đọc và kiểu chữ; thêm bước thử lại thành công, không tìm icon chấm tròn đã bỏ.
+- Thay test ép trả hết/chặn nhân viên bằng kiểm tra chủ nhận trước trả sau hoặc nhập khoản trả ngay và nhân viên không có quyền tài chính vẫn nhận với paidAmount = 0. Giữ kiểm tra minh chứng, ảnh, giá chỉ đọc và chống xác nhận lặp.
+- Fixture đơn mua có đơn vị cơ sở; preview giả tính tổng theo giá nguyên kiện và hàng lẻ. Bổ sung các trường hợp giá kiện không chia hết, hàng lẻ đi kèm, giữ cùng lô sản xuất, giới hạn lượng cộng dồn và chỉ nhận hàng lẻ.
+- Chỉ sửa test và ghi chú, không sửa nghiệp vụ app để khớp kỳ vọng cũ. Không chạy test, analyze, build, app/server hoặc UI automation tại máy; cần CI mới để xác nhận.
+
 ## Cập nhật phiên 02/01/2027 — kiểm tra lại CI PR #12
 
 - PR #12 vẫn mở, head `04a60b66b485e997b3997687814d0572e8404807`; CI run `53270445685` thất bại ở Analyze với đúng 1 mục `use_build_context_synchronously` tại `lot_detail_screen.dart:286:44`. Unit tests bị bỏ qua; Secret scan run `53270445644` thành công.

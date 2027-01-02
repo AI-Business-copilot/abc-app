@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:abc_app/core/widgets/image_viewer.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/commerce/models/commerce_models.dart';
+import 'package:abc_app/features/commerce/widgets/shift_panel.dart';
 import 'package:abc_app/features/purchases/models/receipt_evidence_photo.dart';
 import 'package:abc_app/features/purchases/screens/receive_order_screen.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
@@ -196,7 +197,7 @@ void main() {
       );
       await fixtures.tapVisible(tester, find.text('Chụp ảnh'));
       expect(find.text('Ảnh giao nhận (1/10)'), findsOneWidget);
-      await fixtures.tapVisible(tester, find.text('Điền đủ số lượng còn lại'));
+      await fixtures.tapVisible(tester, find.text('Điền đủ phần còn thiếu'));
       await fixtures.tapVisible(tester, find.text('Xem trước phiếu nhận'));
       expect(api.previewPayload!['deliveryReference'], isNull);
       expect(
@@ -230,7 +231,7 @@ void main() {
     );
     await fixtures.tapVisible(tester, find.text('Chọn ảnh'));
     await fixtures.tapVisible(tester, find.byTooltip('Bỏ ảnh 1'));
-    await fixtures.tapVisible(tester, find.text('Điền đủ số lượng còn lại'));
+    await fixtures.tapVisible(tester, find.text('Điền đủ phần còn thiếu'));
     await fixtures.tapVisible(tester, find.text('Xem trước phiếu nhận'));
     expect(api.previewPayload, isNull);
     tester
@@ -245,7 +246,7 @@ void main() {
   });
 
   testWidgets(
-    'full payment is automatic for the owner and staff cannot receive it unpaid',
+    'unlimited payment policy allows owner and staff to receive before paying',
     (tester) async {
       final api = PhotoApi();
       final order = {
@@ -256,12 +257,24 @@ void main() {
         tester,
         ReceiveOrderScreen(api: api, order: order),
       );
-      expect(find.text('Trả NCC ngay (để 0 nếu trả sau)'), findsNothing);
+      expect(find.widgetWithText(TextFormField, 'Trả NCC ngay'), findsOneWidget);
+      expect(find.byType(ShiftPanel), findsNothing);
+      final delivery = find.widgetWithText(TextFormField, 'Mã phiếu giao hàng / Người giao');
+      await tester.ensureVisible(delivery);
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Mã phiếu giao hàng / Người giao'),
+        delivery,
         'PG-1',
       );
-      await fixtures.tapVisible(tester, find.text('Điền đủ số lượng còn lại'));
+      await fixtures.tapVisible(tester, find.text('Điền đủ phần còn thiếu'));
+      await fixtures.tapVisible(tester, find.text('Xem trước phiếu nhận'));
+      expect(api.previewPayload!['paidAmount'], '0.00');
+      expect(api.confirmCalls, 0);
+      await fixtures.tapVisible(tester, find.text('Quay lại kiểm đếm'));
+      final paid = find.widgetWithText(TextFormField, 'Trả NCC ngay');
+      await tester.ensureVisible(paid);
+      await tester.enterText(paid, '0.50');
+      await tester.pumpAndSettle();
+      expect(find.byType(ShiftPanel), findsOneWidget);
       await fixtures.tapVisible(tester, find.text('Xem trước phiếu nhận'));
       expect(api.previewPayload!['paidAmount'], '0.50');
       await tester.pumpWidget(const SizedBox());
@@ -270,14 +283,28 @@ void main() {
         'Shop',
         role: 'STAFF',
         userId: 'user-1',
-        permissions: fixtures.permissions,
+        permissions: fixtures.permissions.where((code) => code != 'finance.read').toList(),
       );
+      final staffApi = PhotoApi();
       await fixtures.showScreen(
         tester,
-        ReceiveOrderScreen(api: api, order: order),
+        ReceiveOrderScreen(api: staffApi, order: order),
       );
-      expect(find.textContaining('Chủ cửa hàng cần đối chiếu'), findsOneWidget);
-      expect(find.text('Chụp ảnh'), findsNothing);
+      expect(find.widgetWithText(TextFormField, 'Trả NCC ngay'), findsNothing);
+      expect(find.text('Chụp ảnh'), findsOneWidget);
+      expect(find.byType(ShiftPanel), findsNothing);
+      final staffDelivery = find.widgetWithText(TextFormField, 'Mã phiếu giao hàng / Người giao');
+      await tester.ensureVisible(staffDelivery);
+      await tester.enterText(staffDelivery, 'PG-STAFF');
+      await fixtures.tapVisible(tester, find.text('Điền đủ phần còn thiếu'));
+      await fixtures.tapVisible(tester, find.text('Xem trước phiếu nhận'));
+      expect(staffApi.previewPayload!['paidAmount'], '0.00');
+      expect(records(staffApi.previewPayload!['items']).single['receivedQty'], 5);
+      expect(find.text('Trả ngay'), findsNothing);
+      expect(find.text('Còn nợ'), findsNothing);
+      await fixtures.tapVisible(tester, find.text('Xác nhận số hàng thực nhận'));
+      expect(staffApi.confirmCalls, 1);
+      expect(tester.takeException(), isNull);
     },
   );
 

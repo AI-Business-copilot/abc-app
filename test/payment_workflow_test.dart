@@ -61,6 +61,7 @@ class NotificationApi extends CommerceService {
   @override
   Future<Json> read(String path, [Json query = const {}]) async => {
     'total': 1,
+    'unreadCount': 1,
     'items': [
       {
         'id': 'bank:1',
@@ -344,7 +345,7 @@ void main() {
           order: fixtures.purchaseOrder(),
         ),
       );
-      final price = find.widgetWithText(TextFormField, 'Giá nhận thực tế');
+      final price = find.widgetWithText(TextFormField, 'Giá nhận / cái (đ)');
       expect(
         tester
             .widget<TextField>(
@@ -391,13 +392,24 @@ void main() {
     expect(api.attempts[1], api.attempts[0]);
   });
   testWidgets('failed notification read keeps item unread', (tester) async {
+    final api = NotificationApi();
     await fixtures.showScreen(
       tester,
-      NotificationsScreen(api: NotificationApi()),
+      NotificationsScreen(api: api),
     );
     await tester.tap(find.text('Thiếu ngân hàng'));
     await tester.pumpAndSettle();
     expect(find.text('Không thể đánh dấu đã đọc'), findsOneWidget);
-    expect(find.byIcon(Icons.circle), findsOneWidget);
+    expect(find.text('Đánh dấu đã đọc'), findsOneWidget);
+    expect(find.text('1 chưa đọc'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Thiếu ngân hàng')).style?.fontWeight,
+      FontWeight.w700);
+    api.fail = false;
+    await fixtures.tapVisible(tester, find.text('Đánh dấu đã đọc'));
+    expect(find.text('Không thể đánh dấu đã đọc'), findsNothing);
+    expect(find.text('Đánh dấu đã đọc'), findsNothing);
+    expect(find.text('0 chưa đọc'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Thiếu ngân hàng')).style?.fontWeight,
+      FontWeight.normal);
   });
 }
