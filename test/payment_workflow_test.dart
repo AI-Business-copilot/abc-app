@@ -114,7 +114,11 @@ class ApprovalApi extends fixtures.FakePurchases {
     ...fixtures.purchaseOrder(),
     'status': 'DRAFT',
     'approvalFingerprint': 'reviewed-snapshot',
-    'supplier': {'name': 'NCC A', 'paymentTerms': 'Thanh toán 30 ngày'},
+    'supplier': {
+      'name': 'NCC A',
+      'paymentPolicy': 'INSTALLMENTS',
+      'maxPayments': 3,
+    },
   };
   @override
   Future<Json> orderAction(
@@ -132,7 +136,7 @@ Future<void> staff() => AuthService.saveActiveBusiness(
   'Shop',
   role: 'STAFF',
   userId: 'user-1',
-  permissions: fixtures.permissions,
+  permissions: fixtures.permissions.where((code) => code != 'finance.read').toList(),
 );
 
 void main() {
@@ -221,7 +225,7 @@ void main() {
     expect(find.textContaining('đang chờ chủ cửa hàng duyệt'), findsOneWidget);
   });
   testWidgets(
-    'owner approval submits reviewed fingerprint and supplier terms',
+    'owner approval submits reviewed fingerprint and structured supplier policy',
     (tester) async {
       final api = ApprovalApi();
       await fixtures.showScreen(
@@ -234,7 +238,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(api.decision?['expectedOrderFingerprint'], 'reviewed-snapshot');
-      expect(api.decision?['paymentTerms'], 'Thanh toán 30 ngày');
+      expect(api.decision?['paymentPolicy'], 'INSTALLMENTS');
+      expect(api.decision?['maxPayments'], 3);
+      expect(api.decision!.containsKey('paymentTerms'), isFalse);
     },
   );
   testWidgets('paid status alone cannot complete or print an order', (
@@ -347,7 +353,7 @@ void main() {
             .readOnly,
         isTrue,
       );
-      expect(find.text('Trả NCC ngay (để 0 nếu trả sau)'), findsNothing);
+      expect(find.text('Trả NCC ngay'), findsNothing);
     },
   );
   testWidgets('supplier payment retry preserves request ID and evidence', (

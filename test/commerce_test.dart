@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:abc_app/core/network/api_error.dart';
+import 'package:abc_app/core/widgets/mobile_commerce_controls.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
 import 'package:abc_app/features/commerce/models/commerce_models.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_list.dart';
@@ -744,7 +745,7 @@ void main() {
         await showScreen(tester, SaleEditorScreen(api: api));
         await tapVisible(tester, find.text('Chọn sản phẩm'));
         await tapVisible(tester, find.text('SKU-1 · Tea'));
-        final qty = find.widgetWithText(TextFormField, 'Số lượng *');
+        final qty = find.widgetWithText(TextField, 'Số lượng');
         await tester.enterText(qty, '2');
         final checkout = find.widgetWithText(
           FilledButton,
@@ -761,7 +762,10 @@ void main() {
           {'variantId': 'v1', 'quantity': 2},
         ]);
         expect(api.createCalls, 0);
-        final pending = find.widgetWithText(FilledButton, 'Đang xử lý…');
+        final pending = find.descendant(
+          of: find.byType(MobileCommerceBar),
+          matching: find.byType(FilledButton),
+        );
         expect(tester.widget<FilledButton>(pending).onPressed, isNull);
         await tester.tap(pending);
         await tester.pump();
@@ -944,15 +948,15 @@ void main() {
           find.widgetWithText(TextFormField, 'Mã phiếu nhận *'),
           findsNothing,
         );
-        await tapVisible(tester, find.text('Điền đủ số lượng còn lại'));
+        await tapVisible(tester, find.text('Điền đủ phần còn thiếu'));
         final qty = find.widgetWithText(
-          TextFormField,
-          'Số thực nhận (0 nếu chưa giao)',
+          TextField,
+          'Thực nhận',
         );
-        expect(tester.widget<TextFormField>(qty).controller!.text, '5');
+        expect(tester.widget<TextField>(qty).controller!.text, '5');
         final paid = find.widgetWithText(
           TextFormField,
-          'Trả NCC ngay (để 0 nếu trả sau)',
+          'Trả NCC ngay',
         );
         await tester.ensureVisible(paid);
         await tester.enterText(paid, '0.10');
@@ -985,8 +989,8 @@ void main() {
         ReceiveOrderScreen(api: api, order: purchaseOrder()),
       );
       final qty = find.widgetWithText(
-        TextFormField,
-        'Số thực nhận (0 nếu chưa giao)',
+        TextField,
+        'Thực nhận',
       );
       await tester.scrollUntilVisible(
         qty,

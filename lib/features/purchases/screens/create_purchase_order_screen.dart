@@ -2,9 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:abc_app/core/auth/permission_gate.dart';
+import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/utils/money_format.dart';
-import 'package:abc_app/features/auth/services/auth_service.dart';
 import '../models/purchase_models.dart';
 import '../services/purchases_service.dart';
 
@@ -69,7 +69,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
       .add(const Duration(days: 3))
       .copyWith(hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0);
 
-  bool get _canWrite => AuthService.hasPermission('inventory.receive');
+  bool get _canWrite => canPurchaseWrite;
 
   @override
   void initState() {
@@ -359,7 +359,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
   }
 
   String? _validate() {
-    if (!_canWrite) return 'Bạn không có quyền inventory.receive để đặt hàng.';
+    if (!_canWrite) return 'Bạn cần quyền xem kho và nhận hàng để tạo đề nghị mua.';
     if (_codeController.text.trim().isEmpty)
       return 'Mã PO không được để trống.';
     if (_selectedSupplier == null) return 'Hãy chọn nhà cung cấp.';
@@ -502,8 +502,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Chưa có nhà cung cấp nào trong hệ thống.\n'
-                  'Hãy tạo NCC trên web trước khi đặt hàng.',
+                  'Chưa có nhà cung cấp.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13, color: AppTheme.muted),
                 ),
@@ -552,7 +551,6 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
                 labelText: 'Mã PO',
-                hintText: 'PO-YYYYMMDD-XXXX',
                 prefixIcon: const Icon(
                   Icons.confirmation_number_outlined,
                   size: 18,
@@ -693,7 +691,7 @@ class _CreatePurchaseOrderScreenState extends State<CreatePurchaseOrderScreen> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 14),
                 child: Text(
-                  'Chưa có SKU. Bấm "Chọn SKU" để thêm hàng vào đơn.',
+                  'Chưa chọn sản phẩm.',
                   style: TextStyle(fontSize: 12, color: AppTheme.muted),
                 ),
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/collapsible_note_field.dart';
 import '../../commerce/models/commerce_models.dart';
 import '../../commerce/widgets/commerce_fields.dart';
 
@@ -15,20 +16,30 @@ class PurchaseDecisionDialog extends StatefulWidget {
 }
 
 class _PurchaseDecisionDialogState extends State<PurchaseDecisionDialog> {
-  final terms = TextEditingController(),
-      due = TextEditingController(),
+  final due = TextEditingController(),
       note = TextEditingController();
   final form = GlobalKey<FormState>();
+  String? _paymentPolicy;
+  int? _maxPayments;
   bool get approve => widget.action == 'confirm';
+
   @override
   void initState() {
     super.initState();
-    terms.text = textOf(object(widget.order['supplier'])['paymentTerms']);
+    final supplier = object(widget.order['supplier']);
+    final policy = textOf(supplier['paymentPolicy']);
+    if (policy == 'FULL_ON_RECEIPT' || policy == 'INSTALLMENTS') {
+      _paymentPolicy = policy;
+    }
+    final maximum = int.tryParse(textOf(supplier['maxPayments']));
+    if (_paymentPolicy == 'INSTALLMENTS' &&
+        maximum != null && maximum >= 1 && maximum <= 12) {
+      _maxPayments = maximum;
+    }
   }
 
   @override
   void dispose() {
-    terms.dispose();
     due.dispose();
     note.dispose();
     super.dispose();
@@ -49,24 +60,68 @@ class _PurchaseDecisionDialogState extends State<PurchaseDecisionDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              approve
-                  ? 'Xác nhận đã kiểm tra SKU, số lượng và giá trên đơn ${widget.order['poCode']}.'
-                  : 'Thao tác được lưu trong lịch sử đơn ${widget.order['poCode']}.',
-            ),
+            Text(textOf(widget.order['poCode'])),
             if (approve) ...[
-              CommerceField(terms, 'Thỏa thuận thanh toán', maxLength: 1000),
-              DateField(due, 'Hạn thanh toán (tùy chọn)'),
-              const Text(
-                'Để trống để dùng điều khoản và số ngày thanh toán mặc định của nhà cung cấp.',
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _paymentPolicy,
+                isExpanded: true,
+                itemHeight: null,
+                menuMaxHeight: 280,
+                decoration: const InputDecoration(
+                  labelText: 'Thỏa thuận thanh toán *',
+                ),
+                hint: const Text('Chọn cách trả tiền'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'FULL_ON_RECEIPT',
+                    child: Text('Không giới hạn số lần trả'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'INSTALLMENTS',
+                    child: Text('Giới hạn số lần trả'),
+                  ),
+                ],
+                onChanged: (value) => setState(() {
+                  _paymentPolicy = value;
+                  if (value != 'INSTALLMENTS') _maxPayments = null;
+                }),
+                validator: (value) => value == null
+                    ? 'Vui lòng chọn cách trả tiền trước khi duyệt đơn.'
+                    : null,
               ),
+              if (_paymentPolicy == 'INSTALLMENTS') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: _maxPayments,
+                  isExpanded: true,
+                  menuMaxHeight: 280,
+                  decoration: const InputDecoration(
+                    labelText: 'Số lần trả tối đa / phiếu nhận *',
+                  ),
+                  hint: const Text('Chọn từ 1 đến 12 lần'),
+                  items: List.generate(
+                    12,
+                    (index) => DropdownMenuItem(
+                      value: index + 1,
+                      child: Text('${index + 1} lần'),
+                    ),
+                  ),
+                  onChanged: (value) => setState(() => _maxPayments = value),
+                  validator: (value) => value == null || value < 1 || value > 12
+                      ? 'Vui lòng chọn từ 1 đến 12 lần trả.'
+                      : null,
+                ),
+              ],
+              DateField(due, 'Hạn thanh toán (tùy chọn)'),
             ],
-            CommerceField(
-              note,
-              approve ? 'Ghi chú đặt hàng (tùy chọn)' : 'Lý do',
-              required: !approve,
-              maxLength: 1000,
-            ),
+            if (approve)
+              CollapsibleNoteField(
+                controller: note,
+                label: 'Ghi chú đặt hàng',
+              )
+            else
+              CommerceField(note, 'Lý do', required: true, maxLength: 1000),
           ],
         ),
       ),
@@ -82,8 +137,10 @@ class _PurchaseDecisionDialogState extends State<PurchaseDecisionDialog> {
           Navigator.pop(context, <String, dynamic>{
             if (approve) ...{
               'expectedOrderFingerprint': widget.order['approvalFingerprint'],
-              if (terms.text.trim().isNotEmpty)
-                'paymentTerms': terms.text.trim(),
+              'paymentPolicy': _paymentPolicy,
+              'maxPayments': _paymentPolicy == 'INSTALLMENTS'
+                  ? _maxPayments
+                  : null,
               if (due.text.trim().isNotEmpty) 'paymentDueDate': due.text.trim(),
               'supplierReference': note.text.trim(),
             } else

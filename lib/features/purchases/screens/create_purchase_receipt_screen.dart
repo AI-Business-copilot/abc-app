@@ -29,12 +29,6 @@ class _CreatePurchaseReceiptScreenState
           )
         : Column(
             children: [
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Chọn đơn đã được chủ cửa hàng duyệt. Kiểm đếm số thực nhận và chụp hoặc chọn ảnh giao nhận ở bước tiếp theo.',
-                ),
-              ),
               ErrorNotice(actionError),
               if (busy) const LinearProgressIndicator(),
               Expanded(

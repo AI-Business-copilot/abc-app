@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:abc_app/core/auth/permission_gate.dart';
+import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/utils/money_format.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
@@ -15,7 +16,7 @@ import 'create_purchase_order_screen.dart';
 import 'create_purchase_receipt_screen.dart';
 import 'purchase_receipt_detail_screen.dart';
 
-/// Tab "Đặt hàng" — tra cứu phiếu nhập hàng (PurchaseReceipt).
+/// Tra cứu phiếu nhập và mở danh sách đơn mua để duyệt, nhận hàng.
 ///
 /// Lọc thời gian/tình trạng, tìm mã phiếu · NCC · mã PO · SKU, sắp xếp và
 /// tổng hợp số phiếu / số lượng hàng / tổng tiền hàng trên toàn bộ tập lọc.
@@ -51,11 +52,9 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   String? _error;
   int _detailToken = 0;
 
-  bool get _canRead =>
-      AuthService.hasPermission('inventory.read') &&
-      AuthService.hasPermission('finance.read');
+  bool get _canRead => canPurchaseRead;
 
-  bool get _canWrite => AuthService.hasPermission('inventory.receive');
+  bool get _canWrite => canPurchaseWrite;
 
   PurchaseDateRange get _dateRange => resolvePurchaseDateRange(
     range: _range,
@@ -379,7 +378,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                 color: AppTheme.accent,
               ),
               title: const Text('Tạo đơn đặt hàng NCC'),
-              subtitle: const Text('Lập PO mới, có thêm NCC và sản phẩm'),
+              subtitle: const Text('Lập đề nghị mua chờ chủ cửa hàng duyệt'),
               onTap: () => Navigator.of(ctx).pop('order'),
             ),
             const SizedBox(height: 8),
@@ -410,9 +409,8 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
       MaterialPageRoute(builder: (_) => const CreatePurchaseOrderScreen()),
     );
     if (created == true && mounted) {
-      _showMessage(
-        'Đã tạo đề nghị mua. Chủ cửa hàng cần duyệt trước khi nhận hàng.',
-      );
+      _showMessage('Đã tạo đề nghị mua.');
+      Navigator.of(context).pop(true);
     }
   }
 
@@ -438,7 +436,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
         backgroundColor: AppTheme.background,
         body: PermissionDeniedView(
           message:
-              'Bạn cần quyền inventory.read + finance.read để xem phiếu nhập.',
+              'Bạn cần quyền xem kho và nhận hàng hoặc xem tài chính để xem phiếu nhập.',
         ),
       );
     }
@@ -446,7 +444,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        title: const Text('Đặt hàng'),
+        title: const Text('Phiếu nhập'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -688,7 +686,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                 label: 'TỔNG TIỀN HÀNG',
                 value: formatDecimalMoney(summary.totalAmount),
                 color: AppTheme.accent,
-                note: summary.debtAmount == '0.00'
+                note: !canPurchaseFinance ? null : summary.debtAmount == '0.00'
                     ? 'Đã trả ${formatDecimalMoney(summary.paidAmount)}'
                     : 'Công nợ ${formatDecimalMoney(summary.debtAmount)}',
               ),
@@ -947,7 +945,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                     '${receipt.totalQty} sản phẩm',
                   ),
                   const Spacer(),
-                  Text(
+                  if (canPurchaseFinance) Text(
                     receipt.debtAmount == '0.00'
                         ? 'Đã trả đủ'
                         : 'Còn nợ ${formatDecimalMoney(receipt.debtAmount)}',

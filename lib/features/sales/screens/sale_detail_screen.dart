@@ -322,9 +322,6 @@ class _SaleViewState extends State<_SaleView> with CommerceActions {
                                 ? 'Chưa đủ / chưa hợp lệ'
                                 : moneyLabel(change),
                           ),
-                          const Text(
-                            'Tiền khách đưa và tiền thối lại được lưu cùng đơn và in trên bill.',
-                          ),
                         ],
                       ],
                       if (!free && _method == 'BANK_TRANSFER')

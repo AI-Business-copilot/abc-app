@@ -1,5 +1,19 @@
 # Tờ ghi chú nhanh — `abc-app` (dành cho session mới)
 
+## Cập nhật phiên 02/01/2027 — chuẩn bị nhánh mua hàng và mobile commerce
+
+- Nhánh `feature/staff-purchasing-mobile-commerce` gom các thay đổi mua hàng, quét mã, giỏ bán nháp và giao diện đang có trong working copy. BE/FE cùng tên nhánh, đã đưa lên `origin/dev` mới nhất khi chuẩn bị commit; app đã đồng bộ với `origin/dev`.
+- CI và release APK dùng Flutter **3.44.0 / Dart 3.12.0**, đồng bộ với SDK đã cài và `pubspec.lock`. CI kiểm tra cả PR và các lần push `dev`.
+- Cập nhật fixture duyệt đơn sang `paymentPolicy`/`maxPayments`, tài khoản nhân viên không có `finance.read`, và finder số lượng/trạng thái xử lý theo các điều khiển mới.
+- Chỉ đọc mã/cấu hình; không chạy test, analyze, build, app/server hay UI automation. Chưa xác nhận CI hoặc luồng thực tế trên thiết bị.
+
+## Cập nhật phiên 02/01/2027 — nhân viên tạo nháp và nhận hàng NCC
+
+- Quyền đọc chứng từ mua: `inventory.read` kèm `inventory.receive` hoặc `finance.read`; tạo nháp/nhận hàng vẫn cần `inventory.receive`. Đồng bộ màn đơn mua, phiếu nhập và chi tiết; không cấp quyền tài chính cho nhân viên.
+- Nhân viên lập đề nghị mua DRAFT, chờ chủ duyệt rồi tự kiểm đếm/xác nhận nhận hàng. Giữ kiểm tra giá đã duyệt, số lượng còn lại, lượt nhận, ảnh và tra cứu khi chưa rõ kết quả. Ẩn khoản chi/công nợ trong danh sách, chi tiết, xem trước và phiếu in khi thiếu `finance.read`.
+- Backend `abc-backend`: thay chặn tài chính toàn module bằng danh sách API nghiệp vụ được phép cho nhân viên; các API khác vẫn cần tài chính. Lọc thanh toán/công nợ/giá vốn tổng hợp khỏi phản hồi nhân viên. Token xem trước của nhân viên chỉ giữ dấu phiên bản chính sách giá, không chứa cấu hình lợi nhuận; xác nhận vẫn kiểm tra phiên bản.
+- Không sửa web. Theo yêu cầu người dùng: không chạy test, analyze, build, app/server hoặc UI automation; dừng sau chỉnh sửa. Cần triển khai backend và bản app mới để áp dụng.
+
 > **Snapshot:** 2026-12-26 · nhánh `feat/mobile-catalog-and-tools` · HEAD `bd6258d`
 > Đọc file này trước khi sửa code (~3 phút). Chi tiết hơn: [`README.md`](./README.md) và [`../AGENTS.md`](../AGENTS.md).
 > Khi kết thúc một phiên làm việc, cập nhật mục **Đang làm / Còn lại** ở dưới để phiên sau không phải đoán lại.
@@ -88,3 +102,45 @@ flutter test test/preview           # golden test pixel — CHỈ chạy ở má
 - `*.supabase.co` có IP chết từ mạng VN → backend tự thử từng IP, không đổi về `fetch` trơn; `x-test-auth-id` chỉ bật khi `NODE_ENV !== "production"`.
 - Skill trong `../.agents/skills/` là skill **frontend web**, không áp dụng cho Flutter widget.
 - Không sửa `abc-backend` / `abc-frontend` khi được giao việc ở `abc-app` trừ khi người dùng yêu cầu rõ.
+
+## Cập nhật phiên 31/12/2026 — bán hàng và nhận hàng trên điện thoại
+
+- Giữ bảng màu/theme và các module khác. Thêm nút **Bán hàng tại quầy** trên AppBar tab **Hóa đơn** để mở màn bán hàng đã có, giữ các nút tra cứu/lọc hiện tại.
+- `sales/screens/sale_editor_screen.dart`: quét nhiều SKU trong một phiên, tăng/giảm số lượng với vùng chạm lớn, tổng tạm tính và nút thanh toán ở cuối màn hình. Giỏ nháp tự lưu bằng `sales/services/sale_draft_store.dart`, tách theo máy chủ/cửa hàng/tài khoản, khôi phục cả mã đơn và trạng thái chưa rõ kết quả. Lưu trạng thái tra cứu trước POST tạo đơn; không tự gửi giao dịch khi có mạng trở lại. Nháp lỗi không tự ghi đè; người dùng có thể chủ động xóa nháp.
+- `purchases/screens/receive_order_screen.dart`: quét mã đối chiếu SKU còn thiếu trong đơn, không cộng vượt tổng lượng còn lại, chọn dòng lô khi SKU chia nhiều lô. Điền đủ chỉ bổ sung lượng thiếu, giữ lượng đã chia vào các lô. Có tiến độ đếm và thanh xem trước/xác nhận ở cuối màn hình. Giữ luồng ảnh giao nhận, preview/token, quyền và tra cứu khi chưa rõ kết quả.
+- Dùng `mobile_scanner` có sẵn qua `commerce/widgets/commerce_scanner_screen.dart`: chống cộng lặp khi giữ cùng mã trước camera, nút quét lại cùng mã, rung khi thêm thành công, nhập mã khi không mở được camera. Camera tự theo lifecycle của thư viện.
+- Hai widget mới nằm ở `core/widgets/mobile_commerce_controls.dart`; không thay widget/theme đang được các module khác dùng. Không thêm dependency, không sửa backend/web.
+- Nháp ngoại tuyến hiện chỉ áp dụng cho giỏ bán, chưa lưu lâu dài phiếu kiểm nhận/ảnh. Tạo đơn, tính giá chính thức, nhập kho và thanh toán vẫn cần máy chủ.
+- Theo yêu cầu người dùng: **không chạy test, analyze, build, app, server hoặc UI automation** trong phiên này. Chưa xác nhận chạy thực tế/camera trên thiết bị.
+
+## Cập nhật phiên 01/01/2027 — lối vào duyệt đơn mua trên điện thoại
+
+- Màn `purchase_receipts_screen.dart` đổi tiêu đề thành **Phiếu nhập**, thêm nút **Đơn mua** cho người có quyền xem và nút **Chờ duyệt** cho chủ cửa hàng có quyền nhận hàng. Cả hai dùng danh sách đơn mua hiện có; quay lại thì tải lại phiếu nhập.
+- `purchase_orders_screen.dart` nhận `initialStatus`; lối Chờ duyệt mở bộ lọc DRAFT ngay từ request đầu. Nhãn DRAFT hiển thị **Chờ duyệt** trong bộ lọc và thẻ đơn, có hướng dẫn mở đơn để duyệt và thông báo khi danh sách chờ duyệt trống.
+- Tạo đơn từ phiếu nhập bằng tài khoản chủ cửa hàng sẽ mở danh sách Chờ duyệt; tạo đơn ngay trong danh sách đơn mua sẽ xóa từ khóa cũ và chuyển bộ lọc về Chờ duyệt để thấy đề nghị mới.
+- Dùng nguyên luồng `PurchaseOrderDetail` → **Duyệt đặt hàng** → **Nhận hàng**; không đổi quyền hoặc API duyệt, không sửa module khác/backend/web.
+- Theo yêu cầu người dùng: dừng sau chỉnh sửa, không chạy test, analyze, build, app/server hoặc kiểm tra UI. Chưa xác nhận luồng trên thiết bị thực tế.
+
+## Cập nhật phiên 01/01/2027 — chọn thỏa thuận thanh toán khi duyệt
+
+- `purchase_decision_dialog.dart`: thay ô nhập điều khoản tự do bằng danh sách xổ xuống theo web: **Không giới hạn số lần trả** / **Giới hạn số lần trả**. Chọn giới hạn sẽ hiện danh sách cuộn **1–12 lần** cho mỗi phiếu nhận hàng. Lấy mặc định từ `supplier.paymentPolicy` và `supplier.maxPayments`, yêu cầu chọn hợp lệ trước khi duyệt và hiển thị giải thích tương ứng.
+- Payload duyệt gửi `paymentPolicy` và `maxPayments` đúng quy ước web/backend, không gửi điều khoản gõ tay. Giữ fingerprint, ngày đến hạn, ghi chú và luồng hủy/đóng thiếu hiện có.
+- `receive_order_screen.dart`: đồng bộ ý nghĩa của lựa chọn không giới hạn với web/backend hiện tại: không tự ép trả đủ tiền hoặc chặn nhân viên nhận hàng. Chủ cửa hàng nhập khoản trả ngay, nhân viên luôn gửi 0; các giới hạn và mức tối thiểu vẫn do backend kiểm tra khi xem trước/xác nhận.
+- Không thêm dependency, không sửa web/backend hoặc các module khác. Theo yêu cầu người dùng, không chạy test, analyze, build, app/server hay UI automation; dừng sau chỉnh sửa.
+
+## Cập nhật phiên 01/01/2027 — thu gọn ghi chú và nội dung giao diện mua/bán
+
+- Thêm `core/widgets/collapsible_note_field.dart`: mặc định chỉ hiện nút nhỏ **Thêm ghi chú**, bấm mới mở ô nhiều dòng; có nút thu gọn và giữ nguyên nội dung trong controller. Áp dụng cho ghi chú duyệt mua, giao nhận, khoản trả NCC, hồ sơ NCC và điều kiện cung cấp. Lý do hủy/đóng thiếu bắt buộc vẫn hiển thị trực tiếp; ghi chú đã lưu trên chi tiết chỉ hiện khi có nội dung.
+- Bỏ các đoạn giới thiệu/mẹo thao tác/ví dụ nhập tiền lặp lại trong giỏ bán, kiểm nhận, duyệt đơn, danh sách đơn mua, tạo đơn/phiếu, ảnh giao nhận, quét mã, mở ca và cài đặt in. Giữ tổng tiền, lượng đếm, điều kiện chọn thanh toán, trạng thái, quyền, lỗi và thông tin tra cứu giao dịch chưa rõ kết quả.
+- Thanh tổng tiền chỉ hiển thị dòng phụ khi có nội dung; không chừa dòng trống. Không đổi payload ghi chú, API hay nghiệp vụ mua/bán; không thêm ghi chú bán hàng khi API chưa có trường tương ứng.
+- Không sửa web/backend hoặc module ngoài phạm vi mua/bán. Theo hướng dẫn người dùng, không chạy test, analyze, build, app/server hoặc UI automation; dừng sau chỉnh sửa.
+
+## Cập nhật phiên 01/01/2027 — tách Đơn mua và Chờ duyệt
+
+- `purchase_orders_screen.dart` trở thành màn nhập hàng chính với hai mục riêng: **Đơn mua** (mặc định, chỉ ORDERED/PARTIALLY_RECEIVED/COMPLETED/CLOSED_SHORT) và **Chờ duyệt** (chỉ DRAFT, không có bộ lọc sang trạng thái khác). Tạo đơn mới chuyển sang Chờ duyệt; duyệt thành công chuyển về Đơn mua. Nhân viên vẫn chỉ có quyền đọc/tạo/nhận theo quyền hiện có, không được duyệt.
+- `purchase_order_feed.dart` phân trang bằng con trỏ trang nguồn và bộ đệm: lọc đúng nhóm đơn, giữ thứ tự máy chủ, bỏ ID trùng và tiếp tục đọc khi một trang chỉ có đơn thuộc nhóm khác. Chỉ cập nhật con trỏ sau khi đọc thành công. Màn danh sách bỏ phản hồi cũ khi đổi nhóm/từ khóa/bộ lọc.
+- Thẻ đơn đã duyệt còn thiếu hàng có nút **Nhận hàng**. Mở nhận hàng tải chi tiết mới và kiểm tra trạng thái/số đợt nhận trước khi dùng luồng kiểm nhận hiện có. Tải lại danh sách sau nhận hàng, duyệt/hủy hoặc đóng phần thiếu.
+- `PurchaseOrderDetail.onApproved` là callback tùy chọn sau khi API duyệt thành công; màn chính dùng để trở về Đơn mua, các lối mở chi tiết khác vẫn giữ hành vi tải lại cũ.
+- **Phiếu nhập** được mở bằng nút trên thanh tiêu đề; giữ tra cứu/lọc/in/thanh toán hiện có, bỏ hai nút dẫn vào cùng danh sách cũ. Nếu tạo đề nghị mua từ lịch sử phiếu, quay về mục Chờ duyệt.
+- Các lối Nhập kho NCC ở dashboard/menu/Quản lý chỉ đổi đích sang màn nhập hàng mới; các mục nghiệp vụ khác giữ nguyên. Không sửa API/backend/web, không thêm dependency.
+- Theo hướng dẫn người dùng: không chạy test, analyze, build, app/server hoặc kiểm tra UI; dừng sau chỉnh sửa. Chưa xác nhận chạy thực tế trên điện thoại.

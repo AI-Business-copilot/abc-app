@@ -17,15 +17,21 @@ import 'package:abc_app/features/purchases/models/purchase_models.dart';
 import 'purchase_decision_dialog.dart';
 
 class PurchaseOrderDetail extends StatelessWidget {
-  const PurchaseOrderDetail({super.key, required this.api, required this.id});
+  const PurchaseOrderDetail({
+    super.key,
+    required this.api,
+    required this.id,
+    this.onApproved,
+  });
   final PurchasesService api;
   final String id;
+  final VoidCallback? onApproved;
   @override
   Widget build(BuildContext context) => RemoteDetail(
     title: 'Chi tiết đơn đặt mua',
     load: () => api.order(id),
     builder: (order, reload) =>
-        _OrderView(api: api, order: order, reload: reload),
+        _OrderView(api: api, order: order, reload: reload, onApproved: onApproved),
   );
 }
 
@@ -34,10 +40,12 @@ class _OrderView extends StatefulWidget {
     required this.api,
     required this.order,
     required this.reload,
+    this.onApproved,
   });
   final PurchasesService api;
   final Json order;
   final VoidCallback reload;
+  final VoidCallback? onApproved;
   @override
   State<_OrderView> createState() => _OrderViewState();
 }
@@ -52,7 +60,12 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
     if (payload == null) return;
     await act(() async {
       await widget.api.orderAction(textOf(widget.order['id']), action, payload);
-      if (mounted) widget.reload();
+      if (!mounted) return;
+      if (action == 'confirm' && widget.onApproved != null) {
+        widget.onApproved!();
+      } else {
+        widget.reload();
+      }
     });
   }
 
@@ -84,8 +97,8 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
             for (final e in {
               'orderedAmount': 'Giá trị đặt',
               'receivedAmount': 'Đã nhận',
-              'paidAmount': 'Đã trả',
-              'debtAmount': 'Còn nợ',
+              if (canPurchaseFinance) 'paidAmount': 'Đã trả',
+              if (canPurchaseFinance) 'debtAmount': 'Còn nợ',
             }.entries)
               InfoRow(e.value, moneyLabel(totals[e.key])),
           ],
@@ -175,7 +188,7 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
               .toList(),
         ),
         CommerceCard(
-          title: 'Các đợt nhận & thanh toán',
+          title: canPurchaseFinance ? 'Các đợt nhận & thanh toán' : 'Các đợt nhận hàng',
           children: [
             if (receipts.isEmpty) const Text('Chưa có phiếu nhận.'),
             ...receipts.map(
@@ -184,7 +197,8 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
                   '${r['receiptCode']} · ${statusLabel(r['status'])}',
                 ),
                 subtitle: Text(
-                  'Tiền hàng ${moneyLabel(r['totalAmount'])}\nĐã trả ${moneyLabel(r['paidAmount'])} · Nợ ${moneyLabel(r['debtAmount'])}',
+                  'Tiền hàng ${moneyLabel(r['totalAmount'])}'
+                  '${canPurchaseFinance ? '\nĐã trả ${moneyLabel(r['paidAmount'])} · Nợ ${moneyLabel(r['debtAmount'])}' : ''}',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
@@ -225,9 +239,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
   String? _error;
   bool _loading = true;
 
-  bool get _canRead =>
-      AuthService.hasPermission('inventory.read') &&
-      AuthService.hasPermission('finance.read');
+  bool get _canRead => canPurchaseRead;
 
   @override
   void initState() {
@@ -260,7 +272,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
       return const Scaffold(
         backgroundColor: AppTheme.background,
         body: PermissionDeniedView(
-          message: 'Bạn cần quyền inventory.read + finance.read để xem PO.',
+          message: 'Bạn cần quyền xem kho và nhận hàng hoặc xem tài chính để xem đơn mua.',
         ),
       );
     }
@@ -495,8 +507,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
             _row('Đã nhận', '${totals.receivedQty}'),
             _row('Giá trị đơn', formatDecimalMoney(totals.orderedAmount)),
             _row('Giá trị đã nhận', formatDecimalMoney(totals.receivedAmount)),
-            _row('Đã thanh toán', formatDecimalMoney(totals.paidAmount)),
-            _row(
+            if (canPurchaseFinance)
+              _row('Đã thanh toán', formatDecimalMoney(totals.paidAmount)),
+            if (canPurchaseFinance) _row(
               'Công nợ',
               formatDecimalMoney(totals.debtAmount),
               bold: true,

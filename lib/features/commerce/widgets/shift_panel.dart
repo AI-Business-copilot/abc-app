@@ -59,7 +59,7 @@ class _ShiftPanelState extends State<ShiftPanel> with CommerceActions {
                   children: [
                     Icon(Icons.check_circle_outline, size: 18),
                     SizedBox(width: 8),
-                    Expanded(child: Text('Đã mở ca · Sẵn sàng thanh toán')),
+                    Expanded(child: Text('Ca đang mở')),
                   ],
                 ),
                 if (dayOf(shift['openedAt']).compareTo(shopToday()) < 0)
@@ -71,7 +71,6 @@ class _ShiftPanelState extends State<ShiftPanel> with CommerceActions {
           }
           return Column(
             children: [
-              const Text('Mở ca một lần trước khi thu / trả tiền.'),
               if (widget.domain == 'sales'
                   ? canSaleWrite
                   : canPurchaseWrite) ...[

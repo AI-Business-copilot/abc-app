@@ -202,9 +202,6 @@ class _ReceiptSettingsState extends State<ReceiptSettings>
                 await save();
               }),
       ),
-      const Text(
-        'Chọn máy in và đúng khổ giấy trong hộp thoại hệ thống. Có thể in lại từ đơn đã hoàn tất. Lần in đầu cần mạng để tải phông chữ tiếng Việt.',
-      ),
       ErrorNotice(actionError),
     ],
   );
