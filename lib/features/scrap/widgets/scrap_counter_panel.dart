@@ -393,7 +393,8 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
                       title: 'Người lập phiếu',
                       lines: [
                         hideCreator ? '—' : (order.createdByUser?.fullName ?? '—'),
-                        if (AuthService.isOwner) 'Số đếm: ${order.scrapQty ?? '—'}',
+                        if (AuthService.isOwner)
+                          'Số đếm của người thứ nhất: ${order.scrapQty ?? '—'}',
                         if (!AuthService.isOwner && _isCreator && myCount != null)
                           'Số của bạn: ${myCount.countedQty + myCount.countedDamagedQty}',
                       ],
@@ -408,8 +409,9 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
                         if (!hideSecond) 'Trạng thái: ${_statusLabel(order.secondCounterStatus)}',
                         if (!hideSecond && order.secondCounterNote != null && order.secondCounterNote!.isNotEmpty)
                           'Lý do từ chối: ${order.secondCounterNote}',
-                        if (AuthService.isOwner && secondCount != null)
-                          'Số đếm thứ hai: ${secondCount.submittedAt == null ? '— (chưa gửi)' : (secondCount.countedQty + secondCount.countedDamagedQty)}',
+                        if (AuthService.isOwner) ...[
+                          'Số đếm của người thứ hai: ${secondCount == null || secondCount.submittedAt == null ? '— (chưa gửi)' : (secondCount.countedQty + secondCount.countedDamagedQty)}',
+                        ],
                         if (!AuthService.isOwner && !_isCreator && myCount != null) 'Số của bạn: ${myCount.countedQty + myCount.countedDamagedQty}',
                       ],
                     ),
@@ -418,7 +420,12 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
               );
             },
           ),
-          if ((AuthService.isOwner || _isCreator) && _isPending && !_bothCounted && _order.secondCounterUserId == null) ...[
+          if ((AuthService.isOwner || _isCreator) &&
+              _isPending &&
+              !_bothCounted &&
+              (AuthService.isOwner
+                  ? (_order.secondCounterUserId == null || _order.secondCounterStatus == 'PENDING')
+                  : _order.secondCounterUserId == null)) ...[
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -428,14 +435,20 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
                     key: ValueKey(_pickId),
                     initialValue: _pickId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Gán người đếm thứ hai'),
+                    decoration: InputDecoration(
+                      labelText: _order.secondCounterUserId != null
+                          ? 'Gán lại người kiểm kê thứ hai'
+                          : 'Gán người đếm thứ hai',
+                    ),
                     items: _members
                         // Same rule as the backend: an active employee, not the Owner,
-                        // and neither the creator nor the person making the assignment.
+                        // not the creator, not the person making the assignment, and
+                        // not the current second counter.
                         .where((m) =>
                             m.isAssignable &&
                             m.userId != order.createdBy &&
-                            m.userId != AuthService.userId)
+                            m.userId != AuthService.userId &&
+                            m.userId != _order.secondCounterUserId)
                         .map((m) => DropdownMenuItem(value: m.userId, child: Text('${m.fullName} (${m.email})', overflow: TextOverflow.ellipsis)))
                         .toList(),
                     onChanged: _busy || _membersLoading ? null : (value) => setState(() => _pickId = value),
@@ -448,12 +461,14 @@ class _ScrapCounterPanelState extends State<ScrapCounterPanel> {
                       : () async {
                           await _run(
                             () => _service.assignSecondCounter(order.id, _pickId!),
-                            'Đã giao việc đếm thứ hai, đang chờ người được giao xác nhận.',
+                            _order.secondCounterUserId != null
+                                ? 'Đã giao việc đếm thứ hai cho người khác, đang chờ xác nhận.'
+                                : 'Đã giao việc đếm thứ hai, đang chờ người được giao xác nhận.',
                           );
                           // The assignment went through (no error), so the old pick no longer applies.
                           if (mounted && _error == null) setState(() => _pickId = null);
                         },
-                  child: const Text('Gán'),
+                  child: Text(_order.secondCounterUserId != null ? 'Gán lại' : 'Gán'),
                 ),
               ],
             ),
