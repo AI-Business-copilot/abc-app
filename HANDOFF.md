@@ -45,7 +45,7 @@ flutter test                        # chạy từng file *_test.dart, trừ test
 flutter test test/preview           # golden test pixel — CHỈ chạy ở máy dev (phụ thuộc font), CI bỏ qua
 ```
 
-- Flutter **3.41.9** / Dart **3.11.5**. Backend chạy ở cổng **5000**, `/health` phải OK.
+- Flutter **3.50.4** / Dart **3.14.4**. Backend chạy ở cổng **5000**, `/health` phải OK.
 - Địa chỉ backend: Emulator `10.0.2.2:5000/api`; máy thật = IP LAN (hiện tại `192.168.88.168:5000/api` trong `app_config.dart`, **đổi Wi-Fi là phải sửa**); có thể đổi lúc chạy trong màn hình Cài đặt (`ServerAddressStore`).
 - Timeout Dio: `connectTimeout 5s`, `receiveTimeout 25s` (phải lớn hơn ngân sách server 1,5s × 2 địa chỉ Supabase). Chỉ `GET/HEAD` mới fallback sang địa chỉ khác; request ghi **không** retry để tránh tạo trùng bản ghi.
 - CI: `.github/workflows/ci.yml` (analyze + unit test), `release-apk.yml` (build APK khi push tag `v*`), `secret-scan.yml`, `dependabot.yml`. APK hiện ký **debug key** — chỉ cài nội bộ.
