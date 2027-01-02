@@ -2,7 +2,7 @@ import 'package:abc_app/features/commerce/support/commerce_actions.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
 import 'package:abc_app/features/sales/services/sales_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomerEditor extends StatefulWidget {
   const CustomerEditor({super.key, required this.api});

@@ -8,7 +8,7 @@ import 'package:abc_app/features/commerce/widgets/remote_detail.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipt_detail_screen.dart';
 import 'package:abc_app/features/purchases/screens/receive_order_screen.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:abc_app/core/auth/permission_gate.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/utils/money_format.dart';

@@ -7,7 +7,7 @@ import 'package:abc_app/features/purchases/screens/purchase_order_detail_screen.
 import 'package:abc_app/features/purchases/screens/purchase_order_editor_screen.dart';
 import 'package:abc_app/features/purchases/screens/purchase_receipt_detail_screen.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/auth/permission_gate.dart';
 

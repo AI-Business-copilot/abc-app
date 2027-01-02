@@ -14,7 +14,7 @@ import 'package:abc_app/features/purchases/screens/purchase_order_editor_screen.
 import 'package:abc_app/features/purchases/screens/purchase_receipt_detail_screen.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../auth/services/auth_service.dart';
 import '../../../core/widgets/collapsible_note_field.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
 import 'package:abc_app/features/auth/services/auth_service.dart';
@@ -47,6 +47,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
         builder: (_) => CreateScrapOrderScreen(lotItem: _lot),
       ),
     );
+    if (!mounted) return;
     if (created == true) {
       await _refresh();
     }
@@ -61,8 +62,10 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
     final why = lot.auditLock?.isDraft == true
         ? 'vì lô này đang trong đợt kiểm kê nháp'
         : 'vì lô này còn trong kiểm kê';
+    if (!mounted) return false;
+    final ctx = context;
     await showDialog<void>(
-      context: context,
+      context: ctx,
       builder: (ctx) => AlertDialog(
         title: Text('Không thể $action'),
         content: Text('Không thể $action $why${code != null && code.isNotEmpty ? " (kiểm kê: $code)" : ""}.'),
@@ -288,6 +291,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                             builder: (_) => AssignScrapTaskScreen(lotItem: lot),
                           ),
                         );
+                        if (!mounted) return;
                         await _refresh();
                       },
                       style: OutlinedButton.styleFrom(

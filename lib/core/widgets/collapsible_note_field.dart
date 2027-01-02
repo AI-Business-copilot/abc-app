@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Thu gọn ghi chú tùy chọn; giữ nội dung trong controller khi ẩn ô nhập.
 class CollapsibleNoteField extends StatefulWidget {

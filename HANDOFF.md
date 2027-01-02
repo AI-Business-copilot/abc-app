@@ -1,5 +1,12 @@
 # Tờ ghi chú nhanh — `abc-app` (dành cho session mới)
 
+## Cập nhật phiên 02/01/2027 — xử lý xung đột PR #12 với dev
+
+- Ghép `origin/dev` tại `07b7071` vào nhánh `feature/staff-purchasing-mobile-commerce`; xử lý 13 file xung đột sau khi dev nhận PR #11.
+- Giữ thay đổi mới của dev về luồng kiểm kê/hủy hàng, nhãn người đếm, thư viện `material_ui` và Flutter **3.50.4** trong cả hai workflow. Đồng bộ import của các widget kiểm nhận/quét mã/ghi chú mới với thư viện giao diện của dev.
+- Giữ logic nhận lẻ/nguyên lô, giỏ bán nháp, quyền nhân viên, test đã sửa và kiểm tra trạng thái khóa kiểm kê đúng nghĩa `allowed`. Giữ khóa lựa chọn radio khi đang xử lý hoặc không đủ hàng trên kệ.
+- Không chạy test, analyze, build, app/server hoặc UI automation tại máy theo hướng dẫn người dùng. Cần CI sau khi push để xác nhận bản ghép.
+
 ## Cập nhật phiên 02/01/2027 — đồng bộ test với luồng mua/bán hiện tại
 
 - Đã đọc log CI run `53271830145` tại head `45aed48`: Analyze thành công, 110 test qua và 8 test lỗi; Secret scan thành công. Cả 8 lỗi nằm ở finder giao diện hoặc kỳ vọng nghiệp vụ cũ trong test.
@@ -88,7 +95,7 @@ flutter test                        # chạy từng file *_test.dart, trừ test
 flutter test test/preview           # golden test pixel — CHỈ chạy ở máy dev (phụ thuộc font), CI bỏ qua
 ```
 
-- Flutter **3.41.9** / Dart **3.11.5**. Backend chạy ở cổng **5000**, `/health` phải OK.
+- Flutter **3.50.4** / Dart **3.14.4**. Backend chạy ở cổng **5000**, `/health` phải OK.
 - Địa chỉ backend: Emulator `10.0.2.2:5000/api`; máy thật = IP LAN (hiện tại `192.168.88.168:5000/api` trong `app_config.dart`, **đổi Wi-Fi là phải sửa**); có thể đổi lúc chạy trong màn hình Cài đặt (`ServerAddressStore`).
 - Timeout Dio: `connectTimeout 5s`, `receiveTimeout 25s` (phải lớn hơn ngân sách server 1,5s × 2 địa chỉ Supabase). Chỉ `GET/HEAD` mới fallback sang địa chỉ khác; request ghi **không** retry để tránh tạo trùng bản ghi.
 - CI: `.github/workflows/ci.yml` (analyze + unit test), `release-apk.yml` (build APK khi push tag `v*`), `secret-scan.yml`, `dependabot.yml`. APK hiện ký **debug key** — chỉ cài nội bộ.

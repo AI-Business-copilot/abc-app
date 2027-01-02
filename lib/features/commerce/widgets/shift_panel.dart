@@ -5,7 +5,7 @@ import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
 import 'package:abc_app/features/commerce/support/commerce_permissions.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ShiftPanel extends StatefulWidget {
   const ShiftPanel({super.key, required this.service, required this.domain});
