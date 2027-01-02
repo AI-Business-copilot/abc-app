@@ -1,5 +1,5 @@
 import 'package:abc_app/features/commerce/models/commerce_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ErrorNotice extends StatelessWidget {
   const ErrorNotice(this.message, {super.key});

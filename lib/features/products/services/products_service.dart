@@ -171,8 +171,8 @@ class ProductsService {
       data: {
         'attributes': attributes,
         'defaults': {
-          if (basePrice != null) 'basePrice': basePrice,
-          if (costPrice != null) 'costPrice': costPrice,
+          'basePrice': ?basePrice,
+          'costPrice': ?costPrice,
         },
         'barcodeType': 'EAN13',
       },

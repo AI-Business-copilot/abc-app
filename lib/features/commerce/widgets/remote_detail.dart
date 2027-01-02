@@ -1,7 +1,7 @@
 import 'package:abc_app/features/commerce/models/commerce_models.dart';
 import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RemoteDetail extends StatefulWidget {
   const RemoteDetail({

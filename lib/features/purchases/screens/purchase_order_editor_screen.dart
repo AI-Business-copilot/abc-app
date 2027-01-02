@@ -6,7 +6,7 @@ import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_list.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class PurchaseOrderEditor extends StatefulWidget {
   const PurchaseOrderEditor({

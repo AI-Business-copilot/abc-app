@@ -7,7 +7,7 @@ import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_fields.dart';
 import 'package:abc_app/features/commerce/widgets/remote_detail.dart';
 import 'package:abc_app/features/sales/services/sales_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../auth/services/auth_service.dart';
 import 'sale_receipt.dart';

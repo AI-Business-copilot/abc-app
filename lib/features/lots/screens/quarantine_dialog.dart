@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
@@ -191,21 +191,27 @@ class _QuarantineDialogState extends State<_QuarantineDialog> {
               ],
               const SizedBox(height: 10),
               const Text('Lý do cách ly', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-              RadioListTile<QuarantineReason>(
-                value: QuarantineReason.nearExpiry,
+              RadioGroup<QuarantineReason>(
                 groupValue: _reason,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Cận date (vẫn trả NCC được nếu đủ điều kiện)', style: TextStyle(fontSize: 12.5)),
-                onChanged: _busy || _onShelf <= 0 ? null : (value) => value == null ? null : _chooseReason(value),
-              ),
-              RadioListTile<QuarantineReason>(
-                value: QuarantineReason.defective,
-                groupValue: _reason,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Hàng lỗi (không trả NCC)', style: TextStyle(fontSize: 12.5)),
-                onChanged: _busy ? null : (value) => value == null ? null : _chooseReason(value),
+                onChanged: (value) {
+                  if (!_busy && value != null) _chooseReason(value);
+                },
+                child: Column(
+                  children: [
+                    RadioListTile<QuarantineReason>(
+                      value: QuarantineReason.nearExpiry,
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Cận date (vẫn trả NCC được nếu đủ điều kiện)', style: TextStyle(fontSize: 12.5)),
+                    ),
+                    RadioListTile<QuarantineReason>(
+                      value: QuarantineReason.defective,
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Hàng lỗi (không trả NCC)', style: TextStyle(fontSize: 12.5)),
+                    ),
+                  ],
+                ),
               ),
               TextField(
                 controller: _quantityController,

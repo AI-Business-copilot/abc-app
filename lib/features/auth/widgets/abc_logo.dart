@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// ABC Brand Logo đồng bộ chuẩn 1:1 với Web Dashboard (`brand.tsx` & `auth-shell.tsx`):
 /// - Chữ `ABC` màu đỏ mận `#C1121F` (FontWeight.w900, tracking tight)

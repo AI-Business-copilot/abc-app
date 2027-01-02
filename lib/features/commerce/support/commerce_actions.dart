@@ -1,5 +1,5 @@
 import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Serializes user actions and keeps errors visible without discarding form input.
 mixin CommerceActions<T extends StatefulWidget> on State<T> {

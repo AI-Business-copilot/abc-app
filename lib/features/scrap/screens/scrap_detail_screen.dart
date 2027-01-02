@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:abc_app/core/network/api_error.dart';
 import 'package:abc_app/core/theme/app_theme.dart';
 import 'package:abc_app/core/widgets/app_widgets.dart';
@@ -135,12 +135,19 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
     return order.scrapQty;
   }
 
+  /// True once the second counter accepted the assignment and sent their number.
+  bool _secondCountDone(ScrapOrderDetail order) =>
+      order.secondCounterUserId != null &&
+      order.secondCounterStatus == 'ACCEPTED' &&
+      (order.countAgreement == 'AGREED' || order.countAgreement == 'CONFLICT');
+
   /// The approve button is only live when the order has what the server needs: a quantity,
-  /// photos, a second counter, and (on a conflict) the chosen number.
+  /// photos, an accepted second counter who has sent their number, and (on a conflict) the
+  /// chosen number.
   bool _canApprove(ScrapOrderDetail order) =>
       _chosenQty(order) != null &&
       order.images.isNotEmpty &&
-      order.secondCounterUserId != null &&
+      _secondCountDone(order) &&
       (!_isConflict(order) || _countSource != null);
 
   /// Same gate as approve: the Owner decides only after the second counter has submitted.
@@ -164,17 +171,17 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: const Text('Duyệt hủy hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         content: Text(
-          (_reclassifies(order)
-                  ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô và tiêu hủy ngay. '
-                      'Tổn thất ${formatMoney(loss)} được ghi nhận. '
-                  : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
-                      '${formatMoney(loss)} sẽ được ghi nhận. ') +
-              (_isConflict(order)
-                  ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
-                      '${second == null ? '—' : _countTotal(second)}). Phiếu sẽ duyệt theo số của '
-                      '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
-                  : '') +
-              'Thao tác này không thể hoàn tác.',
+          '${_reclassifies(order)
+              ? 'Duyệt $chosenQty sản phẩm lỗi? Số này được chuyển sang hàng lỗi của lô và tiêu hủy ngay. '
+                  'Tổn thất ${formatMoney(loss)} được ghi nhận. '
+              : 'Duyệt hủy $chosenQty sản phẩm? Tồn kho sẽ giảm và tổn thất '
+                  '${formatMoney(loss)} sẽ được ghi nhận. '}'
+          '${_isConflict(order)
+              ? 'Hai người đếm lệch số (người lập phiếu: ${order.scrapQty ?? '—'}, người đếm thứ hai: '
+                  '${second == null ? '—' : _countTotal(second)}). Phiếu sẽ duyệt theo số của '
+                  '${_countSource == 'SECOND_COUNTER' ? 'người đếm thứ hai' : 'người lập phiếu'}. '
+              : ''}'
+          'Thao tác này không thể hoàn tác.',
         ),
         actions: [
           TextButton(
@@ -631,11 +638,10 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
   Widget _buildCounterCards(ScrapOrderDetail order) {
     final canSeeOther = _canSeeOtherEmployee(order);
     final viewerId = AuthService.userId;
-    final counts = (order.counts ?? const <ScrapOrderCount>[])
+    final counts = order.counts
         .where((count) => canSeeOther || count.counterUserId == viewerId)
         .toList();
     final creator = order.createdByUser;
-    final label = _counterTileLabel(order);
     final cards = <Widget>[];
 
     for (final count in counts) {
@@ -646,7 +652,9 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         name: count.counterUser?.fullName ?? 'Người kiểm kê',
         submittedAt: count.submittedAt,
         value: count.countedQty + count.countedDamagedQty,
-        label: label,
+        countLabel: count.counterUserId == order.createdBy
+            ? 'Số đếm của người thứ nhất'
+            : 'Số đếm của người thứ hai',
         note: count.counterUserId == order.createdBy && (count.note == null || count.note!.isEmpty)
             ? order.causeDetail
             : count.note,
@@ -665,7 +673,7 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
         name: creator.fullName,
         submittedAt: order.createdAt,
         value: order.scrapQty ?? 0,
-        label: label,
+        countLabel: 'Số đếm của người thứ nhất',
         note: order.causeDetail,
         photos: order.images.where((image) => image.uploadedBy == creator.id).toList(),
         onImageError: _refreshQuietly,
@@ -823,6 +831,12 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
               message: 'Phiếu chưa có người kiểm kê thứ hai. Hãy gán người đếm ở khung trên và chờ họ gửi số đếm.',
             ),
           ],
+          if (!noSecondCounter && !_secondCountDone(order)) ...[
+            const SizedBox(height: 8),
+            const MessageBanner(
+              message: 'Người kiểm kê thứ hai chưa gửi số đếm. Hãy chờ họ hoàn tất hoặc gán người khác.',
+            ),
+          ],
           if (isConflict) ...[
             const SizedBox(height: 8),
             Container(
@@ -841,24 +855,28 @@ class _ScrapDetailScreenState extends State<ScrapDetailScreen> with WidgetsBindi
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.danger),
                   ),
                   const SizedBox(height: 4),
-                  RadioListTile<String>(
-                    value: 'CREATOR',
+                  RadioGroup<String>(
                     groupValue: _countSource,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('Số của người lập phiếu: ${order.scrapQty ?? '—'}', style: const TextStyle(fontSize: 12.5)),
-                    onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
-                  ),
-                  RadioListTile<String>(
-                    value: 'SECOND_COUNTER',
-                    groupValue: _countSource,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      'Số của người đếm thứ hai: ${second == null ? '—' : _countTotal(second)}',
-                      style: const TextStyle(fontSize: 12.5),
+                    onChanged: _isActing ? (_) {} : (value) => setState(() => _countSource = value),
+                    child: Column(
+                      children: [
+                        RadioListTile<String>(
+                          value: 'CREATOR',
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('Số của người lập phiếu: ${order.scrapQty ?? '—'}', style: const TextStyle(fontSize: 12.5)),
+                        ),
+                        RadioListTile<String>(
+                          value: 'SECOND_COUNTER',
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Số của người đếm thứ hai: ${second == null ? '—' : _countTotal(second)}',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ),
+                      ],
                     ),
-                    onChanged: _isActing ? null : (value) => setState(() => _countSource = value),
                   ),
                 ],
               ),
@@ -1019,7 +1037,7 @@ class _CounterCard extends StatelessWidget {
     required this.name,
     required this.submittedAt,
     required this.value,
-    required this.label,
+    required this.countLabel,
     required this.note,
     required this.photos,
     this.creatorQty,
@@ -1029,7 +1047,7 @@ class _CounterCard extends StatelessWidget {
   final String name;
   final DateTime? submittedAt;
   final int value;
-  final String label;
+  final String countLabel;
   final String? note;
   final List<ScrapImage> photos;
   final int? creatorQty;
@@ -1066,14 +1084,14 @@ class _CounterCard extends StatelessWidget {
             if (creatorQty != null) ...[
               const SizedBox(height: 4),
               Text(
-                'Số đếm của người lập phiếu: $creatorQty',
+                'Số đếm của người thứ nhất: $creatorQty',
                 style: const TextStyle(fontSize: 11, color: AppTheme.muted),
               ),
             ],
             const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(child: _MiniStat(label: label, value: '$value')),
+                Expanded(child: _MiniStat(label: countLabel, value: '$value')),
               ],
             ),
             const SizedBox(height: 8),

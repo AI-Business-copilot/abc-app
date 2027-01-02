@@ -6,7 +6,7 @@ import 'package:abc_app/features/commerce/support/commerce_formatters.dart';
 import 'package:abc_app/features/commerce/support/commerce_navigation.dart';
 import 'package:abc_app/features/commerce/widgets/commerce_display.dart';
 import 'package:abc_app/features/commerce/widgets/remote_detail.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class VariantPicker extends StatefulWidget {
   const VariantPicker({super.key, required this.service, this.onSelect});

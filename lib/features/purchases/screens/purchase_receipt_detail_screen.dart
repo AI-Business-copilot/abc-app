@@ -7,7 +7,7 @@ import 'package:abc_app/features/commerce/widgets/remote_detail.dart';
 import 'package:abc_app/features/purchases/screens/purchase_order_detail_screen.dart';
 import 'package:abc_app/features/purchases/screens/supplier_payment_screen.dart';
 import 'package:abc_app/features/purchases/services/purchases_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';

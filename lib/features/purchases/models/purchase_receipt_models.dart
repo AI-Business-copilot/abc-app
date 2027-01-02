@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:abc_app/core/utils/money_format.dart';
 
 /// Sinh mã phiếu nhập gợi ý: PN-yyyyMMdd-XXXX.

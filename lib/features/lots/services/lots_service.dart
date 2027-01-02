@@ -24,7 +24,7 @@ class LotsService {
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
-        if (shelfCellId != null) 'shelfCellId': shelfCellId,
+        'shelfCellId': ?shelfCellId,
         'skip': skip,
         'take': take,
       },
@@ -45,7 +45,7 @@ class LotsService {
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
-        if (shelfCellId != null) 'shelfCellId': shelfCellId,
+        'shelfCellId': ?shelfCellId,
         'groupBy': 'lot',
         'skip': skip,
         'take': take,
@@ -71,8 +71,8 @@ class LotsService {
       '/inventory/lots/expiring',
       queryParameters: {
         if (status != null) 'status': status.code,
-        if (shelfCellId != null) 'shelfCellId': shelfCellId,
-        if (focus != null) 'focus': focus,
+        'shelfCellId': ?shelfCellId,
+        'focus': ?focus,
         'groupBy': 'product',
         'skip': skip,
         'take': take,
@@ -224,7 +224,7 @@ class LotsService {
       '/vendor-returns',
       data: {
         'supplierId': supplierId,
-        if (receiptId != null) 'receiptId': receiptId,
+        'receiptId': ?receiptId,
         'items': items
             .map((line) => {
                   'variantId': line.variantId,
