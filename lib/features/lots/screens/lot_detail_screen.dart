@@ -282,7 +282,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
                     OutlinedButton(
                       onPressed: () async {
                         final allowed = await _confirmNotAuditLocked('giao việc hủy hàng');
-                        if (!mounted || !allowed) return;
+                        if (!context.mounted || !allowed) return;
                         await Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => AssignScrapTaskScreen(lotItem: lot),
