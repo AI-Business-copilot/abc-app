@@ -1,5 +1,19 @@
 # Tờ ghi chú nhanh — `abc-app` (dành cho session mới)
 
+## Cập nhật phiên 02/01/2027 — kiểm tra lại CI PR #12
+
+- PR #12 vẫn mở, head `04a60b66b485e997b3997687814d0572e8404807`; CI run `53270445685` thất bại ở Analyze với đúng 1 mục `use_build_context_synchronously` tại `lot_detail_screen.dart:286:44`. Unit tests bị bỏ qua; Secret scan run `53270445644` thành công.
+- Callback giao việc hủy dùng `context` của `build`, nên phải kiểm tra `context.mounted` trước điều hướng sau `await`; đã thay kiểm tra `State.mounted` tại callback này.
+- Chỉ sửa working copy, chưa commit/push. Không chạy test, analyze, build, app/server hoặc UI automation; trạng thái CI trên GitHub chưa được xác nhận lại sau sửa.
+
+## Cập nhật phiên 02/01/2027 — nhận lẻ và nhận theo quy cách
+
+- Đã đối chiếu mã web `receive-form.tsx`, `purchase-input.ts`, `purchase-units.tsx` và hợp đồng `abc-backend/docs/purchase-units.md` trước khi sửa app; không chạy web hoặc kiểm tra UI thực tế.
+- Kiểm nhận dùng snapshot quy cách của đơn mua: chọn nhận lẻ, quy cách đã đặt hoặc thùng/hộp/lô khác; nhãn lượng và giá ghi rõ đơn vị. Hỗ trợ hàng lẻ đi kèm với giá riêng, giữ nhóm kiện đã đặt, thêm lại dòng đã bỏ và chia lô sản xuất. Mã lô sản xuất/HSD độc lập với đơn vị mua Lô/Thùng.
+- Tiến độ, giới hạn nhận, điền đủ và quét mã tính theo lượng cơ sở. Mỗi lần quét SKU cộng 1 sản phẩm lẻ, không cộng cả kiện. Payload tách nguyên kiện/hàng lẻ thành các dòng cùng poItemId và thông tin lô; giá kiện được giữ nguyên, giá cơ sở quy đổi HALF_UP bằng BigInt.
+- Xem trước, chi tiết đơn mua, chi tiết phiếu nhận và bản in thể hiện quy cách/đơn giá đúng đơn vị; giữ luồng quyền, ảnh giao nhận, token và tra cứu khi chưa rõ kết quả.
+- Không sửa web/backend; không chạy test, analyze, build, app/server hoặc UI automation theo hướng dẫn người dùng. Chưa xác nhận trên thiết bị hoặc CI.
+
 ## Cập nhật phiên 02/01/2027 — sửa lỗi analyzer của PR #12
 
 - Đã đọc log CI run `53269967892`: cài package thành công, `flutter analyze` báo 30 mục (3 warning, 27 info); bước unit test bị bỏ qua. Secret scan thành công.

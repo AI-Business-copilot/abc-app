@@ -92,8 +92,71 @@ class ReceiveLine {
     this.lot = '',
     this.expiration = '',
     this.manufacturing = '',
+    this.purchaseUnit,
+    this.unitsPerPurchase,
+    this.purchaseGroup = '',
+    this.extraQty,
+    this.extraPrice,
   });
   final String poItemId, qty, price, lot, expiration, manufacturing;
+  final String? purchaseUnit, unitsPerPurchase, extraQty, extraPrice;
+  final String purchaseGroup;
+
+  int get baseQty {
+    final quantity = quantityOf(qty, allowZero: true);
+    final extra = extraQty == null ? 0 : quantityOf(extraQty!, allowZero: true);
+    if (unitsPerPurchase == null && extra > 0) {
+      throw const FormatException('Hàng lẻ đi kèm cần dòng thùng/lô.');
+    }
+    final factor = unitsPerPurchase == null ? 1 : quantityOf(unitsPerPurchase!);
+    return quantityOf('${quantity * factor + extra}', allowZero: true);
+  }
+
+  Money get amount {
+    final quantity = quantityOf(qty, allowZero: true);
+    final extra = extraQty == null ? 0 : quantityOf(extraQty!, allowZero: true);
+    return (quantity == 0 ? Money.zero : Money.parse(price).times(quantity)) +
+        (extra == 0 ? Money.zero : Money.parse(extraPrice).times(extra));
+  }
+
+  // Hàng nguyên kiện và hàng lẻ cùng lô sản xuất, nhưng giữ giá riêng.
+  List<ReceiveLine> get components {
+    final quantity = quantityOf(qty, allowZero: true);
+    final extra = extraQty == null ? 0 : quantityOf(extraQty!, allowZero: true);
+    if (unitsPerPurchase == null && extra > 0) {
+      throw const FormatException('Hàng lẻ đi kèm cần dòng thùng/lô.');
+    }
+    return [
+      if (quantity > 0) this,
+      if (extra > 0) ReceiveLine(
+        poItemId: poItemId, qty: '$extra', price: extraPrice ?? '',
+        lot: lot, expiration: expiration, manufacturing: manufacturing,
+        purchaseGroup: purchaseGroup,
+      ),
+    ];
+  }
+}
+
+/// Quy đổi giá bằng số nguyên xu, làm tròn HALF_UP giống web/backend.
+String rescalePurchasePrice(String price, int fromFactor, int toFactor) {
+  quantityOf('$fromFactor');
+  quantityOf('$toFactor');
+  final divisor = BigInt.from(fromFactor);
+  return Money._((Money.parse(price).cents * BigInt.from(toFactor) +
+      divisor ~/ BigInt.two) ~/ divisor).toString();
+}
+
+String purchaseBaseUnit(Json item) {
+  final unit = textOf(object(object(item['variant'])['template'])['unitOfMeasure']).trim();
+  return unit.isEmpty ? 'sản phẩm' : unit;
+}
+
+String purchaseQuantityLabel(Json item, {String qtyKey = 'receivedQty'}) {
+  final base = purchaseBaseUnit(item);
+  if (item['purchaseQty'] == null) return 'Nhận lẻ: ${item[qtyKey]} $base';
+  final extra = (item['extraQty'] as num?)?.toInt() ?? 0;
+  return '${item['purchaseQty']} ${item['purchaseUnit']} × ${item['unitsPerPurchase']}'
+      '${extra > 0 ? ' + $extra $base lẻ' : ''} → ${item[qtyKey]} $base';
 }
 
 Json buildReceiptPayload(
@@ -108,9 +171,19 @@ Json buildReceiptPayload(
   final counts = <String, int>{};
   final selected = <Json>[];
   var total = Money.zero;
-  for (final line in lines) {
-    final qty = quantityOf(line.qty, allowZero: true);
-    if (qty == 0) continue;
+  for (final line in lines.expand((line) => line.components)) {
+    final purchaseQty = quantityOf(line.qty);
+    final packed = line.unitsPerPurchase != null;
+    final factor = packed ? quantityOf(line.unitsPerPurchase!) : 1;
+    final qty = quantityOf('${purchaseQty * factor}');
+    final unit = line.purchaseUnit?.trim() ?? '';
+    final group = line.purchaseGroup.trim();
+    if (packed && (unit.isEmpty || unit.length > 50)) {
+      throw const FormatException('Nhập tên đơn vị nhận, tối đa 50 ký tự.');
+    }
+    if (group.length > 100) {
+      throw const FormatException('Tên nhóm kiện tối đa 100 ký tự.');
+    }
     final candidates = records(
       order['purchaseOrderItems'],
     ).where((item) => item['id'] == line.poItemId);
@@ -124,7 +197,10 @@ Json buildReceiptPayload(
       throw const FormatException('Tổng số nhận vượt phần còn thiếu của SKU.');
     }
     final price = Money.parse(line.price);
-    total = total + price.times(qty);
+    total = total + price.times(purchaseQty);
+    final basePrice = packed
+        ? rescalePurchasePrice(price.toString(), factor, 1)
+        : price.toString();
     final tracked =
         object(object(item['variant'])['template'])['hasLotTracking'] == true;
     if (tracked && (line.lot.trim().isEmpty || line.expiration.isEmpty)) {
@@ -147,7 +223,14 @@ Json buildReceiptPayload(
     selected.add({
       'poItemId': line.poItemId,
       'receivedQty': qty,
-      'actualCost': price.toString(),
+      'actualCost': basePrice,
+      if (packed) ...{
+        'purchaseUnit': unit,
+        'purchaseQty': purchaseQty,
+        'unitsPerPurchase': factor,
+        'purchasePrice': price.toString(),
+      },
+      if (group.isNotEmpty) 'purchaseGroup': group,
       if (tracked) ...{
         'lotNumber': line.lot.trim(),
         'expirationDate': line.expiration,

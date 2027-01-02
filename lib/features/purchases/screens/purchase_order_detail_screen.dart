@@ -181,7 +181,10 @@ class _OrderViewState extends State<_OrderView> with CommerceActions {
                 (l) => ListTile(
                   title: Text(variantLabel(l)),
                   subtitle: Text(
-                    'Đặt ${l['orderedQty']} · Nhận ${l['receivedQty']} · Còn ${l['remainingQty']}\n${moneyLabel(l['unitPrice'])} / đơn vị',
+                    'Đặt ${l['orderedQty']} · Nhận ${l['receivedQty']} · Còn ${l['remainingQty']} ${purchaseBaseUnit(l)}\n'
+                    '${l['purchaseQty'] == null ? 'Mua lẻ' : purchaseQuantityLabel(l, qtyKey: 'orderedQty')}\n'
+                    '${moneyLabel(l['purchasePrice'] ?? l['unitPrice'])} / ${l['purchaseUnit'] ?? purchaseBaseUnit(l)}'
+                    '${((l['extraQty'] as num?) ?? 0) > 0 ? '\nGiá lẻ: ${moneyLabel(l['extraPrice'])} / ${purchaseBaseUnit(l)}' : ''}',
                   ),
                 ),
               )

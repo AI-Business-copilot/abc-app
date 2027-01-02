@@ -30,18 +30,116 @@ class ReceiveOrderScreen extends StatefulWidget {
   State<ReceiveOrderScreen> createState() => _ReceiveOrderScreenState();
 }
 
+enum _ReceiveMode { loose, ordered, custom }
+
 class _ReceiveRow {
-  _ReceiveRow(this.item)
-    : qty = TextEditingController(text: '0'),
-      price = TextEditingController(text: textOf(item['unitPrice']));
+  _ReceiveRow(this.item) {
+    mode = hasOrderedPack ? _ReceiveMode.ordered : _ReceiveMode.loose;
+    price.text = textOf(hasOrderedPack ? item['purchasePrice'] : item['unitPrice']);
+    unit.text = textOf(item['purchaseUnit']);
+    factor.text = hasOrderedPack ? textOf(item['unitsPerPurchase']) : '1';
+    group.text = textOf(item['purchaseGroup']);
+    extraPrice.text = textOf(item['extraPrice'] ?? item['unitPrice']);
+    showExtra = hasOrderedPack && ((item['extraQty'] as num?) ?? 0) > 0;
+  }
   final Json item;
-  final TextEditingController qty, price,
+  final qty = TextEditingController(text: '0'),
+      price = TextEditingController(),
+      unit = TextEditingController(),
+      factor = TextEditingController(text: '1'),
+      group = TextEditingController(),
+      extraQty = TextEditingController(text: '0'),
+      extraPrice = TextEditingController(),
       lot = TextEditingController(),
       expiry = TextEditingController(),
       manufacturing = TextEditingController();
+  late _ReceiveMode mode;
+  bool showExtra = false;
+  final _saved = <_ReceiveMode, List<String>>{};
+
+  bool get hasOrderedPack => textOf(item['purchaseUnit']).trim().isNotEmpty &&
+      ((item['unitsPerPurchase'] as num?) ?? 0) > 0 && item['purchasePrice'] != null;
+  bool get packed => mode != _ReceiveMode.loose;
+  String get baseUnit => purchaseBaseUnit(item);
+  String get receiveUnit => packed ? (unit.text.trim().isEmpty ? 'thùng/lô' : unit.text.trim()) : baseUnit;
+  int get units => packed ? (int.tryParse(factor.text) ?? 0) : 1;
+  int get quantity => int.tryParse(qty.text) ?? 0;
+  int get extra => packed && showExtra ? (int.tryParse(extraQty.text) ?? 0) : 0;
+  int get baseQty => quantity * units + extra;
+
+  void changeMode(_ReceiveMode next) {
+    if (next == mode) return;
+    final previousQty = baseQty;
+    final previousFactor = units;
+    final previousPrice = price.text;
+    _saved[mode] = [qty.text, price.text, unit.text, factor.text,
+      extraQty.text, extraPrice.text, showExtra ? '1' : '0'];
+    final previousPacked = packed;
+    mode = next;
+    final saved = _saved[next];
+    if (saved != null) {
+      qty.text = saved[0]; price.text = saved[1]; unit.text = saved[2];
+      factor.text = saved[3]; extraQty.text = saved[4]; extraPrice.text = saved[5];
+      showExtra = saved[6] == '1';
+      return;
+    }
+    if (next == _ReceiveMode.loose) {
+      qty.text = '$previousQty';
+      price.text = textOf(item['unitPrice']);
+      showExtra = false;
+    } else {
+      if (next == _ReceiveMode.ordered) {
+        unit.text = textOf(item['purchaseUnit']);
+        factor.text = textOf(item['unitsPerPurchase']);
+        price.text = textOf(item['purchasePrice']);
+      } else if (!previousPacked) {
+        unit.text = '';
+        factor.text = '1';
+        price.text = previousPrice;
+      }
+      final divisor = units > 0 ? units : 1;
+      qty.text = '${previousQty ~/ divisor}';
+      extraQty.text = '${previousQty % divisor}';
+      showExtra = extra > 0 || previousQty % divisor > 0;
+      extraPrice.text = textOf(item['extraPrice'] ?? item['unitPrice']);
+    }
+    // Không dùng giá cả kiện làm giá một sản phẩm khi chuyển hình thức nhận.
+    if (next == _ReceiveMode.custom && previousPacked && previousFactor <= 0) price.clear();
+  }
+
+  String _sourcePrice = '', _sourceFactor = '', _lastScaledPrice = '';
+  void rememberPrice() {
+    _sourcePrice = price.text;
+    _sourceFactor = factor.text;
+    _lastScaledPrice = price.text;
+  }
+
+  void changeFactor() {
+    if (price.text != _lastScaledPrice) return;
+    try {
+      price.text = rescalePurchasePrice(_sourcePrice,
+        quantityOf(_sourceFactor), quantityOf(factor.text));
+      _lastScaledPrice = price.text;
+    } on FormatException {
+      // Giữ giá đang nhập; bước xem trước sẽ báo quy cách chưa hợp lệ.
+    }
+  }
+
+  void addBaseUnits(int count, {bool scanned = false}) {
+    if (!packed) {
+      qty.text = '${quantityOf(qty.text, allowZero: true) + count}';
+      return;
+    }
+    final divisor = quantityOf(factor.text);
+    final packs = scanned ? 0 : count ~/ divisor;
+    final loose = scanned ? count : count % divisor;
+    qty.text = '${quantityOf(qty.text, allowZero: true) + packs}';
+    extraQty.text = '${extra + loose}';
+    if (loose > 0) showExtra = true;
+  }
 
   void dispose() {
-    for (final controller in [qty, price, lot, expiry, manufacturing]) {
+    for (final controller in [qty, price, unit, factor, group, extraQty, extraPrice, lot, expiry, manufacturing]) {
       controller.dispose();
     }
   }
@@ -49,6 +147,11 @@ class _ReceiveRow {
   ReceiveLine get input => ReceiveLine(
     poItemId: textOf(item['id']), qty: qty.text, price: price.text,
     lot: lot.text, expiration: expiry.text, manufacturing: manufacturing.text,
+    purchaseUnit: packed ? unit.text : null,
+    unitsPerPurchase: packed ? factor.text : null,
+    purchaseGroup: group.text,
+    extraQty: packed && showExtra ? extraQty.text : null,
+    extraPrice: packed && showExtra ? extraPrice.text : null,
   );
 }
 
@@ -69,8 +172,8 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
   List<Json> get _outstanding => records(widget.order['purchaseOrderItems'])
       .where((item) => (item['remainingQty'] as num) > 0).toList();
   int get _expected => _outstanding.fold(0, (sum, item) => sum + (item['remainingQty'] as num).toInt());
-  int get _counted => _lines.fold(0, (sum, row) => sum + (int.tryParse(row.qty.text) ?? 0));
-  int get _countedSku => _lines.where((row) => (int.tryParse(row.qty.text) ?? 0) > 0)
+  int get _counted => _lines.fold(0, (sum, row) => sum + row.baseQty);
+  int get _countedSku => _lines.where((row) => row.baseQty > 0)
       .map((row) => textOf(row.item['id'])).toSet().length;
 
   String? get _blockedMessage {
@@ -87,26 +190,40 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
 
   Money get _receivedTotal {
     try {
-      return _lines.fold(Money.zero, (sum, row) {
-        final quantity = int.tryParse(row.qty.text) ?? 0;
-        return quantity <= 0 ? sum : sum + Money.parse(row.price.text).times(quantity);
-      });
+      return _lines.fold(Money.zero, (sum, row) => sum + row.input.amount);
     } on FormatException {
       return Money.zero;
     }
   }
 
-  int _maximumFor(_ReceiveRow row) {
+  int _availableFor(_ReceiveRow row) {
     final otherLots = _lines.where((other) => other != row && other.item['id'] == row.item['id'])
-        .fold(0, (sum, other) => sum + (int.tryParse(other.qty.text) ?? 0));
+        .fold(0, (sum, other) => sum + other.baseQty);
     return ((row.item['remainingQty'] as num).toInt() - otherLots).clamp(0, 2147483647).toInt();
+  }
+
+  int _maximumFor(_ReceiveRow row) => row.units <= 0 ? 0
+      : ((_availableFor(row) - row.extra) ~/ row.units).clamp(0, 2147483647).toInt();
+
+  int _maximumExtraFor(_ReceiveRow row) =>
+      (_availableFor(row) - row.quantity * row.units).clamp(0, 2147483647).toInt();
+
+  String get _progress {
+    final units = _outstanding.map(purchaseBaseUnit).toSet();
+    final unit = units.length == 1 ? units.single : 'đơn vị cơ sở';
+    return 'Đã đếm $_counted/$_expected $unit · $_countedSku/${_outstanding.length} SKU';
+  }
+
+  String _rowTotal(_ReceiveRow row) {
+    try { return moneyLabel(row.input.amount.toString()); }
+    on FormatException { return '—'; }
   }
 
   @override
   void initState() {
     super.initState();
     for (final item in _outstanding) {
-      _lines.add(_ReceiveRow(item));
+      _lines.add(_ReceiveRow(item)..rememberPrice());
     }
   }
 
@@ -138,19 +255,20 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
       for (final item in _outstanding) {
         final rows = _lines.where((row) => row.item['id'] == item['id']).toList();
         if (rows.isEmpty) { missing.add(item); continue; }
-        final counted = rows.fold(0, (sum, row) => sum + quantityOf(row.qty.text, allowZero: true));
+        final counted = rows.fold(0, (sum, row) => sum + row.input.baseQty);
         final remaining = (item['remainingQty'] as num).toInt();
         if (counted > remaining) throw const FormatException('Có SKU đếm vượt phần còn thiếu. Điều chỉnh trước khi điền đủ.');
         // Giữ nguyên lượng đã chia vào từng lô, chỉ thêm phần thiếu vào lô đầu.
-        updates[rows.first] = quantityOf(rows.first.qty.text, allowZero: true) + remaining - counted;
+        updates[rows.first] = remaining - counted;
       }
       if (_lines.length + missing.length > 500) throw const FormatException('Phiếu nhận tối đa 500 dòng.');
       setState(() {
         for (final entry in updates.entries) {
-          entry.key.qty.text = '${entry.value}';
+          entry.key.addBaseUnits(entry.value);
         }
         for (final item in missing) {
-          final row = _ReceiveRow(item)..qty.text = textOf(item['remainingQty']);
+          final row = _ReceiveRow(item)..rememberPrice();
+          row.addBaseUnits((item['remainingQty'] as num).toInt());
           _lines.add(row);
         }
       });
@@ -162,11 +280,13 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
     builder: (sheetContext) => DraggableScrollableSheet(
       expand: false, initialChildSize: 0.5, minChildSize: 0.3, maxChildSize: 0.9,
       builder: (_, controller) => ListView(controller: controller, padding: const EdgeInsets.all(16), children: [
-        Text('Chọn lô cho ${object(rows.first.item['variant'])['sku']}',
+        Text('Chọn dòng nhận cho ${object(rows.first.item['variant'])['sku']}',
           style: Theme.of(sheetContext).textTheme.titleMedium),
         for (final row in rows) ListTile(
-          title: Text(row.lot.text.trim().isEmpty ? 'Lô chưa đặt số · Dòng ${rows.indexOf(row) + 1}' : 'Lô ${row.lot.text}'),
-          subtitle: Text('HSD: ${row.expiry.text.isEmpty ? 'Chưa chọn' : row.expiry.text} · Đã đếm ${row.qty.text}'),
+          title: Text('Dòng ${rows.indexOf(row) + 1} · ${row.packed ? row.receiveUnit : 'Nhận lẻ'}'
+            '${row.lot.text.trim().isEmpty ? '' : ' · Lô SX ${row.lot.text.trim()}'}'),
+          subtitle: Text('Đã đếm ${row.baseQty} ${row.baseUnit}'
+            '${row.expiry.text.isEmpty ? '' : ' · HSD: ${row.expiry.text}'}'),
           trailing: const Icon(Icons.add_circle_outline),
           onTap: () => Navigator.pop(sheetContext, row),
         ),
@@ -193,22 +313,22 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
           }
           final item = matches.single;
           var rows = _lines.where((row) => row.item['id'] == item['id']).toList();
-          final counted = rows.fold(0, (sum, row) => sum + quantityOf(row.qty.text, allowZero: true));
+          final counted = rows.fold(0, (sum, row) => sum + row.input.baseQty);
           final remaining = (item['remainingQty'] as num).toInt();
           if (counted >= remaining) throw const FormatException('SKU đã đếm đủ phần còn thiếu. Không thể quét thêm.');
           if (rows.isEmpty) {
             if (_lines.length >= 500) throw const FormatException('Phiếu nhận tối đa 500 dòng.');
-            final row = _ReceiveRow(item);
+            final row = _ReceiveRow(item)..rememberPrice();
             setState(() => _lines.add(row));
             rows = [row];
           }
           final row = rows.length == 1 ? rows.single : await _chooseLot(rows);
-          if (!mounted || row == null) throw const FormatException('Chưa chọn lô. Quét lại mã này để tiếp tục.');
+          if (!mounted || row == null) throw const FormatException('Chưa chọn dòng nhận. Quét lại mã này để tiếp tục.');
           setState(() {
-            row.qty.text = '${quantityOf(row.qty.text, allowZero: true) + 1}';
+            row.addBaseUnits(1, scanned: true);
             _lastScannedId = textOf(item['id']);
           });
-          return 'Đã đếm ${object(item['variant'])['sku']}: ${counted + 1}/$remaining đơn vị';
+          return 'Đã đếm ${object(item['variant'])['sku']}: ${counted + 1}/$remaining ${purchaseBaseUnit(item)}';
         },
       ));
     } finally {
@@ -216,11 +336,30 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
     }
   }
 
-  Future<void> _addLot(_ReceiveRow row) async {
+  Future<void> _addLine(Json item, {_ReceiveRow? after}) async {
     await act(() async {
       if (_lines.length >= 500) throw const FormatException('Phiếu nhận tối đa 500 dòng.');
-      setState(() => _lines.insert(_lines.indexOf(row) + 1, _ReceiveRow(row.item)));
+      setState(() => _lines.insert(after == null ? _lines.length : _lines.indexOf(after) + 1,
+        _ReceiveRow(item)..rememberPrice()));
     });
+  }
+
+  Widget _previewLine(Json item) {
+    final matches = records(widget.order['purchaseOrderItems'])
+        .where((source) => source['id'] == item['poItemId']);
+    final source = matches.isEmpty ? <String, dynamic>{} : matches.first;
+    final line = <String, dynamic>{'variant': source['variant'], ...item};
+    final unit = item['purchaseQty'] == null ? purchaseBaseUnit(source) : textOf(item['purchaseUnit']);
+    final price = item['purchasePrice'] ?? item['actualCost'];
+    final qty = (item['purchaseQty'] ?? item['receivedQty']) as num;
+    final total = Money.parse(price).times(qty.toInt());
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(variantLabel(source)),
+      subtitle: Text('${purchaseQuantityLabel(line)}\nGiá nhận: ${moneyLabel(price)} / $unit'
+        '${textOf(item['lotNumber']).isEmpty ? '' : '\nLô sản xuất: ${item['lotNumber']} · HSD: ${dayOf(item['expirationDate'])}'}'),
+      trailing: Text(moneyLabel(total.toString())),
+    );
   }
 
   Future<void> _previewReceipt() async {
@@ -303,7 +442,7 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
                       crossAxisAlignment: CrossAxisAlignment.start, children: [
                         const Text('Kiểm nhận hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 20, color: AppTheme.pastelSkyInk)),
                         const SizedBox(height: 6),
-                        Text('Đã đếm $_counted/$_expected đơn vị · $_countedSku/${_outstanding.length} SKU'),
+                        Text(_progress),
                       ],
                     )),
                     const SizedBox(height: 12),
@@ -313,29 +452,84 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
                       OutlinedButton.icon(onPressed: _fillRemaining,
                         icon: const Icon(Icons.done_all), label: const Text('Điền đủ phần còn thiếu')),
                     ]),
+                    if (supportsCommerceCamera) const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text('Quét mã SKU: mỗi lần cộng 1 sản phẩm lẻ.'),
+                    ),
                     const SizedBox(height: 12),
                     for (final row in _lines) Padding(key: ObjectKey(row), padding: const EdgeInsets.only(bottom: 12),
                       child: CommerceCard(title: variantLabel(row.item), children: [
-                        Text('Còn thiếu ${row.item['remainingQty']} trong đơn mua'),
+                        Text('Còn thiếu ${row.item['remainingQty']} ${row.baseUnit} trong đơn mua'),
+                        if (row.hasOrderedPack) Text('Đã đặt: ${purchaseQuantityLabel(row.item, qtyKey: 'orderedQty')}'),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<_ReceiveMode>(
+                          initialValue: row.mode,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Hình thức nhận / Quy cách'),
+                          items: [
+                            DropdownMenuItem(value: _ReceiveMode.loose, child: Text('Nhận lẻ (${row.baseUnit})')),
+                            if (row.hasOrderedPack) DropdownMenuItem(value: _ReceiveMode.ordered,
+                              child: Text('${row.item['purchaseUnit']} (${row.item['unitsPerPurchase']} ${row.baseUnit})')),
+                            const DropdownMenuItem(value: _ReceiveMode.custom, child: Text('Thùng / hộp / lô khác…')),
+                          ],
+                          onChanged: _locked ? null : (value) {
+                            if (value != null) setState(() { row.changeMode(value); row.rememberPrice(); });
+                          },
+                        ),
+                        if (row.mode == _ReceiveMode.custom) ...[
+                          CommerceField(row.unit, 'Tên đơn vị nhận (Thùng, Hộp, Lô…)', maxLength: 50,
+                            onChanged: (_) => setState(() {})),
+                          CommerceField(row.factor, 'Số ${row.baseUnit} trong 1 đơn vị nhận', integer: true,
+                            onChanged: (_) => setState(row.changeFactor)),
+                        ],
+                        if (row.packed) Padding(padding: const EdgeInsets.only(top: 8),
+                          child: Text('1 ${row.receiveUnit} = ${row.factor.text} ${row.baseUnit}',
+                            style: const TextStyle(fontWeight: FontWeight.w700))),
                         if (_lastScannedId == textOf(row.item['id'])) const Align(alignment: Alignment.centerLeft,
                           child: Chip(avatar: Icon(Icons.check_circle_outline, size: 18), label: Text('Vừa quét'))),
-                        MobileQuantityField(controller: row.qty, label: 'Thực nhận', minimum: 0,
+                        MobileQuantityField(controller: row.qty, label: 'Thực nhận (${row.receiveUnit})', minimum: 0,
                           maximum: _maximumFor(row), enabled: !_locked, onChanged: () => setState(() {})),
-                        CommerceField(row.price, 'Giá nhận thực tế', money: true,
-                          readOnly: !AuthService.isOwner, onChanged: (_) => setState(() {})),
-                        if (object(object(row.item['variant'])['template'])['hasLotTracking'] == true) ...[
-                          CommerceField(row.lot, 'Số lô', maxLength: 100),
-                          DateField(row.expiry, 'Hạn sử dụng'),
-                          DateField(row.manufacturing, 'Ngày sản xuất (tùy chọn)'),
-                          TextButton.icon(onPressed: () => _addLot(row), icon: const Icon(Icons.call_split),
-                            label: const Text('Thêm lô cho SKU này')),
+                        CommerceField(row.price, 'Giá nhận / ${row.receiveUnit} (đ)', money: true,
+                          readOnly: !AuthService.isOwner, onChanged: (_) => setState(row.rememberPrice)),
+                        if (row.packed && !row.showExtra) Align(alignment: Alignment.centerLeft,
+                          child: TextButton.icon(onPressed: () => setState(() => row.showExtra = true),
+                            icon: const Icon(Icons.add), label: const Text('Thêm hàng lẻ đi kèm'))),
+                        if (row.packed && row.showExtra) ...[
+                          const Text('Hàng lẻ đi kèm', style: TextStyle(fontWeight: FontWeight.w700)),
+                          MobileQuantityField(controller: row.extraQty, label: 'Thực nhận lẻ (${row.baseUnit})', minimum: 0,
+                            maximum: _maximumExtraFor(row), enabled: !_locked, onChanged: () => setState(() {})),
+                          CommerceField(row.extraPrice, 'Giá nhận / ${row.baseUnit} lẻ (đ)', money: true,
+                            readOnly: !AuthService.isOwner, onChanged: (_) => setState(() {})),
+                          Align(alignment: Alignment.centerLeft,
+                            child: TextButton(onPressed: () => setState(() {
+                              row.extraQty.text = '0'; row.showExtra = false;
+                            }), child: const Text('Bỏ hàng lẻ đi kèm'))),
                         ],
+                        if (object(object(row.item['variant'])['template'])['hasLotTracking'] == true) ...[
+                          CommerceField(row.lot, 'Mã lô sản xuất', maxLength: 100),
+                          DateField(row.expiry, 'Hạn sử dụng', required: true),
+                          DateField(row.manufacturing, 'Ngày sản xuất (tùy chọn)'),
+                          TextButton.icon(onPressed: () => _addLine(row.item, after: row), icon: const Icon(Icons.call_split),
+                            label: const Text('Thêm lô sản xuất cho SKU này')),
+                        ],
+                        if (row.group.text.isNotEmpty) Text('Nhóm kiện: ${row.group.text}'),
+                        const SizedBox(height: 8),
+                        Text('Thực nhận: ${row.baseQty} ${row.baseUnit} · ${_rowTotal(row)}',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (row.baseQty > _availableFor(row)) Text('Tổng nhận vượt số còn thiếu của SKU.',
+                          style: TextStyle(color: Theme.of(context).colorScheme.error)),
                         Align(alignment: Alignment.centerRight, child: TextButton.icon(
                           onPressed: () => setState(() { _lines.remove(row); row.dispose(); }),
                           icon: const Icon(Icons.delete_outline, size: 18), label: const Text('Bỏ dòng'),
                         )),
                       ]),
                     ),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final item in _outstanding) OutlinedButton(
+                        onPressed: () => _addLine(item),
+                        child: Text('+ Dòng ${object(item['variant'])['sku']}'),
+                      ),
+                    ]),
                     ActualTimeField(label: 'Thời điểm thực nhận', value: _receivedAt,
                       onChanged: (value) => setState(() => _receivedAt = value)),
                     CommerceField(_delivery, 'Mã phiếu giao hàng / Người giao', maxLength: 255),
@@ -355,8 +549,7 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
                   if (canPurchaseFinance) InfoRow('Còn nợ', moneyLabel(_draft!['debtAmount'])),
                   if (_delivery.text.trim().isNotEmpty) InfoRow('Mã phiếu / Người giao', _delivery.text.trim()),
                   if (_photos.isNotEmpty) ReceiptSelectedPhotos(photos: _photos),
-                  for (final item in records(object(_draft!['receipt'])['items']))
-                    InfoRow('Nhận ${item['receivedQty']} · ${item['lotNumber'] ?? ''}', moneyLabel(item['actualCost'])),
+                  for (final item in records(object(_draft!['receipt'])['items'])) _previewLine(item),
                   TextButton(onPressed: _locked ? null : () => setState(() => _draft = null),
                     child: const Text('Quay lại kiểm đếm')),
                 ]),
@@ -365,7 +558,7 @@ class _ReceiveOrderScreenState extends State<ReceiveOrderScreen> with CommerceAc
         bottomNavigationBar: blocked != null ? null : MobileCommerceBar(
           title: _draft == null ? 'Tiền hàng thực nhận' : 'Tiền hàng xác nhận',
           value: moneyLabel(_draft == null ? _receivedTotal.toString() : _draft!['totalAmount']),
-          subtitle: _draft == null ? 'Đã đếm $_counted/$_expected đơn vị · $_countedSku/${_outstanding.length} SKU'
+          subtitle: _draft == null ? _progress
               : '',
           label: _draft == null ? 'Xem trước phiếu nhận'
               : AuthService.isOwner ? 'Xác nhận nhập kho' : 'Xác nhận số hàng thực nhận',

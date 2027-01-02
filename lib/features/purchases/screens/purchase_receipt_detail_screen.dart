@@ -127,7 +127,10 @@ class PurchaseReceiptDetail extends StatelessWidget {
                 (l) => ListTile(
                   title: Text(variantLabel(l)),
                   subtitle: Text(
-                    '${l['receivedQty']} × ${moneyLabel(l['actualCost'])} = ${moneyLabel(l['subtotal'])}\n${object(l['lot'])['lotNumber'] ?? ''} ${dayOf(object(l['lot'])['expirationDate'])}',
+                    '${purchaseQuantityLabel(l)}\n'
+                    '${moneyLabel(l['purchasePrice'] ?? l['actualCost'])} / ${l['purchaseUnit'] ?? purchaseBaseUnit(l)} · Thành tiền ${moneyLabel(l['subtotal'])}'
+                    '${object(l['lot'])['lotNumber'] == null ? '' : '\nLô sản xuất: ${object(l['lot'])['lotNumber']} · HSD: ${dayOf(object(l['lot'])['expirationDate'])}'}'
+                    '${textOf(l['purchaseGroup']).isEmpty ? '' : '\nNhóm kiện: ${l['purchaseGroup']}'}',
                   ),
                 ),
               )
@@ -264,21 +267,24 @@ class _PurchaseReceiptDetailScreenState
                           _pdfText(item.productName, regular),
                           if (item.sku.isNotEmpty)
                             _pdfText('Mã: ${item.sku}', regular, size: 7),
+                          _pdfText(item.quantityDescription, regular, size: 7),
+                          if (item.purchaseGroup?.isNotEmpty ?? false)
+                            _pdfText('Nhóm kiện: ${item.purchaseGroup}', regular, size: 7),
                           if (item.lotNumber.isNotEmpty)
-                            _pdfText('Lô: ${item.lotNumber}', regular, size: 7),
+                            _pdfText('Lô sản xuất: ${item.lotNumber}', regular, size: 7),
                         ],
                       ),
                     ),
                     pw.Expanded(
                       flex: 2,
                       child: _pdfText(
-                        formatDecimalMoney(item.actualCost),
+                        '${formatDecimalMoney(item.receivingPrice)} / ${item.receivingUnit}',
                         regular,
                       ),
                     ),
                     pw.Expanded(
                       flex: 1,
-                      child: _pdfText('${item.receivedQty}', regular),
+                      child: _pdfText('${item.receivingQty}', regular),
                     ),
                     pw.Expanded(
                       flex: 2,
@@ -645,22 +651,27 @@ class _PurchaseReceiptDetailScreenState
                     ),
                   ],
                   const SizedBox(height: 7),
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
                       _itemTag(
-                        '${formatDecimalMoney(item.actualCost)} × ${item.receivedQty} ${item.unitOfMeasure}',
+                        '${formatDecimalMoney(item.receivingPrice)} × ${item.receivingQty} ${item.receivingUnit}',
                       ),
-                      const SizedBox(width: 6),
                       _itemTag('Đã đặt ${item.orderedQty}'),
                     ],
                   ),
+                  const SizedBox(height: 5),
+                  Text(item.quantityDescription, style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
+                  if (item.purchaseGroup?.isNotEmpty ?? false)
+                    Text('Nhóm kiện: ${item.purchaseGroup}', style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
                   if (item.lotNumber.isNotEmpty ||
                       item.manufacturingDate.isNotEmpty ||
                       item.expirationDate.isNotEmpty) ...[
                     const SizedBox(height: 7),
                     Text(
                       [
-                        if (item.lotNumber.isNotEmpty) 'Lô ${item.lotNumber}',
+                        if (item.lotNumber.isNotEmpty) 'Lô sản xuất ${item.lotNumber}',
                         if (item.manufacturingDate.isNotEmpty)
                           'NSX ${formatPurchaseDate(item.manufacturingDate)}',
                         if (item.expirationDate.isNotEmpty)
